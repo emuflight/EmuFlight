@@ -308,7 +308,7 @@ bool flySkyInit (const rxSpiConfig_t *rxSpiConfig, struct rxRuntimeConfig_s *rxR
     if (protocol != flySkyConfig()->protocol) {
         PG_RESET(flySkyConfig);
     }
-    IO_t bindPin = IOGetByTag(IO_TAG(BINDPLUG_PIN));
+    IO_t bindPin = IOGetByTag(IO_TAG(RX_SPI_BIND_PIN));
     IOInit(bindPin, OWNER_RX_BIND, 0);
     IOConfigGPIO(bindPin, IOCFG_IPU);
 #ifdef USE_RX_FLYSKY_SPI_LED
