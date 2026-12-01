@@ -108,6 +108,7 @@
 #define RX_SPI_LED_PIN              PB9
 
 #define RX_SPI_BIND_PIN             PB2
+#define BINDPLUG_PIN             PB2
 
 #define USE_RX_FRSKY_SPI_D
 #define USE_RX_FRSKY_SPI_X
