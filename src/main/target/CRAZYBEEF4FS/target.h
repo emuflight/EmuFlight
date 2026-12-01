@@ -108,7 +108,6 @@
 #define RX_SPI_INSTANCE         SPI3
 #define RX_IRQ_PIN              PA14
 #define RX_SPI_BIND_PIN            PB2
-#define BINDPLUG_PIN            PB2
 #define USE_RX_FLYSKY_SPI_LED
 #define RX_FLYSKY_SPI_LED_PIN   PB9
 // *************** UART *****************************
