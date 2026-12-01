@@ -115,7 +115,7 @@
 #define RX_SPI_EXTI_PIN             PB0 //RX_SPI_EXTI
 #define RX_SPI_LED_PIN              PB9 //RX_SPI_led
 
-#define BINDPLUG_PIN            PB8 //RX_SPI_BIND
+#define RX_SPI_BIND_PIN            PB8
 
 #define USE_RX_FRSKY_SPI_D
 #define USE_RX_FRSKY_SPI_X

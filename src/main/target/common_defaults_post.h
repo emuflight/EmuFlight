@@ -309,6 +309,10 @@
 #define BINDPLUG_PIN NONE
 #endif
 
+#ifndef RX_SPI_BIND_PIN
+#define RX_SPI_BIND_PIN NONE
+#endif
+
 #ifndef DEFAULT_RX_FEATURE
 #define DEFAULT_RX_FEATURE FEATURE_RX_SERIAL
 #endif

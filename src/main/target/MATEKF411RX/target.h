@@ -110,7 +110,7 @@
 #define RX_CC2500_SPI_LNA_EN_PIN     PA13
 #define USE_RX_CC2500_SPI_DIVERSITY
 #define RX_CC2500_SPI_ANT_SEL_PIN    PA14
-#define BINDPLUG_PIN            PB2
+#define RX_SPI_BIND_PIN            PB2
 #define USE_RX_FRSKY_SPI_D
 #define USE_RX_FRSKY_SPI_X
 #define USE_RX_REDPINE_SPI

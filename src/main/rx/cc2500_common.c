@@ -191,8 +191,8 @@ bool cc2500SpiInit(void) {
     IOConfigGPIO(antSelPin, IOCFG_OUT_PP);
 #endif
 #endif // USE_RX_CC2500_SPI_PA_LNA
-#if defined(BINDPLUG_PIN)
-    bindPin = IOGetByTag(IO_TAG(BINDPLUG_PIN));
+#if defined(RX_SPI_BIND_PIN)
+    bindPin = IOGetByTag(IO_TAG(RX_SPI_BIND_PIN));
     IOInit(bindPin, OWNER_RX_BIND, 0);
     IOConfigGPIO(bindPin, IOCFG_IPU);
     lastBindPinStatus = IORead(bindPin);
