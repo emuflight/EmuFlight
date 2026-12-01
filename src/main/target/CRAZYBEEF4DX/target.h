@@ -106,7 +106,6 @@
 #define RX_MOSI_PIN             SPI3_SDO_PIN
 #define RX_SPI_CS_PIN           SPI3_NSS_PIN
 
-#define RX_NSS_GPIO_CLK_PERIPHERAL   RCC_APB2Periph_GPIOA
 
 #define USE_LED_STRIP
 #define DEFAULT_RX_FEATURE      FEATURE_RX_SERIAL
