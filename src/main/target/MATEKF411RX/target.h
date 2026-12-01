@@ -96,16 +96,16 @@
 #define RX_SCK_PIN              SPI3_SCK_PIN
 #define RX_MISO_PIN             SPI3_SDI_PIN
 #define RX_MOSI_PIN             SPI3_SDO_PIN
-#define RX_NSS_PIN              SPI3_NSS_PIN
+#define RX_SPI_CS_PIN           SPI3_NSS_PIN
 
 #define RX_NSS_GPIO_CLK_PERIPHERAL   RCC_APB2Periph_GPIOA
 
 #define USE_RX_SPI
 #define RX_SPI_INSTANCE         SPI3
 #define RX_CC2500_SPI_DISABLE_CHIP_DETECTION
-#define RX_CC2500_SPI_GDO_0_PIN     PC14
-#define RX_CC2500_SPI_LED_PIN       PB9
-#define RX_CC2500_SPI_LED_PIN_INVERTED
+#define RX_SPI_EXTI_PIN             PC14
+#define RX_SPI_LED_PIN              PB9
+#define RX_SPI_LED_INVERTED
 #define RX_FRSKY_SPI_LED_PIN_INVERTED
 #define USE_RX_CC2500_SPI_PA_LNA
 #define RX_CC2500_SPI_TX_EN_PIN      PA8
