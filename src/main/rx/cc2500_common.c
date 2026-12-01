@@ -196,6 +196,8 @@ bool cc2500SpiInit(void) {
         IOInit(bindPin, OWNER_RX_SPI_BIND, 0);
         IOConfigGPIO(bindPin, IOCFG_IPU);
         lastBindPinStatus = IORead(bindPin);
+    } else {
+        bindPin = DEFIO_IO(NONE);
     }
 #if defined(USE_RX_CC2500_SPI_PA_LNA)
 #if defined(USE_RX_CC2500_SPI_DIVERSITY)
