@@ -104,7 +104,6 @@
 #define SPI3_NSS_PIN            PA15 //RX_SPI_CS
 #define RX_SPI_CS_PIN           SPI3_NSS_PIN
 
-#define RX_NSS_GPIO_CLK_PERIPHERAL   RCC_APB2Periph_GPIOA
 
 #define USE_RX_SPI
 #define RX_SPI_INSTANCE         SPI3
