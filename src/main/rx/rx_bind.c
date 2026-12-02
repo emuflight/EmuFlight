@@ -24,6 +24,8 @@
 
 #ifdef USE_RX_BIND
 
+#include "config/feature.h"
+
 #include "pg/rx_spi.h"
 
 #include "rx/rx_bind.h"
@@ -32,6 +34,10 @@
 
 bool startRxBind(void)
 {
+    if (!feature(FEATURE_RX_SPI)) {
+        return false;
+    }
+
     switch (rxSpiConfig()->rx_spi_protocol) {
     default:
         return false;
