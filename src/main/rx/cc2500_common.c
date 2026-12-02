@@ -191,12 +191,14 @@ bool cc2500SpiInit(void) {
     IOConfigGPIO(antSelPin, IOCFG_OUT_PP);
 #endif
 #endif // USE_RX_CC2500_SPI_PA_LNA
-#if defined(RX_SPI_BIND_PIN)
-    bindPin = IOGetByTag(IO_TAG(RX_SPI_BIND_PIN));
-    IOInit(bindPin, OWNER_RX_BIND, 0);
-    IOConfigGPIO(bindPin, IOCFG_IPU);
-    lastBindPinStatus = IORead(bindPin);
-#endif
+    if (rxSpiConfig()->bindIoTag) {
+        bindPin = IOGetByTag(rxSpiConfig()->bindIoTag);
+        IOInit(bindPin, OWNER_RX_SPI_BIND, 0);
+        IOConfigGPIO(bindPin, IOCFG_IPU);
+        lastBindPinStatus = IORead(bindPin);
+    } else {
+        bindPin = DEFIO_IO(NONE);
+    }
 #if defined(USE_RX_CC2500_SPI_PA_LNA)
 #if defined(USE_RX_CC2500_SPI_DIVERSITY)
     IOHi(antSelPin);
