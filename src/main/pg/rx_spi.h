@@ -35,6 +35,8 @@ typedef struct rxSpiConfig_s {
     ioTag_t csnTag;
     uint8_t spibus;
 
+    ioTag_t bindIoTag;
+
 } rxSpiConfig_t;
 
 PG_DECLARE(rxSpiConfig_t, rxSpiConfig);
