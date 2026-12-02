@@ -156,7 +156,7 @@ extern uint8_t __config_end;
 #include "rx/spektrum.h"
 #include "rx/cc2500_frsky_common.h"
 #include "rx/cc2500_frsky_x.h"
-#include "rx/rx_spi_common.h"
+#include "rx/rx_bind.h"
 
 #include "scheduler/scheduler.h"
 
@@ -2428,22 +2428,13 @@ static void cliBeeper(char *cmdline) {
 }
 #endif
 
-#ifdef USE_RX_SPI
+#ifdef USE_RX_BIND
 void cliRxBind(char *cmdline) {
     UNUSED(cmdline);
-    switch (rxSpiConfig()->rx_spi_protocol) {
-#ifdef USE_RX_CC2500_BIND
-    case RX_SPI_FRSKY_D:
-    case RX_SPI_FRSKY_X:
-    case RX_SPI_REDPINE:
-    case RX_SPI_SFHSS:
-        rxSpiBind();
-        cliPrintf("Binding...");
-        break;
-#endif
-    default:
+    if (startRxBind()) {
+        cliPrint("Binding...");
+    } else {
         cliPrint("Not supported.");
-        break;
     }
 }
 #endif
@@ -5157,7 +5148,7 @@ const clicmd_t cmdTable[] = {
     CLI_COMMAND_DEF("flash_write", NULL, "<address> <message>", cliFlashWrite),
 #endif
 #endif
-#ifdef USE_RX_CC2500_BIND
+#ifdef USE_RX_BIND
     CLI_COMMAND_DEF("bind", "initiate binding for RX", NULL, cliRxBind),
 #endif
     CLI_COMMAND_DEF("get", "get variable value", "[name]", cliGet),

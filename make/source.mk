@@ -445,6 +445,7 @@ SRC += \
             drivers/rx/rx_cc2500.c \
             drivers/rx/rx_a7105.c \
             drivers/rx/rx_nrf24l01.c \
+            rx/rx_bind.c \
             rx/rx_spi_common.c \
             rx/cc2500_common.c \
             rx/cc2500_frsky_d.c \
