@@ -112,7 +112,7 @@ bool cc2500SpiInit(void) {
     // gpio init here
     rxSpiCommonIOInit(rxSpiConfig());
     gdoPin = IOGetByTag(rxSpiConfig()->extiIoTag);
-    IOInit(gdoPin, OWNER_RX_SPI, 0);
+    IOInit(gdoPin, OWNER_RX_SPI_EXTI, 0);
     IOConfigGPIO(gdoPin, IOCFG_IN_FLOATING);
 #if defined(USE_RX_CC2500_SPI_PA_LNA)
     rxLnaEnPin = IOGetByTag(IO_TAG(RX_CC2500_SPI_LNA_EN_PIN));

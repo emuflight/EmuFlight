@@ -43,7 +43,7 @@ void rxSpiCommonIOInit(const rxSpiConfig_t *rxSpiConfig)
 {
     if (rxSpiConfig->ledIoTag) {
         ledPin = IOGetByTag(rxSpiConfig->ledIoTag);
-        IOInit(ledPin, OWNER_LED, 0);
+        IOInit(ledPin, OWNER_RX_SPI_LED, 0);
         IOConfigGPIO(ledPin, IOCFG_OUT_PP);
         ledInversion = rxSpiConfig->ledInversion;
         rxSpiLedOff();
