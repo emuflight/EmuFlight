@@ -34,6 +34,7 @@ typedef struct bufWriter_s {
 // Initialise a block of memory as a buffered writer.
 //
 // b should be sizeof(bufWriter_t) + the number of bytes to buffer.
+// b must be aligned to alignof(bufWriter_t): the struct is read through it, and a misaligned LDRD faults on Cortex-M4.
 // total_size should be the total size of b.
 //
 bufWriter_t *bufWriterInit(uint8_t *b, int total_size, bufWrite_t writer, void *p);

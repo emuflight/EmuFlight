@@ -292,7 +292,7 @@ bool busBusy(const extDevice_t*, bool *error)
     return testBusBusy;
 }
 
-void spiSetDivisor() {
+void spiSetClkDivisor() {
 }
 
 void spiPreinitCsByIO() {
