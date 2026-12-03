@@ -35,8 +35,8 @@
 #define USE_SPI_DEVICE_1
 
 #define SPI1_SCK_PIN            PA5
-#define SPI1_MISO_PIN           PA6
-#define SPI1_MOSI_PIN           PA7
+#define SPI1_SDI_PIN            PA6
+#define SPI1_SDO_PIN            PA7
 
 #define USE_EXTI
 #define USE_GYRO_EXTI
@@ -86,26 +86,24 @@
 // *************** SPI3 CC2500 ***************************
 #define USE_SPI_DEVICE_3
 #define SPI3_SCK_PIN            PB3
-#define SPI3_MISO_PIN           PB4
-#define SPI3_MOSI_PIN           PB5
+#define SPI3_SDI_PIN            PB4
+#define SPI3_SDO_PIN            PB5
 #define SPI3_NSS_PIN            PA15 //RX_SPI_CS
-#define RX_NSS_PIN              SPI3_NSS_PIN
+#define RX_SPI_CS_PIN           SPI3_NSS_PIN
 
-#define RX_NSS_GPIO_CLK_PERIPHERAL   RCC_APB2Periph_GPIOA
 
 #define USE_RX_SPI
 #define RX_SPI_INSTANCE         SPI3
 #define RX_CC2500_SPI_DISABLE_CHIP_DETECTION
-#define RX_CC2500_SPI_GDO_0_PIN     PC13 //RX_SPI_EXTI
-#define RX_CC2500_SPI_LED_PIN       PC15 //RX_SPI_led
-#define RX_CC2500_SPI_LED_PIN_INVERTED
-#define RX_FRSKY_SPI_LED_PIN_INVERTED
+#define RX_SPI_EXTI_PIN             PC13 //RX_SPI_EXTI
+#define RX_SPI_LED_PIN              PC15 //RX_SPI_led
+#define RX_SPI_LED_INVERTED
 #define USE_RX_CC2500_SPI_PA_LNA
 #define RX_CC2500_SPI_TX_EN_PIN      PB9 //RX_SPI_CC2500_TX_EN
 #define RX_CC2500_SPI_LNA_EN_PIN     PA13 //RX_SPI_CC2500_LNA_EN
 #define USE_RX_CC2500_SPI_DIVERSITY
 #define RX_CC2500_SPI_ANT_SEL_PIN    PA14 //RX_SPI_C250_ANT_SEL
-#define BINDPLUG_PIN            PB2 //RX_SPI_BIND
+#define RX_SPI_BIND_PIN            PB2
 #define USE_RX_FRSKY_SPI_D
 #define USE_RX_FRSKY_SPI_X
 #define USE_RX_REDPINE_SPI
@@ -117,8 +115,8 @@
 // *************** OSD/FLASH *****************************
 #define USE_SPI_DEVICE_2
 #define SPI2_SCK_PIN            PB13
-#define SPI2_MISO_PIN           PB14
-#define SPI2_MOSI_PIN           PB15
+#define SPI2_SDI_PIN            PB14
+#define SPI2_SDO_PIN            PB15
 
 #define USE_OSD
 #define USE_MAX7456
