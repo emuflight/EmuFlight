@@ -40,6 +40,7 @@
 #include "rx/rx.h"
 #include "rx/rx_spi.h"
 
+#include "rx/rx_spi_common.h"
 #include "rx/cc2500_common.h"
 #include "rx/cc2500_frsky_common.h"
 #include "rx/cc2500_frsky_d.h"
@@ -83,7 +84,7 @@ PG_RESET_TEMPLATE(rxFrSkySpiConfig_t, rxFrSkySpiConfig,
                  );
 
 void frSkySpiBind(void) {
-    cc2500SpiBind();
+    rxSpiBind();
 }
 
 static void initialise() {
@@ -303,9 +304,9 @@ rx_spi_received_e frSkySpiDataReceived(uint8_t *packet) {
         if (millis() - ledBindBlinkTime > 100) {
             ledBindBlinkTime = millis();
             if (ledIsOn) {
-                cc2500LedOff();
+                rxSpiLedOff();
             } else {
-                cc2500LedOn();
+                rxSpiLedOn();
             }
             ledIsOn = !ledIsOn;
         }
@@ -318,8 +319,8 @@ rx_spi_received_e frSkySpiDataReceived(uint8_t *packet) {
         }
         break;
     case STATE_BIND:
-        if (cc2500checkBindRequested(true) || rxFrSkySpiConfig()->autoBind) {
-            cc2500LedOn();
+        if (rxSpiCheckBindRequested(true) || rxFrSkySpiConfig()->autoBind) {
+            rxSpiLedOn();
             initTuneRx();
             protocolState = STATE_BIND_TUNING;
         } else {
@@ -350,9 +351,9 @@ rx_spi_received_e frSkySpiDataReceived(uint8_t *packet) {
         } else {
             uint8_t ctr = 40;
             while (ctr--) {
-                cc2500LedOn();
+                rxSpiLedOn();
                 delay(50);
-                cc2500LedOff();
+                rxSpiLedOff();
                 delay(50);
             }
         }
