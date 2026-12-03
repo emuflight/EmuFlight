@@ -2178,6 +2178,7 @@ static void cliName(char *cmdline) {
 #if defined(USE_BOARD_INFO)
 
 #define ERROR_MESSAGE "%s cannot be changed. Current value: '%s'"
+#define NOTE_MESSAGE "# %s is fixed by the target, value ignored. Current value: '%s'"
 
 static void printBoardName(uint8_t dumpMask) {
     if (!(dumpMask & DO_DIFF) || strlen(getBoardName())) {
@@ -2189,7 +2190,7 @@ static void cliBoardName(char *cmdline) {
     const unsigned int len = strlen(cmdline);
     const char *boardName = getBoardName();
     if (len > 0 && boardInformationIsSet() && (len != strlen(boardName) || strncmp(boardName, cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "board_name", boardName);
+        cliPrintLinef(NOTE_MESSAGE, "board_name", boardName);
     } else {
         if (len > 0 && !configIsInCopy && setBoardName(cmdline)) {
             boardInformationUpdated = true;
@@ -2209,7 +2210,7 @@ static void cliManufacturerId(char *cmdline) {
     const unsigned int len = strlen(cmdline);
     const char *manufacturerId = getManufacturerId();
     if (len > 0 && boardInformationIsSet() && (len != strlen(manufacturerId) || strncmp(manufacturerId, cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "manufacturer_id", manufacturerId);
+        cliPrintLinef(NOTE_MESSAGE, "manufacturer_id", manufacturerId);
     } else {
         if (len > 0 && !configIsInCopy && setManufacturerId(cmdline)) {
             boardInformationUpdated = true;
