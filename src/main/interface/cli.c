@@ -2188,7 +2188,7 @@ static void printBoardName(uint8_t dumpMask) {
 static void cliBoardName(char *cmdline) {
     const unsigned int len = strlen(cmdline);
     const char *boardName = getBoardName();
-    if (len > 0 && strlen(boardName) != 0 && boardInformationIsSet() && (len != strlen(boardName) || strncmp(boardName, cmdline, len))) {
+    if (len > 0 && boardInformationIsSet() && (len != strlen(boardName) || strncmp(boardName, cmdline, len))) {
         cliPrintErrorLinef(ERROR_MESSAGE, "board_name", boardName);
     } else {
         if (len > 0 && !configIsInCopy && setBoardName(cmdline)) {
@@ -2208,7 +2208,7 @@ static void printManufacturerId(uint8_t dumpMask) {
 static void cliManufacturerId(char *cmdline) {
     const unsigned int len = strlen(cmdline);
     const char *manufacturerId = getManufacturerId();
-    if (len > 0 && strlen(manufacturerId) != 0 && boardInformationIsSet() && (len != strlen(manufacturerId) || strncmp(manufacturerId, cmdline, len))) {
+    if (len > 0 && boardInformationIsSet() && (len != strlen(manufacturerId) || strncmp(manufacturerId, cmdline, len))) {
         cliPrintErrorLinef(ERROR_MESSAGE, "manufacturer_id", manufacturerId);
     } else {
         if (len > 0 && !configIsInCopy && setManufacturerId(cmdline)) {
