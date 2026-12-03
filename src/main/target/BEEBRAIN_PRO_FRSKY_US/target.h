@@ -38,13 +38,13 @@
 
 #define SPI2_NSS_PIN                    PB12
 #define SPI2_SCK_PIN                    PB13
-#define SPI2_MISO_PIN                   PB14
-#define SPI2_MOSI_PIN                   PB15
+#define SPI2_SDI_PIN                    PB14
+#define SPI2_SDO_PIN                    PB15
 
 #define SPI3_NSS_PIN                    PA15
 #define SPI3_SCK_PIN                    PB3
-#define SPI3_MISO_PIN                   PB4
-#define SPI3_MOSI_PIN                   PB5
+#define SPI3_SDI_PIN                    PB4
+#define SPI3_SDO_PIN                    PB5
 
 // *************** UART *****************************
 #define USE_VCP
@@ -78,15 +78,15 @@
 #define USE_RX_SPI
 #define RX_SPI_INSTANCE             SPI2
 #define RX_SCK_PIN                  SPI2_SCK_PIN
-#define RX_MISO_PIN                 SPI2_MISO_PIN
-#define RX_MOSI_PIN                 SPI2_MOSI_PIN
-#define RX_NSS_PIN                  SPI2_NSS_PIN
-#define RX_CC2500_SPI_GDO_0_PIN      PB2
-#define RX_CC2500_SPI_LED_PIN        PA13
-#define RX_CC2500_SPI_LED_PIN_INVERTED
+#define RX_MISO_PIN                 SPI2_SDI_PIN
+#define RX_MOSI_PIN                 SPI2_SDO_PIN
+#define RX_SPI_CS_PIN               SPI2_NSS_PIN
+#define RX_SPI_EXTI_PIN              PB2
+#define RX_SPI_LED_PIN               PA13
+#define RX_SPI_LED_INVERTED
 #define RX_CC2500_SPI_TX_EN_PIN      PB10
 #define RX_CC2500_SPI_ANT_SEL_PIN    PA7
-#define BINDPLUG_PIN                PC15
+#define RX_SPI_BIND_PIN                PC15
 #define RX_CC2500_SPI_LNA_EN_PIN     NONE
 #define DEFAULT_RX_FEATURE          FEATURE_RX_SPI
 #define RX_SPI_DEFAULT_PROTOCOL     RX_SPI_FRSKY_D
@@ -110,7 +110,7 @@
 #define RTC6705_SPI_INSTANCE            SPI3
 
 #define USE_VTX_RTC6705_SOFTSPI
-#define RTC6705_SPI_MOSI_PIN            SPI3_MOSI_PIN
+#define RTC6705_SPI_MOSI_PIN            SPI3_SDO_PIN
 #define RTC6705_SPICLK_PIN              SPI3_SCK_PIN
 #define USE_RTC6705_SOFTSPI_ON_HW_SPI
 #define RTC6705_POWER_PIN               PA6
