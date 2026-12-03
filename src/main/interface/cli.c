@@ -182,7 +182,10 @@ static mspDescriptor_t cliMspDescriptor;
 #define CLI_OUT_BUFFER_SIZE 64
 
 static bufWriter_t *cliWriter;
-static uint8_t cliWriteBuffer[sizeof(*cliWriter) + CLI_OUT_BUFFER_SIZE];
+// bufWriterInit() casts this storage to bufWriter_t. A byte array has alignment 1, so the linker can place it at an
+// odd address, where the LDRD in bufWriterAppend()/bufWriterFlush() faults. Align it to the struct it holds.
+static uint8_t cliWriteBuffer[sizeof(*cliWriter) + CLI_OUT_BUFFER_SIZE] __attribute__((aligned(__alignof__(bufWriter_t))));
+STATIC_ASSERT(__alignof__(cliWriteBuffer) >= __alignof__(bufWriter_t), cli_write_buffer_misaligned);
 
 static char cliBuffer[CLI_IN_BUFFER_SIZE];
 static uint32_t bufferIndex = 0;
@@ -3926,6 +3929,7 @@ const cliResourceValue_t resourceTable[] = {
 #endif
 #ifdef USE_RX_SPI
     DEFS( OWNER_RX_SPI_CS,     PG_RX_SPI_CONFIG, rxSpiConfig_t, csnTag ),
+    DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
 #endif
 };
 
