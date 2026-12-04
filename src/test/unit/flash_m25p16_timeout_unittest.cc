@@ -368,6 +368,19 @@ TEST_F(FlashM25p16TimeoutTest, ChipThatFinishesInsideItsBoundIsNotRejectedAfterA
     EXPECT_EQ(0, commandWhileBusyCount);
 }
 
+TEST_F(FlashM25p16TimeoutTest, LateCheckThenBusContentionDoesNotRejectAFinishedChip)
+{
+    pageProgramBusyMs = 5;
+    EXPECT_EQ(sizeof(data), program());
+    statusReadLagMs = 6;                 // an interrupt delays the check past the 6 ms bound
+    fakeBus.useDMA = true;
+    busBusyFromMs = fakeNowMs + 7;       // another device then takes the bus for 10 ms
+    busBusyPolls = 10;
+    EXPECT_EQ(sizeof(data), program());
+    EXPECT_EQ(2, pageProgramCount);
+    EXPECT_EQ(0, commandWhileBusyCount);
+}
+
 TEST_F(FlashM25p16TimeoutTest, ChipStillBusyAfterBusFreesStillTimesOut)
 {
     blockEraseBusyMs = FOREVER;
