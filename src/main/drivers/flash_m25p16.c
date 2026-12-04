@@ -142,9 +142,6 @@ struct {
     // Zetta ZD25WQ32C
     // 104 MHz only at 2.3-3.6 V; 66 MHz is the limit over the full 1.65-3.6 V range, so 66 MHz is used. Read (03h) 40 MHz
     { 0xBA6016, 66, 40, 64, 256 },
-    // Giantec GT25Q32A-U (v2.4)
-    // 104 MHz at 2.7-3.6 V grade 1, 90 MHz grade 2 (used); 60 MHz below 2.3 V
-    { 0xC46016, 90, 90, 64, 256 },
     // Winbond W25Q128
     // Datasheet: https://www.winbond.com/resource-files/w25q128fv%20rev.l%2008242015.pdf
     { 0xEF4018, 104, 50, 256, 256 },

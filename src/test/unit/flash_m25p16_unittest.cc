@@ -78,7 +78,6 @@ static const expectedChip_t expectedNewChips[] = {
     { 0xA14017,  8 * MIB, 64 * KIB, "FM25Q64AI3" },
     { 0xA14018, 16 * MIB, 64 * KIB, "FM25Q128AI3" },
     { 0xBA6016,  4 * MIB, 64 * KIB, "ZD25WQ32C" },
-    { 0xC46016,  4 * MIB, 64 * KIB, "GT25Q32A" },
 };
 
 static const expectedChip_t expectedExistingChips[] = {
