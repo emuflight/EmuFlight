@@ -2178,30 +2178,45 @@ static void cliName(char *cmdline) {
 #if defined(USE_BOARD_INFO)
 
 #define ERROR_MESSAGE "%s cannot be changed. Current value: '%s'"
+#define NOTE_MESSAGE "# %s is fixed by the target, value ignored. Current value: '%s'"
+
+static void printBoardName(uint8_t dumpMask) {
+    if (!(dumpMask & DO_DIFF) || strlen(getBoardName())) {
+        cliPrintLinef("board_name %s", getBoardName());
+    }
+}
 
 static void cliBoardName(char *cmdline) {
     const unsigned int len = strlen(cmdline);
-    if (len > 0 && boardInformationIsSet() && (len != strlen(getBoardName()) || strncmp(getBoardName(), cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "board_name", getBoardName());
+    const char *boardName = getBoardName();
+    if (len > 0 && boardInformationIsSet() && (len != strlen(boardName) || strncmp(boardName, cmdline, len))) {
+        cliPrintLinef(NOTE_MESSAGE, "board_name", boardName);
     } else {
-        if (len > 0) {
-            setBoardName(cmdline);
+        if (len > 0 && !configIsInCopy && setBoardName(cmdline)) {
             boardInformationUpdated = true;
+            cliPrintHashLine("Set board_name.");
         }
-        cliPrintLinef("board_name %s", getBoardName());
+        printBoardName(DUMP_ALL);
+    }
+}
+
+static void printManufacturerId(uint8_t dumpMask) {
+    if (!(dumpMask & DO_DIFF) || strlen(getManufacturerId())) {
+        cliPrintLinef("manufacturer_id %s", getManufacturerId());
     }
 }
 
 static void cliManufacturerId(char *cmdline) {
     const unsigned int len = strlen(cmdline);
-    if (len > 0 && boardInformationIsSet() && (len != strlen(getManufacturerId()) || strncmp(getManufacturerId(), cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "manufacturer_id", getManufacturerId());
+    const char *manufacturerId = getManufacturerId();
+    if (len > 0 && boardInformationIsSet() && (len != strlen(manufacturerId) || strncmp(manufacturerId, cmdline, len))) {
+        cliPrintLinef(NOTE_MESSAGE, "manufacturer_id", manufacturerId);
     } else {
-        if (len > 0) {
-            setManufacturerId(cmdline);
+        if (len > 0 && !configIsInCopy && setManufacturerId(cmdline)) {
             boardInformationUpdated = true;
+            cliPrintHashLine("Set manufacturer_id.");
         }
-        cliPrintLinef("manufacturer_id %s", getManufacturerId());
+        printManufacturerId(DUMP_ALL);
     }
 }
 
@@ -4936,8 +4951,8 @@ static void printConfig(char *cmdline, bool doDiff) {
         cliVersion(NULL);
         cliPrintLinefeed();
 #if defined(USE_BOARD_INFO)
-        cliBoardName("");
-        cliManufacturerId("");
+        printBoardName(dumpMask);
+        printManufacturerId(dumpMask);
 #endif
         if (dumpMask & DUMP_ALL) {
             cliMcuId(NULL);
