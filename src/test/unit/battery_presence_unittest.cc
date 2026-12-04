@@ -116,6 +116,7 @@ protected:
         batteryConfigMutable()->forceBatteryCellCount = 0;
         batteryConfigMutable()->vbatLpfPeriod = 35;
         batteryConfigMutable()->vbathysteresis = 1;
+        batteryConfigMutable()->lvcPercentage = 100;
         armingFlags = 0;
         nowUs = 0;
         simulatedMillis = 0;
