@@ -149,5 +149,7 @@ TEST(FlashM25p16Test, UnknownIdsAreRejectedAndGeometryCleared)
         EXPECT_EQ(0u, fdevice.geometry.pagesPerSector);
         EXPECT_EQ(0u, fdevice.geometry.sectorSize);
         EXPECT_EQ(0u, fdevice.geometry.totalSize);
+        EXPECT_EQ(0u, fdevice.geometry.pageSize);
+        EXPECT_EQ(0u, (unsigned)fdevice.geometry.flashType);
     }
 }

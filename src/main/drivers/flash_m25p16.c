@@ -259,8 +259,10 @@ bool m25p16_identify(flashDevice_t *fdevice, uint32_t jedecID)
 
     if (m25p16FlashConfig[index].jedecID == 0) {
         // Unsupported chip or not an SPI NOR flash
+        geometry->flashType = 0;
         geometry->sectors = 0;
         geometry->pagesPerSector = 0;
+        geometry->pageSize = 0;
         geometry->sectorSize = 0;
         geometry->totalSize = 0;
         return false;
