@@ -319,7 +319,7 @@ void TMR7_GLOBAL_IRQHandler(void)
             }
             lastBuffsize = 0;
 
-            if (needZeroLengthPacket && configured) {
+            if (needZeroLengthPacket) {
                 usb_vcp_send_data(&otg_core_struct.dev, (uint8_t*)&UserTxBuffer[UserTxBufPtrOut], 0);
                 return;
             }
