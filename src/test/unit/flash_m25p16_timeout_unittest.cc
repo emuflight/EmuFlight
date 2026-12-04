@@ -55,6 +55,7 @@ static uint32_t blockEraseBusyMs;
 static uint32_t chipEraseBusyMs;
 static uint32_t pageProgramBusyMs;
 static uint32_t busBusyPolls;
+static uint32_t statusReadLagMs; // time that passes after a status read returns, as an interrupt would add
 static uint32_t busBusyFromMs; // the other device takes the bus at this time
 static int blockEraseCount;
 static int chipEraseCount;
@@ -104,6 +105,7 @@ void spiReadWriteBuf(const extDevice_t *dev, uint8_t *txData, uint8_t *rxData, i
         if (rxData && len > 1) {
             rxData[1] = chipIsBusy() ? STATUS_WIP : 0;
         }
+        fakeNowMs += statusReadLagMs;
         break;
     case CMD_BLOCK_ERASE:
         if (chipIsBusy()) {
@@ -152,6 +154,7 @@ protected:
         pageProgramBusyMs = 0;
         busBusyPolls = 0;
         busBusyFromMs = 0;
+        statusReadLagMs = 0;
         blockEraseCount = chipEraseCount = pageProgramCount = commandWhileBusyCount = 0;
         memset(&fakeBus, 0, sizeof(fakeBus));
         memset(&fakeDev, 0, sizeof(fakeDev));
@@ -352,6 +355,16 @@ TEST_F(FlashM25p16TimeoutTest, BusContentionAfterLongChipBusyGetsItsOwnBound)
     busBusyPolls = 10; // another device then holds the bus for 10 ms
     EXPECT_EQ(sizeof(data), program());
     EXPECT_EQ(1, pageProgramCount);
+    EXPECT_EQ(0, commandWhileBusyCount);
+}
+
+TEST_F(FlashM25p16TimeoutTest, ChipThatFinishesInsideItsBoundIsNotRejectedAfterALateCheck)
+{
+    pageProgramBusyMs = 5;
+    EXPECT_EQ(sizeof(data), program());  // the chip finishes after 5 ms, the wait bound is 6 ms
+    statusReadLagMs = 6;                 // an interrupt delays the check past the bound after the first poll
+    EXPECT_EQ(sizeof(data), program());
+    EXPECT_EQ(2, pageProgramCount);
     EXPECT_EQ(0, commandWhileBusyCount);
 }
 

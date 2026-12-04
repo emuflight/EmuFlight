@@ -243,7 +243,9 @@ static bool m25p16_waitForReady(flashDevice_t *fdevice)
         }
         const uint32_t deadline = busBusy ? busTimeoutAt : fdevice->timeoutAt;
         if (cmp32(millis(), deadline) >= 0) {
-            return false;
+            // Time can pass between the status poll and this check (an interrupt), so a chip
+            // that finished inside its bound is read once more before the wait fails.
+            return m25p16_checkReady(fdevice, &busBusy);
         }
     }
     return true;
