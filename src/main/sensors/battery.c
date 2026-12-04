@@ -308,6 +308,10 @@ static void batteryUpdateSwapReference(timeUs_t currentTimeUs) {
         }
     } else if (!isVoltageStable()) {
         batteryUnstableSeen = true;
+    } else if (!batteryUnstableSeen) {
+        if (voltageState < BATTERY_NOT_PRESENT) {
+            batteryRefVoltage = voltageMeter.filtered; // slow drift without a step is not a swap
+        }
     } else if (ABS((int)voltageMeter.filtered - (int)batteryRefVoltage) < batteryConfig()->vbatmincellvoltage) {
         batteryUnstableSeen = false; // a blip that settled back near the reference is not a swap
     }

@@ -364,3 +364,18 @@ TEST_F(BatteryPresenceTest, EarlierBlipDoesNotArmALaterSlowDrift)
     EXPECT_EQ(callsBefore, profileCallCount);
     EXPECT_EQ(6, getBatteryCellCount());
 }
+
+// Drift while disarmed moves the reference with it: a later transient is not a swap.
+TEST_F(BatteryPresenceTest, TransientAfterDisarmedDriftDoesNotRecountPack)
+{
+    run(2000, 0);
+    run(5000, 252);
+    run(6000, 252);          // holdoff over
+    ramp(30000, 252, 210);   // slow stable drift of more than one cell threshold
+    run(5000, 210);
+    const unsigned callsBefore = profileCallCount;
+    ramp(200, 210, 200);     // brief disturbance
+    run(5000, 210);
+    EXPECT_EQ(callsBefore, profileCallCount);
+    EXPECT_EQ(6, getBatteryCellCount());
+}
