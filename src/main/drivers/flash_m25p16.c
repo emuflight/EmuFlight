@@ -411,7 +411,9 @@ static void m25p16_eraseSector(flashDevice_t *fdevice, uint32_t address)
 #ifdef USE_QUADSPI
 static void m25p16_eraseSectorQspi(flashDevice_t *fdevice, uint32_t address)
 {
-    m25p16_waitForReady(fdevice);
+    if (!m25p16_waitForReady(fdevice)) {
+        return;
+    }
 
     quadSpiTransmit1LINE(fdevice->io.handle.dev, M25P16_INSTRUCTION_WRITE_ENABLE, 0, NULL, 0);
     quadSpiInstructionWithAddress1LINE(fdevice->io.handle.dev, M25P16_INSTRUCTION_SECTOR_ERASE, 0, address, fdevice->isLargeFlash ? 32 : 24);
@@ -427,7 +429,9 @@ static void m25p16_eraseCompletely(flashDevice_t *fdevice)
 
     // Poll WIP bit before issuing write-enable — spiSequence BUS_BUSY is ignored
     // in the M.1 sync/polled path; use direct polled wait instead.
-    m25p16_waitForReady(fdevice);
+    if (!m25p16_waitForReady(fdevice)) {
+        return;
+    }
 
     spiReadWriteBuf(fdevice->io.handle.dev, writeEnable, NULL, sizeof(writeEnable));
     fdevice->couldBeBusy = true;
@@ -440,7 +444,9 @@ static void m25p16_eraseCompletely(flashDevice_t *fdevice)
 #ifdef USE_QUADSPI
 static void m25p16_eraseCompletelyQspi(flashDevice_t *fdevice)
 {
-    m25p16_waitForReady(fdevice);
+    if (!m25p16_waitForReady(fdevice)) {
+        return;
+    }
 
     quadSpiTransmit1LINE(fdevice->io.handle.dev, M25P16_INSTRUCTION_WRITE_ENABLE, 0, NULL, 0);
     quadSpiTransmit1LINE(fdevice->io.handle.dev, M25P16_INSTRUCTION_BULK_ERASE, 0, NULL, 0);
@@ -567,7 +573,9 @@ static uint32_t m25p16_pageProgramContinueQspi(flashDevice_t *fdevice, uint8_t c
         pData = m25p16_page_buffer;
     }
 
-    m25p16_waitForReady(fdevice);
+    if (!m25p16_waitForReady(fdevice)) {
+        return 0;
+    }
 
     quadSpiTransmit1LINE(fdevice->io.handle.dev, M25P16_INSTRUCTION_WRITE_ENABLE, 0, NULL, 0);
 

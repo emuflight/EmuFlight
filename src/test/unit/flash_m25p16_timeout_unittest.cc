@@ -257,6 +257,16 @@ TEST_F(FlashM25p16TimeoutTest, StuckChipBlocksTheNextEraseCommand)
     EXPECT_EQ(1, blockEraseCount);
 }
 
+TEST_F(FlashM25p16TimeoutTest, StuckChipBlocksTheChipEraseCommand)
+{
+    blockEraseBusyMs = FOREVER;
+    fdevice.vTable->eraseSector(&fdevice, 0);
+    const uint32_t start = fakeNowMs;
+    fdevice.vTable->eraseCompletely(&fdevice);
+    EXPECT_EQ(0, chipEraseCount);
+    EXPECT_LT(fakeNowMs - start, 12000u); // the stuck chip does not arm the chip erase deadline
+}
+
 TEST_F(FlashM25p16TimeoutTest, StuckChipAfterChipEraseStillTimesOut)
 {
     chipEraseBusyMs = FOREVER;
