@@ -680,6 +680,12 @@ flashfs_unittest_DEFINES := \
 		USE_FLASHFS
 
 
+flash_m25p16_unittest_SRC := \
+		$(TEST_DIR)/flash_m25p16_test_support.c
+
+flash_m25p16_unittest_DEFINES := \
+		USE_FLASH_M25P16
+
 flash_m25p16_timeout_unittest_SRC := \
 		$(TEST_DIR)/flash_m25p16_timeout_test_support.c
 
