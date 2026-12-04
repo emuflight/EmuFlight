@@ -217,11 +217,11 @@ TEST_F(BatteryPresenceTest, SameCountSwapKeepsCountAndProfile)
     run(2000, 0);
     run(5000, 168);
     const unsigned callsBefore = profileCallCount;
-    ramp(400, 168, 140);
-    run(5000, 168);
+    ramp(400, 168, 100);
+    run(5000, 130);          // another 4S pack, more than one cell threshold below the reference
     EXPECT_EQ(4, getBatteryCellCount());
     EXPECT_EQ(4, lastProfileCellCount);
-    EXPECT_GE(profileCallCount, callsBefore);
+    EXPECT_EQ(callsBefore + 1, profileCallCount);
 }
 
 TEST_F(BatteryPresenceTest, NoiseAndSmallSagKeepCount)
@@ -242,23 +242,35 @@ TEST_F(BatteryPresenceTest, NoiseAndSmallSagKeepCount)
 // 0.2V above and below a 25.3V pack sit on the window edge and must still count 6 cells.
 TEST_F(BatteryPresenceTest, NoiseAtStableWindowEdgeStillDetectsPack)
 {
-    run(2000, 0);
-    for (int i = 0; i < 400; i++) {
-        tick(i % 2 ? 255 : 251);   // filter settles near 253; raw sits 0.2V from it
+    for (int phase = 0; phase < 2; phase++) { // the 5 Hz presence check samples one noise phase per run
+        SetUp();
+        run(2000, 0);
+        if (phase) {
+            tick(0);
+        }
+        for (int i = 0; i < 400; i++) {
+            tick(i % 2 ? 255 : 251);   // filter settles near 253; raw sits 0.2V from it
+        }
+        EXPECT_EQ(6, getBatteryCellCount()) << "phase " << phase;
+        EXPECT_EQ(6, lastProfileCellCount) << "phase " << phase;
     }
-    EXPECT_EQ(6, getBatteryCellCount());
-    EXPECT_EQ(6, lastProfileCellCount);
 }
 
 // Noise far above the window (5V peak to peak between 20.3V and 25.3V) must not count a wrong pack.
 TEST_F(BatteryPresenceTest, NoiseFarAboveWindowDoesNotCountWrongPack)
 {
-    run(2000, 0);
-    for (int i = 0; i < 400; i++) {
-        tick(i % 2 ? 253 : 203);
+    for (int phase = 0; phase < 2; phase++) {
+        SetUp();
+        run(2000, 0);
+        if (phase) {
+            tick(0);
+        }
+        for (int i = 0; i < 400; i++) {
+            tick(i % 2 ? 253 : 203);
+        }
+        EXPECT_EQ(0, getBatteryCellCount()) << "phase " << phase;
+        EXPECT_EQ(0u, profileCallCount) << "phase " << phase;
     }
-    EXPECT_EQ(0, getBatteryCellCount());
-    EXPECT_EQ(0u, profileCallCount);
 }
 
 TEST_F(BatteryPresenceTest, SagAndRecoveryAfterFlightKeepCount)
