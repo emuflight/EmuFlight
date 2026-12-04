@@ -231,13 +231,16 @@ static void m25p16_setBusy(flashDevice_t *fdevice, uint32_t timeoutMillis)
 static bool m25p16_waitForReady(flashDevice_t *fdevice)
 {
     // timeoutAt bounds the chip busy time. While another device holds the SPI bus the chip status
-    // is not polled, so that time gets its own fresh bound; the chip deadline applies only after
-    // a status poll showed the chip still busy.
-    const uint32_t busTimeoutAt = millis() + M25P16_TIMEOUT_BUS_MS;
+    // is not polled, so that time gets its own bound, started at the first contended poll; the
+    // chip deadline applies only after a status poll showed the chip still busy.
+    uint32_t busTimeoutAt = millis() + M25P16_TIMEOUT_BUS_MS;
 
     bool busBusy;
 
     while (!m25p16_checkReady(fdevice, &busBusy)) {
+        if (!busBusy) {
+            busTimeoutAt = millis() + M25P16_TIMEOUT_BUS_MS;
+        }
         const uint32_t deadline = busBusy ? busTimeoutAt : fdevice->timeoutAt;
         if (cmp32(millis(), deadline) >= 0) {
             return false;

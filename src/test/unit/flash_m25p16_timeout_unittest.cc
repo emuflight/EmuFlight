@@ -55,6 +55,7 @@ static uint32_t blockEraseBusyMs;
 static uint32_t chipEraseBusyMs;
 static uint32_t pageProgramBusyMs;
 static uint32_t busBusyPolls;
+static uint32_t busBusyFromMs; // the other device takes the bus at this time
 static int blockEraseCount;
 static int chipEraseCount;
 static int pageProgramCount;
@@ -83,7 +84,7 @@ void spiWait(const extDevice_t *dev) { (void)dev; }
 bool spiIsBusy(const extDevice_t *dev)
 {
     (void)dev;
-    if (busBusyPolls > 0) {
+    if (busBusyPolls > 0 && (int32_t)(fakeNowMs - busBusyFromMs) >= 0) {
         busBusyPolls--;
         fakeNowMs++;
         return true;
@@ -150,6 +151,7 @@ protected:
         chipEraseBusyMs = 0;
         pageProgramBusyMs = 0;
         busBusyPolls = 0;
+        busBusyFromMs = 0;
         blockEraseCount = chipEraseCount = pageProgramCount = commandWhileBusyCount = 0;
         memset(&fakeBus, 0, sizeof(fakeBus));
         memset(&fakeDev, 0, sizeof(fakeDev));
@@ -234,6 +236,7 @@ TEST_F(FlashM25p16TimeoutTest, BackToBackProgramsAtDatasheetMaximum)
     EXPECT_EQ(sizeof(data), program());
     EXPECT_EQ(sizeof(data), program());
     EXPECT_EQ(2, pageProgramCount);
+    EXPECT_EQ(0, commandWhileBusyCount);
 }
 
 TEST_F(FlashM25p16TimeoutTest, StuckChipAfterBlockEraseStillTimesOut)
@@ -292,6 +295,7 @@ TEST_F(FlashM25p16TimeoutTest, ProgramAtMaximumOfFiveMilliseconds)
     EXPECT_EQ(sizeof(data), program());
     EXPECT_EQ(sizeof(data), program());
     EXPECT_EQ(2, pageProgramCount);
+    EXPECT_EQ(0, commandWhileBusyCount);
 }
 
 TEST_F(FlashM25p16TimeoutTest, IdleChipOnBusySharedBusIgnoresStaleChipDeadline)
@@ -326,6 +330,18 @@ TEST_F(FlashM25p16TimeoutTest, ExpiredChipDeadlineDoesNotFailWhileOnlyTheBusIsHe
     busBusyPolls = 100; // another device holds the shared bus for 100 ms (below the 500 ms bound)
     EXPECT_EQ(sizeof(data), program());
     EXPECT_EQ(2, pageProgramCount);
+    EXPECT_EQ(0, commandWhileBusyCount);
+}
+
+TEST_F(FlashM25p16TimeoutTest, BusContentionAfterLongChipBusyGetsItsOwnBound)
+{
+    blockEraseBusyMs = 2000;
+    fdevice.vTable->eraseSector(&fdevice, 0);
+    fakeBus.useDMA = true;
+    busBusyFromMs = fakeNowMs + 700; // the chip has polled busy for longer than the 500 ms bus bound
+    busBusyPolls = 10; // another device then holds the bus for 10 ms
+    EXPECT_EQ(sizeof(data), program());
+    EXPECT_EQ(1, pageProgramCount);
     EXPECT_EQ(0, commandWhileBusyCount);
 }
 
