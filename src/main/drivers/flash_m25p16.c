@@ -312,6 +312,7 @@ bool m25p16_identify(flashDevice_t *fdevice, uint32_t jedecID)
         geometry->pageSize = 0;
         geometry->sectorSize = 0;
         geometry->totalSize = 0;
+        geometry->jedecId = 0;
         return false;
     }
 
