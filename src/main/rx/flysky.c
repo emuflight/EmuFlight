@@ -308,8 +308,8 @@ bool flySkyInit (const rxSpiConfig_t *rxSpiConfig, struct rxRuntimeConfig_s *rxR
     if (protocol != flySkyConfig()->protocol) {
         PG_RESET(flySkyConfig);
     }
-    IO_t bindPin = IOGetByTag(IO_TAG(BINDPLUG_PIN));
-    IOInit(bindPin, OWNER_RX_BIND, 0);
+    IO_t bindPin = IOGetByTag(rxSpiConfig->bindIoTag);
+    IOInit(bindPin, OWNER_RX_SPI_BIND, 0);
     IOConfigGPIO(bindPin, IOCFG_IPU);
 #ifdef USE_RX_FLYSKY_SPI_LED
     flySkyLedPin = IOGetByTag(IO_TAG(RX_FLYSKY_SPI_LED_PIN));
@@ -332,7 +332,7 @@ bool flySkyInit (const rxSpiConfig_t *rxSpiConfig, struct rxRuntimeConfig_s *rxR
         A7105Init(0x5475c52A);
         A7105Config(flySkyRegs, sizeof(flySkyRegs));
     }
-    if ( !IORead(bindPin) || flySkyConfig()->txId == 0) {
+    if ((bindPin && !IORead(bindPin)) || flySkyConfig()->txId == 0) {
         bound = false;
     } else {
         bound = true;
