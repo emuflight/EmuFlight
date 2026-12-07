@@ -43,15 +43,16 @@ static mspPort_t mspPorts[MAX_MSP_PORT_COUNT];
 // A reply that mspSerialSendFrame() rejected (earlier output still queued and no room) is copied to
 // mspDeferredBuf and retried by mspSerialProcessDeferredReply() until it fits or the timeout expires.
 // Only the owning port waits; other ports keep processing. A reply rejected on another port while
-// one is held is dropped, as before.
-#define MSP_REPLY_DEFER_TIMEOUT_MS 250
+// one is held is dropped, as before. A reply with a post-process callback (reboot, 4way, passthrough)
+// is never held: the callback reads shared state that another port could change meanwhile.
+// The hold stays under the 200 ms MSP receiver deadline, so RC frames on the owning port stay current.
+#define MSP_REPLY_DEFER_TIMEOUT_MS 100
 static uint8_t mspReplyBuf[MSP_PORT_OUTBUF_SIZE];
 static uint8_t mspDeferredBuf[MSP_PORT_OUTBUF_SIZE];
 static struct {
     mspPort_t *port;               // NULL when no reply is held
     mspPacket_t reply;
     mspVersion_e version;
-    mspPostProcessFnPtr postProcess;
     timeMs_t startMs;
 } mspDeferred;
 
@@ -370,7 +371,7 @@ static mspPostProcessFnPtr mspSerialProcessReceivedCommand(mspPort_t *msp, mspPr
     const mspResult_e status = mspProcessCommandFn(msp->descriptor, &command, &reply, &mspPostProcessFn);
     if (status != MSP_RESULT_NO_REPLY) {
         sbufSwitchToReader(&reply.buf, outBufHead); // change streambuf direction
-        if (mspSerialEncode(msp, &reply, msp->mspVersion) == 0 && !mspDeferred.port) {
+        if (mspSerialEncode(msp, &reply, msp->mspVersion) == 0 && !mspDeferred.port && !mspPostProcessFn) {
             const unsigned int replyLen = sbufBytesRemaining(&reply.buf);
             memcpy(mspDeferredBuf, sbufPtr(&reply.buf), replyLen);
             mspDeferred.port = msp;
@@ -378,9 +379,8 @@ static mspPostProcessFnPtr mspSerialProcessReceivedCommand(mspPort_t *msp, mspPr
             mspDeferred.reply.buf.ptr = mspDeferredBuf;
             mspDeferred.reply.buf.end = mspDeferredBuf + replyLen;
             mspDeferred.version = msp->mspVersion;
-            mspDeferred.postProcess = mspPostProcessFn;
             mspDeferred.startMs = millis();
-            return NULL; // the post-process runs after the reply is sent
+            return NULL;
         }
     }
     return mspPostProcessFn;
@@ -435,12 +435,7 @@ static bool mspSerialProcessDeferredReply(mspPort_t *mspPort) {
     const bool sent = mspSerialEncode(mspPort, &mspDeferred.reply, mspDeferred.version) > 0;
     const bool expired = (timeMs_t)(millis() - mspDeferred.startMs) >= MSP_REPLY_DEFER_TIMEOUT_MS;
     if (sent || expired) {
-        mspPostProcessFnPtr mspPostProcessFn = mspDeferred.postProcess;
         mspDeferred.port = NULL;
-        if (mspPostProcessFn) {
-            waitForSerialPortToFinishTransmitting(mspPort->port);
-            mspPostProcessFn(mspPort->port);
-        }
     }
     return true;
 }
