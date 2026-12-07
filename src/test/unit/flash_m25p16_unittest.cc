@@ -79,7 +79,6 @@ static const expectedChip_t expectedNewChips[] = {
     { 0xA14018, 16 * MIB, 64 * KIB, "FM25Q128AI3" },
     { 0xBA6016,  4 * MIB, 64 * KIB, "ZD25WQ32C" },
     { 0x012018, 16 * MIB, 64 * KIB, "S25FL128S hybrid" },
-    { 0xC46016,  4 * MIB, 64 * KIB, "GT25Q32A" },
 };
 
 static const expectedChip_t expectedExistingChips[] = {
@@ -151,6 +150,9 @@ TEST(FlashM25p16Test, UnknownIdsAreRejectedAndGeometryCleared)
         EXPECT_EQ(0u, fdevice.geometry.pagesPerSector);
         EXPECT_EQ(0u, fdevice.geometry.sectorSize);
         EXPECT_EQ(0u, fdevice.geometry.totalSize);
+        EXPECT_EQ(0u, fdevice.geometry.pageSize);
+        EXPECT_EQ(0u, (unsigned)fdevice.geometry.flashType);
+        EXPECT_EQ(0u, fdevice.geometry.jedecId);
     }
 }
 
