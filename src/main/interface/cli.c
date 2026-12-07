@@ -182,7 +182,10 @@ static mspDescriptor_t cliMspDescriptor;
 #define CLI_OUT_BUFFER_SIZE 64
 
 static bufWriter_t *cliWriter;
-static uint8_t cliWriteBuffer[sizeof(*cliWriter) + CLI_OUT_BUFFER_SIZE];
+// bufWriterInit() casts this storage to bufWriter_t. A byte array has alignment 1, so the linker can place it at an
+// odd address, where the LDRD in bufWriterAppend()/bufWriterFlush() faults. Align it to the struct it holds.
+static uint8_t cliWriteBuffer[sizeof(*cliWriter) + CLI_OUT_BUFFER_SIZE] __attribute__((aligned(__alignof__(bufWriter_t))));
+STATIC_ASSERT(__alignof__(cliWriteBuffer) >= __alignof__(bufWriter_t), cli_write_buffer_misaligned);
 
 static char cliBuffer[CLI_IN_BUFFER_SIZE];
 static uint32_t bufferIndex = 0;
@@ -2175,30 +2178,45 @@ static void cliName(char *cmdline) {
 #if defined(USE_BOARD_INFO)
 
 #define ERROR_MESSAGE "%s cannot be changed. Current value: '%s'"
+#define NOTE_MESSAGE "# %s is fixed by the target, value ignored. Current value: '%s'"
+
+static void printBoardName(uint8_t dumpMask) {
+    if (!(dumpMask & DO_DIFF) || strlen(getBoardName())) {
+        cliPrintLinef("board_name %s", getBoardName());
+    }
+}
 
 static void cliBoardName(char *cmdline) {
     const unsigned int len = strlen(cmdline);
-    if (len > 0 && boardInformationIsSet() && (len != strlen(getBoardName()) || strncmp(getBoardName(), cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "board_name", getBoardName());
+    const char *boardName = getBoardName();
+    if (len > 0 && boardInformationIsSet() && (len != strlen(boardName) || strncmp(boardName, cmdline, len))) {
+        cliPrintLinef(NOTE_MESSAGE, "board_name", boardName);
     } else {
-        if (len > 0) {
-            setBoardName(cmdline);
+        if (len > 0 && !configIsInCopy && setBoardName(cmdline)) {
             boardInformationUpdated = true;
+            cliPrintHashLine("Set board_name.");
         }
-        cliPrintLinef("board_name %s", getBoardName());
+        printBoardName(DUMP_ALL);
+    }
+}
+
+static void printManufacturerId(uint8_t dumpMask) {
+    if (!(dumpMask & DO_DIFF) || strlen(getManufacturerId())) {
+        cliPrintLinef("manufacturer_id %s", getManufacturerId());
     }
 }
 
 static void cliManufacturerId(char *cmdline) {
     const unsigned int len = strlen(cmdline);
-    if (len > 0 && boardInformationIsSet() && (len != strlen(getManufacturerId()) || strncmp(getManufacturerId(), cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "manufacturer_id", getManufacturerId());
+    const char *manufacturerId = getManufacturerId();
+    if (len > 0 && boardInformationIsSet() && (len != strlen(manufacturerId) || strncmp(manufacturerId, cmdline, len))) {
+        cliPrintLinef(NOTE_MESSAGE, "manufacturer_id", manufacturerId);
     } else {
-        if (len > 0) {
-            setManufacturerId(cmdline);
+        if (len > 0 && !configIsInCopy && setManufacturerId(cmdline)) {
             boardInformationUpdated = true;
+            cliPrintHashLine("Set manufacturer_id.");
         }
-        cliPrintLinef("manufacturer_id %s", getManufacturerId());
+        printManufacturerId(DUMP_ALL);
     }
 }
 
@@ -3926,6 +3944,7 @@ const cliResourceValue_t resourceTable[] = {
 #endif
 #ifdef USE_RX_SPI
     DEFS( OWNER_RX_SPI_CS,     PG_RX_SPI_CONFIG, rxSpiConfig_t, csnTag ),
+    DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
 #endif
 };
 
@@ -4932,8 +4951,8 @@ static void printConfig(char *cmdline, bool doDiff) {
         cliVersion(NULL);
         cliPrintLinefeed();
 #if defined(USE_BOARD_INFO)
-        cliBoardName("");
-        cliManufacturerId("");
+        printBoardName(dumpMask);
+        printManufacturerId(dumpMask);
 #endif
         if (dumpMask & DUMP_ALL) {
             cliMcuId(NULL);

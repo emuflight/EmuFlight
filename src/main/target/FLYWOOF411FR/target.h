@@ -105,18 +105,17 @@
 #define SPI3_SDI_PIN            PB4
 #define SPI3_SDO_PIN            PB5
 #define SPI3_NSS_PIN            PA15 //RX_SPI_CS
-#define RX_NSS_PIN              SPI3_NSS_PIN
+#define RX_SPI_CS_PIN           SPI3_NSS_PIN
 
-#define RX_NSS_GPIO_CLK_PERIPHERAL   RCC_APB2Periph_GPIOA
 
 #define USE_RX_SPI
 #define RX_SPI_INSTANCE         SPI3
 
 //#define RX_CC2500_SPI_DISABLE_CHIP_DETECTION
-#define RX_CC2500_SPI_GDO_0_PIN     PB0 //RX_SPI_EXTI
-#define RX_CC2500_SPI_LED_PIN       PB9 //RX_SPI_led
+#define RX_SPI_EXTI_PIN             PB0 //RX_SPI_EXTI
+#define RX_SPI_LED_PIN              PB9 //RX_SPI_led
 
-#define BINDPLUG_PIN            PB8 //RX_SPI_BIND
+#define RX_SPI_BIND_PIN            PB8
 
 #define USE_RX_FRSKY_SPI_D
 #define USE_RX_FRSKY_SPI_X
