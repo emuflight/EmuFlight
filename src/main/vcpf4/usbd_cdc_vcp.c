@@ -198,6 +198,15 @@ uint32_t CDC_Send_DATA(const uint8_t *ptrBuffer, uint32_t sendLength) {
     return sendLength;
 }
 
+// APP_Rx_* is the MCU -> host (transmit) ring. The CDC core advances
+// APP_Rx_ptr_out when an IN transfer starts, so count one extra byte until the
+// endpoint is idle. Sample the ring before the endpoint state.
+uint32_t CDC_Send_BytesPending(void) {
+    const uint32_t out = APP_Rx_ptr_out;
+    const uint32_t pending = (APP_Rx_ptr_in + APP_RX_DATA_SIZE - out) % APP_RX_DATA_SIZE;
+    return pending + (USB_Tx_State != 0 ? 1 : 0);
+}
+
 uint32_t CDC_Send_FreeBytes(void) {
     /*
         return the bytes free in the circular buffer
