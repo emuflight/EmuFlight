@@ -66,6 +66,11 @@ baro_ms5611_unittest_DEFINES := \
                 USE_BARO_MS5611 \
                 USE_BARO_SPI_MS5611
 
+battery_presence_unittest_SRC := \
+		$(USER_DIR)/sensors/battery.c \
+		$(USER_DIR)/common/filter.c \
+		$(USER_DIR)/common/maths.c
+
 battery_unittest_SRC := \
 		$(USER_DIR)/sensors/battery.c \
 		$(USER_DIR)/common/maths.c
@@ -270,6 +275,7 @@ blackbox_encoding_unittest_SRC :=  \
 
 cli_unittest_SRC := \
 		$(USER_DIR)/interface/cli.c \
+		$(USER_DIR)/drivers/vtx_common.c \
 		$(USER_DIR)/config/feature.c \
 		$(USER_DIR)/pg/pg.c \
 		$(USER_DIR)/drivers/resource.c \
@@ -290,6 +296,7 @@ cli_unittest_DEFINES := \
 # changing the define set of cli_unittest. timer_common.c is the real implementation.
 cli_timer_dma_unittest_SRC := \
 		$(USER_DIR)/interface/cli.c \
+		$(USER_DIR)/drivers/vtx_common.c \
 		$(USER_DIR)/config/feature.c \
 		$(USER_DIR)/pg/pg.c \
 		$(USER_DIR)/drivers/resource.c \
@@ -647,6 +654,16 @@ pwm_output_dshot_init_unittest_DEFINES := \
 		GPIO_OType_PP=0 \
 		GPIO_PuPd_NOPULL=0
 
+# Real common/time.c: RTC date conversion limits (2000-01-01 to 2099-12-31 UTC).
+time_unittest_SRC := \
+		$(USER_DIR)/common/time.c \
+		$(USER_DIR)/common/printf.c \
+		$(USER_DIR)/common/typeconversion.c \
+		$(USER_DIR)/common/maths.c
+
+time_unittest_DEFINES := \
+		USE_RTC_TIME
+
 # Real pg/timerup.c reset function; TIMUP20 is past the 14-slot array and must be ignored.
 timerup_pg_unittest_SRC := \
 		$(USER_DIR)/pg/timerup.c \
@@ -686,6 +703,19 @@ flashfs_unittest_SRC := \
 
 flashfs_unittest_DEFINES := \
 		USE_FLASHFS
+
+
+flash_m25p16_unittest_SRC := \
+		$(TEST_DIR)/flash_m25p16_test_support.c
+
+flash_m25p16_unittest_DEFINES := \
+		USE_FLASH_M25P16
+
+flash_m25p16_timeout_unittest_SRC := \
+		$(TEST_DIR)/flash_m25p16_timeout_test_support.c
+
+flash_m25p16_timeout_unittest_DEFINES := \
+		USE_FLASH_M25P16
 
 
 flash_w25m_unittest_SRC := \
@@ -780,6 +810,16 @@ gps_conversion_unittest_SRC := \
 		$(USER_DIR)/common/gps_conversion.c
 
 
+gps_ublox_unittest_SRC := \
+		$(USER_DIR)/io/gps.c \
+		$(USER_DIR)/common/time.c \
+		$(USER_DIR)/pg/pg.c \
+		$(USER_DIR)/common/gps_conversion.c \
+		$(USER_DIR)/common/maths.c
+
+gps_ublox_unittest_CFLAGS := -DUSE_GPS_UBLOX -DUSE_GPS_NMEA -DUSE_RTC_TIME
+
+
 io_serial_unittest_SRC := \
 		$(USER_DIR)/io/serial.c \
 		$(USER_DIR)/drivers/serial_pinconfig.c
@@ -797,10 +837,17 @@ maths_unittest_SRC := \
 
 msp_reboot_unittest_SRC := \
 		$(USER_DIR)/fc/runtime_config.c \
+		$(USER_DIR)/common/time.c \
+		$(USER_DIR)/common/printf.c \
+		$(USER_DIR)/common/typeconversion.c \
+		$(USER_DIR)/common/streambuf.c \
+		$(USER_DIR)/common/maths.c \
 		$(TEST_DIR)/msp_reboot_test_support.c
 
 # Compile the whole MSP translation unit, keep only the reboot paths.
 msp_reboot_unittest_CFLAGS := -ffunction-sections -fdata-sections
+msp_reboot_unittest_DEFINES := \
+		USE_RTC_TIME
 ifdef MACOSX
 msp_reboot_unittest_LDFLAGS := -Wl,-dead_strip
 else
@@ -935,11 +982,11 @@ pg_bus_spi_unittest_DEFINES := \
 		USE_SPI_DEVICE_1 \
 		USE_SPI_DEVICE_2 \
 		SPI1_SCK_PIN=PA5 \
-		SPI1_MISO_PIN=PA6 \
-		SPI1_MOSI_PIN=PA7 \
+		SPI1_SDI_PIN=PA6 \
+		SPI1_SDO_PIN=PA7 \
 		SPI2_SCK_PIN=PB13 \
-		SPI2_MISO_PIN=PB14 \
-		SPI2_MOSI_PIN=PB15 \
+		SPI2_SDI_PIN=PB14 \
+		SPI2_SDO_PIN=PB15 \
 		SPI2_TX_DMA_OPT=1 \
 		SPI2_RX_DMA_OPT=0
 
@@ -1140,6 +1187,20 @@ vtx_unittest_DEFINES := \
 		USE_VTX_COMMON \
 		USE_VTX_CONTROL \
 		USE_VTX_SMARTAUDIO
+
+vtx_rtc6705_unittest_SRC := \
+		$(USER_DIR)/drivers/vtx_rtc6705.c
+
+vtx_rtc6705_unittest_DEFINES := \
+		USE_VTX_RTC6705= \
+		RTC6705_CS_PIN=TESTCS \
+		ENABLE_RTC6705_DYNAMIC_POWER_CTRL=1 \
+		RTC6705_EX_POWER_1_PIN=TESTP1 \
+		RTC6705_EX_POWER_2_PIN=TESTP2 \
+		RTC6705_SPI_INSTANCE=NULL \
+		DEFIO_TAG__TESTCS=3 \
+		DEFIO_TAG__TESTP1=1 \
+		DEFIO_TAG__TESTP2=2
 
 # Please tweak the following variable definitions as needed by your
 # project, except GTEST_HEADERS, which you can use in your own targets
