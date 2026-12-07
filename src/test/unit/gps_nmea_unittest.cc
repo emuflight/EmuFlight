@@ -99,6 +99,18 @@ TEST_F(GpsNmeaTest, RmcFieldWithoutFractionDigitsKeepsScale)
     }
 }
 
+// gpsSol.hdop is in hundredths. A GGA without fraction digits must not change the scale.
+TEST_F(GpsNmeaTest, GgaHdopIsInHundredths)
+{
+    const struct { const char *hdop; uint16_t expected; } cases[] = {{"1", 100}, {"1.", 100}, {"1.0", 100}, {"1.2", 120}, {"1.23", 123}, {"0.9", 90}};
+    for (const auto &c : cases) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(frame(std::string("GNGGA,123519,4807.038,N,01131.000,E,1,08,") + c.hdop + ",545.4,M,46.9,M,,").c_str());
+        testGpsNmeaFeed(frame("GNRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W").c_str());
+        EXPECT_EQ(c.expected, gpsSol.hdop) << c.hdop;
+    }
+}
+
 TEST_F(GpsNmeaTest, OtherTalkerIdsAccepted)
 {
     EXPECT_EQ(1u, testGpsNmeaFeed(frame(std::string("GLGGA") + GGA_FIELDS).c_str()));
