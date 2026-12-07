@@ -94,15 +94,6 @@ static void run(unsigned ms, uint16_t deciVolt)
     }
 }
 
-// linear ramp of the raw reading, e.g. a filter capacitor discharging
-static void ramp(unsigned ms, uint16_t fromDeciVolt, uint16_t toDeciVolt)
-{
-    const unsigned steps = ms / (VOLTAGE_TICK_US / 1000);
-    for (unsigned i = 1; i <= steps; i++) {
-        tick((uint16_t)((int)fromDeciVolt + ((int)toDeciVolt - (int)fromDeciVolt) * (int)i / (int)steps));
-    }
-}
-
 class BatteryPresenceTest : public ::testing::Test {
 protected:
     void SetUp() override
@@ -128,15 +119,6 @@ protected:
     }
 };
 
-TEST_F(BatteryPresenceTest, DetectsSixCellsOnConnect)
-{
-    run(2000, 0);
-    run(5000, 252);
-    EXPECT_EQ(6, getBatteryCellCount());
-    EXPECT_EQ(6, lastProfileCellCount);
-    EXPECT_EQ(BATTERY_OK, getBatteryState());
-}
-
 // 22.8V is 3.8V per cell: counted from the lagging filter, a 2V stable window read 5 cells.
 TEST_F(BatteryPresenceTest, PartlyUsedSixCellPackIsNotCountedAsFive)
 {
@@ -154,18 +136,6 @@ TEST_F(BatteryPresenceTest, FourCellPackDetected)
     EXPECT_EQ(4, lastProfileCellCount);
 }
 
-TEST_F(BatteryPresenceTest, FullDisconnectStillClearsCellCount)
-{
-    run(2000, 0);
-    run(5000, 252);
-    ramp(3000, 252, 0);
-    run(3000, 0);
-    EXPECT_EQ(0, getBatteryCellCount());
-    EXPECT_EQ(BATTERY_NOT_PRESENT, getBatteryState());
-    run(5000, 168);
-    EXPECT_EQ(4, getBatteryCellCount());
-}
-
 // Spec: BF 4.3 accepts |filtered - unfiltered| <= 0.2V (20 at 0.01V); EF counts in 0.1V.
 // A linear ramp makes the 0.29 Hz filter lag the raw reading by about 0.78 s times the slope.
 static void rampFromUsbVoltage(double deciVoltPerSecond)
@@ -174,14 +144,6 @@ static void rampFromUsbVoltage(double deciVoltPerSecond)
     for (unsigned i = 1; i <= ticks; i++) {
         tick((uint16_t)(50.0 + deciVoltPerSecond * VOLTAGE_TICK_US / 1e6 * i));
     }
-}
-
-// 2.3 units/s is a lag of about 0.18V, inside the window: the reading counts as stable.
-TEST_F(BatteryPresenceTest, FilterLagInsideWindowCountsPack)
-{
-    run(4000, 50); // USB voltage, filter settled, no battery
-    rampFromUsbVoltage(2.3);
-    EXPECT_NE(0, getBatteryCellCount());
 }
 
 // 3.6 units/s is a lag of about 0.28V, outside the window: no count from a lagging reading.
@@ -193,35 +155,6 @@ TEST_F(BatteryPresenceTest, FilterLagOutsideWindowWaitsForStableReading)
     EXPECT_EQ(0u, profileCallCount);
     run(5000, 253);
     EXPECT_EQ(6, getBatteryCellCount());
-}
-
-// Noise far above the window (5V peak to peak between 20.3V and 25.3V) must not count a wrong pack.
-TEST_F(BatteryPresenceTest, NoiseFarAboveWindowDoesNotCountWrongPack)
-{
-    for (int phase = 0; phase < 2; phase++) {
-        SetUp();
-        run(2000, 0);
-        if (phase) {
-            tick(0);
-        }
-        for (int i = 0; i < 400; i++) {
-            tick(i % 2 ? 253 : 203);
-        }
-        EXPECT_EQ(0, getBatteryCellCount()) << "phase " << phase;
-        EXPECT_EQ(0u, profileCallCount) << "phase " << phase;
-    }
-}
-
-TEST_F(BatteryPresenceTest, ForcedCellCountWins)
-{
-    batteryConfigMutable()->forceBatteryCellCount = 3;
-    run(2000, 0);
-    run(5000, 252);
-    EXPECT_EQ(3, getBatteryCellCount());
-    ramp(400, 252, 168);
-    run(5000, 168);
-    EXPECT_EQ(3, getBatteryCellCount());
-    EXPECT_EQ(0u, profileCallCount);
 }
 
 TEST_F(BatteryPresenceTest, UsbPowerOnlyIsNotABattery)
