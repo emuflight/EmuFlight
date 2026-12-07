@@ -767,6 +767,10 @@ static uint32_t grab_fields(const char *src, uint8_t mult) {
             tmp += src[i] - '0';
         }
     }
+    // an omitted fraction digit is zero, so the result keeps the requested scale
+    while (fractionDigits++ < mult) {
+        tmp *= 10;
+    }
     return isneg ? -tmp : tmp;    // handle negative altitudes
 }
 

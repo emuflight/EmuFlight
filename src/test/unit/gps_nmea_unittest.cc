@@ -88,6 +88,17 @@ TEST_F(GpsNmeaTest, GnTalkerRmcAccepted)
     EXPECT_EQ(844, gpsSol.groundCourse);
 }
 
+// NMEA numeric fields may omit the fraction or end in a bare point: 22 and 22. both mean 22.0 knots.
+TEST_F(GpsNmeaTest, RmcFieldWithoutFractionDigitsKeepsScale)
+{
+    for (const char *fields : {"22,84", "22.,84.", "22.0,84.0"}) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(frame(std::string("GNRMC,123519,A,4807.038,N,01131.000,E,") + fields + ",230394,003.1,W").c_str());
+        EXPECT_EQ(1131, gpsSol.groundSpeed) << fields;
+        EXPECT_EQ(840, gpsSol.groundCourse) << fields;
+    }
+}
+
 TEST_F(GpsNmeaTest, OtherTalkerIdsAccepted)
 {
     EXPECT_EQ(1u, testGpsNmeaFeed(frame(std::string("GLGGA") + GGA_FIELDS).c_str()));
