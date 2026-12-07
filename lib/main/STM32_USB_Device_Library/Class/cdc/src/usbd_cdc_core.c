@@ -94,6 +94,7 @@
 #define USB_CDC_IDLE         0
 #define USB_CDC_BUSY         1
 #define USB_CDC_ZLP          2
+#define USB_CDC_ZLP_SENT     3
 
 /**
   * @}
@@ -668,6 +669,9 @@ uint8_t  usbd_cdc_DataIn (void *pdev, uint8_t epnum)
                NULL,
                0);
     
+    // Stay non-idle until the ZLP completes (next DataIn).
+    USB_Tx_State = USB_CDC_ZLP_SENT;
+  } else if (USB_Tx_State == USB_CDC_ZLP_SENT) {
     USB_Tx_State = USB_CDC_IDLE;
   }
   return USBD_OK;
