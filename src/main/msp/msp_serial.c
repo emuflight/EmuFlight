@@ -40,11 +40,13 @@
 
 static mspPort_t mspPorts[MAX_MSP_PORT_COUNT];
 
-// A reply that mspSerialSendFrame() rejected (earlier output still queued and no room) stays in
-// mspReplyBuf and is retried by mspSerialProcessDeferredReply() until it fits or the timeout expires.
-// While one is held, other MSP ports wait: they share mspReplyBuf.
+// A reply that mspSerialSendFrame() rejected (earlier output still queued and no room) is copied to
+// mspDeferredBuf and retried by mspSerialProcessDeferredReply() until it fits or the timeout expires.
+// Only the owning port waits; other ports keep processing. A reply rejected on another port while
+// one is held is dropped, as before.
 #define MSP_REPLY_DEFER_TIMEOUT_MS 250
 static uint8_t mspReplyBuf[MSP_PORT_OUTBUF_SIZE];
+static uint8_t mspDeferredBuf[MSP_PORT_OUTBUF_SIZE];
 static struct {
     mspPort_t *port;               // NULL when no reply is held
     mspPacket_t reply;
@@ -368,9 +370,13 @@ static mspPostProcessFnPtr mspSerialProcessReceivedCommand(mspPort_t *msp, mspPr
     const mspResult_e status = mspProcessCommandFn(msp->descriptor, &command, &reply, &mspPostProcessFn);
     if (status != MSP_RESULT_NO_REPLY) {
         sbufSwitchToReader(&reply.buf, outBufHead); // change streambuf direction
-        if (mspSerialEncode(msp, &reply, msp->mspVersion) == 0) {
+        if (mspSerialEncode(msp, &reply, msp->mspVersion) == 0 && !mspDeferred.port) {
+            const unsigned int replyLen = sbufBytesRemaining(&reply.buf);
+            memcpy(mspDeferredBuf, sbufPtr(&reply.buf), replyLen);
             mspDeferred.port = msp;
             mspDeferred.reply = reply;
+            mspDeferred.reply.buf.ptr = mspDeferredBuf;
+            mspDeferred.reply.buf.end = mspDeferredBuf + replyLen;
             mspDeferred.version = msp->mspVersion;
             mspDeferred.postProcess = mspPostProcessFn;
             mspDeferred.startMs = millis();
@@ -420,14 +426,11 @@ static void mspProcessPendingRequest(mspPort_t * mspPort) {
     }
 }
 
-// Sends a held reply once it fits or the timeout expires. True while this port must skip normal
-// processing: it holds the reply, or another port does and mspReplyBuf is in use.
+// Sends a held reply once it fits or the timeout expires. True while this port holds a reply and
+// must skip normal processing.
 static bool mspSerialProcessDeferredReply(mspPort_t *mspPort) {
-    if (!mspDeferred.port) {
-        return false;
-    }
     if (mspDeferred.port != mspPort) {
-        return true;
+        return false;
     }
     const bool sent = mspSerialEncode(mspPort, &mspDeferred.reply, mspDeferred.version) > 0;
     const bool expired = (timeMs_t)(millis() - mspDeferred.startMs) >= MSP_REPLY_DEFER_TIMEOUT_MS;
