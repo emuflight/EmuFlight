@@ -22,7 +22,6 @@
 #include <stdint.h>
 #include <string.h>
 #include "platform.h"
-#include "build/debug.h"
 #include "common/streambuf.h"
 #include "common/utils.h"
 #include "common/crc.h"
@@ -41,7 +40,26 @@
 
 static mspPort_t mspPorts[MAX_MSP_PORT_COUNT];
 
+// A reply that mspSerialSendFrame() rejected (earlier output still queued and no room) is copied to
+// mspDeferredBuf and retried by mspSerialProcessDeferredReply() until it fits or the timeout expires.
+// Only the owning port waits; other ports keep processing. A reply rejected on another port while
+// one is held is dropped, as before. A reply with a post-process callback (reboot, 4way, passthrough)
+// is never held: the callback reads shared state that another port could change meanwhile.
+// The hold stays under the 200 ms MSP receiver deadline, so RC frames on the owning port stay current.
+#define MSP_REPLY_DEFER_TIMEOUT_MS 100
+static uint8_t mspReplyBuf[MSP_PORT_OUTBUF_SIZE];
+static uint8_t mspDeferredBuf[MSP_PORT_OUTBUF_SIZE];
+static struct {
+    mspPort_t *port;               // NULL when no reply is held
+    mspPacket_t reply;
+    mspVersion_e version;
+    timeMs_t startMs;
+} mspDeferred;
+
 void resetMspPort(mspPort_t *mspPortToReset, serialPort_t *serialPort) {
+    if (mspDeferred.port == mspPortToReset) {
+        mspDeferred.port = NULL;
+    }
     memset(mspPortToReset, 0, sizeof(mspPort_t));
     mspPortToReset->port = serialPort;
     mspPortToReset->descriptor = mspDescriptorAlloc();
@@ -70,6 +88,9 @@ void mspSerialReleasePortIfAllocated(serialPort_t *serialPort) {
     for (uint8_t portIndex = 0; portIndex < MAX_MSP_PORT_COUNT; portIndex++) {
         mspPort_t *candidateMspPort = &mspPorts[portIndex];
         if (candidateMspPort->port == serialPort) {
+            if (mspDeferred.port == candidateMspPort) {
+                mspDeferred.port = NULL;
+            }
             closeSerialPort(serialPort);
             memset(candidateMspPort, 0, sizeof(mspPort_t));
         }
@@ -81,6 +102,9 @@ void mspSerialReleaseSharedTelemetryPorts(void) {
     for (uint8_t portIndex = 0; portIndex < MAX_MSP_PORT_COUNT; portIndex++) {
         mspPort_t *candidateMspPort = &mspPorts[portIndex];
         if (candidateMspPort->sharedWithTelemetry) {
+            if (mspDeferred.port == candidateMspPort) {
+                mspDeferred.port = NULL;
+            }
             closeSerialPort(candidateMspPort->port);
             memset(candidateMspPort, 0, sizeof(mspPort_t));
         }
@@ -328,9 +352,8 @@ static int mspSerialEncode(mspPort_t *msp, mspPacket_t *packet, mspVersion_e msp
 }
 
 static mspPostProcessFnPtr mspSerialProcessReceivedCommand(mspPort_t *msp, mspProcessCommandFnPtr mspProcessCommandFn) {
-    static uint8_t outBuf[MSP_PORT_OUTBUF_SIZE];
     mspPacket_t reply = {
-        .buf = { .ptr = outBuf, .end = ARRAYEND(outBuf), },
+        .buf = { .ptr = mspReplyBuf, .end = ARRAYEND(mspReplyBuf), },
         .cmd = -1,
         .flags = 0,
         .result = 0,
@@ -348,7 +371,17 @@ static mspPostProcessFnPtr mspSerialProcessReceivedCommand(mspPort_t *msp, mspPr
     const mspResult_e status = mspProcessCommandFn(msp->descriptor, &command, &reply, &mspPostProcessFn);
     if (status != MSP_RESULT_NO_REPLY) {
         sbufSwitchToReader(&reply.buf, outBufHead); // change streambuf direction
-        mspSerialEncode(msp, &reply, msp->mspVersion);
+        if (mspSerialEncode(msp, &reply, msp->mspVersion) == 0 && !mspDeferred.port && !mspPostProcessFn) {
+            const unsigned int replyLen = sbufBytesRemaining(&reply.buf);
+            memcpy(mspDeferredBuf, sbufPtr(&reply.buf), replyLen);
+            mspDeferred.port = msp;
+            mspDeferred.reply = reply;
+            mspDeferred.reply.buf.ptr = mspDeferredBuf;
+            mspDeferred.reply.buf.end = mspDeferredBuf + replyLen;
+            mspDeferred.version = msp->mspVersion;
+            mspDeferred.startMs = millis();
+            return NULL;
+        }
     }
     return mspPostProcessFn;
 }
@@ -393,6 +426,20 @@ static void mspProcessPendingRequest(mspPort_t * mspPort) {
     }
 }
 
+// Sends a held reply once it fits or the timeout expires. True while this port holds a reply and
+// must skip normal processing.
+static bool mspSerialProcessDeferredReply(mspPort_t *mspPort) {
+    if (mspDeferred.port != mspPort) {
+        return false;
+    }
+    const bool sent = mspSerialEncode(mspPort, &mspDeferred.reply, mspDeferred.version) > 0;
+    const bool expired = (timeMs_t)(millis() - mspDeferred.startMs) >= MSP_REPLY_DEFER_TIMEOUT_MS;
+    if (sent || expired) {
+        mspDeferred.port = NULL;
+    }
+    return true;
+}
+
 static void mspSerialProcessReceivedReply(mspPort_t *msp, mspProcessReplyFnPtr mspProcessReplyFn) {
     mspPacket_t reply = {
         .buf = {
@@ -415,6 +462,9 @@ void mspSerialProcess(mspEvaluateNonMspData_e evaluateNonMspData, mspProcessComm
     for (uint8_t portIndex = 0; portIndex < MAX_MSP_PORT_COUNT; portIndex++) {
         mspPort_t * const mspPort = &mspPorts[portIndex];
         if (!mspPort->port) {
+            continue;
+        }
+        if (mspSerialProcessDeferredReply(mspPort)) {
             continue;
         }
         mspPostProcessFnPtr mspPostProcessFn = NULL;
@@ -528,6 +578,10 @@ int mspSerialPushPort(uint16_t cmd, const uint8_t *data, int datalen, mspPort_t 
 void mspSerialProcessOnePort(mspPort_t * const mspPort, mspEvaluateNonMspData_e evaluateNonMspData, mspProcessCommandFnPtr mspProcessCommandFn)
 {
     mspPostProcessFnPtr mspPostProcessFn = NULL;
+
+    if (mspSerialProcessDeferredReply(mspPort)) {
+        return;
+    }
 
     if (serialRxBytesWaiting(mspPort->port)) {
         // There are bytes incoming - abort pending request
