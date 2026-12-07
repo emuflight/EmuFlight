@@ -96,20 +96,18 @@
 #define RX_SCK_PIN              SPI3_SCK_PIN
 #define RX_MISO_PIN             SPI3_SDI_PIN
 #define RX_MOSI_PIN             SPI3_SDO_PIN
-#define RX_NSS_PIN              SPI3_NSS_PIN
+#define RX_SPI_CS_PIN           SPI3_NSS_PIN
 
-#define RX_NSS_GPIO_CLK_PERIPHERAL   RCC_APB2Periph_GPIOA
 
 #define USE_LED_STRIP
 #define USE_RX_SPI
 #define USE_RX_FLYSKY
-#define RX_CHANNELS_AETR
 #define DEFAULT_RX_FEATURE      FEATURE_RX_SPI
 #define RX_SPI_DEFAULT_PROTOCOL RX_SPI_A7105_FLYSKY_2A
 #define FLYSKY_2A_CHANNEL_COUNT 14
 #define RX_SPI_INSTANCE         SPI3
 #define RX_IRQ_PIN              PA14
-#define BINDPLUG_PIN            PB2
+#define RX_SPI_BIND_PIN            PB2
 #define USE_RX_FLYSKY_SPI_LED
 #define RX_FLYSKY_SPI_LED_PIN   PB9
 // *************** UART *****************************
