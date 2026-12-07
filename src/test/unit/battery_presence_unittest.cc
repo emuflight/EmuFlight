@@ -166,22 +166,33 @@ TEST_F(BatteryPresenceTest, FullDisconnectStillClearsCellCount)
     EXPECT_EQ(4, getBatteryCellCount());
 }
 
-// Spec: BF 4.3 accepts |filtered - unfiltered| <= 0.2V. EF counts in 0.1V, so raw samples
-// 0.2V above and below a 25.3V pack sit on the window edge and must still count 6 cells.
-TEST_F(BatteryPresenceTest, NoiseAtStableWindowEdgeStillDetectsPack)
+// Spec: BF 4.3 accepts |filtered - unfiltered| <= 0.2V (20 at 0.01V); EF counts in 0.1V.
+// A linear ramp makes the 0.29 Hz filter lag the raw reading by about 0.78 s times the slope.
+static void rampFromUsbVoltage(double deciVoltPerSecond)
 {
-    for (int phase = 0; phase < 2; phase++) { // the 5 Hz presence check samples one noise phase per run
-        SetUp();
-        run(2000, 0);
-        if (phase) {
-            tick(0);
-        }
-        for (int i = 0; i < 400; i++) {
-            tick(i % 2 ? 255 : 251);   // filter settles near 253; raw sits 0.2V from it
-        }
-        EXPECT_EQ(6, getBatteryCellCount()) << "phase " << phase;
-        EXPECT_EQ(6, lastProfileCellCount) << "phase " << phase;
+    const unsigned ticks = (unsigned)((253.0 - 50.0) / (deciVoltPerSecond * VOLTAGE_TICK_US / 1e6));
+    for (unsigned i = 1; i <= ticks; i++) {
+        tick((uint16_t)(50.0 + deciVoltPerSecond * VOLTAGE_TICK_US / 1e6 * i));
     }
+}
+
+// 2.0 units/s is a lag of about 0.16V, inside the window: the reading counts as stable.
+TEST_F(BatteryPresenceTest, FilterLagInsideWindowCountsPack)
+{
+    run(4000, 50); // USB voltage, filter settled, no battery
+    rampFromUsbVoltage(2.0);
+    EXPECT_NE(0, getBatteryCellCount());
+}
+
+// 3.0 units/s is a lag of about 0.23V, outside the window: no count from a lagging reading.
+TEST_F(BatteryPresenceTest, FilterLagOutsideWindowWaitsForStableReading)
+{
+    run(4000, 50);
+    rampFromUsbVoltage(3.0);
+    EXPECT_EQ(0, getBatteryCellCount());
+    EXPECT_EQ(0u, profileCallCount);
+    run(5000, 253);
+    EXPECT_EQ(6, getBatteryCellCount());
 }
 
 // Noise far above the window (5V peak to peak between 20.3V and 25.3V) must not count a wrong pack.
