@@ -224,8 +224,7 @@ static void buildAndWriteTelemetry (uint8_t *packet) {
 static rx_spi_received_e flySky2AReadAndProcess (uint8_t *payload, const uint32_t timeStamp) {
     rx_spi_received_e result = RX_SPI_RECEIVED_NONE;
     uint8_t packet[FLYSKY_2A_PAYLOAD_SIZE];
-    uint8_t bytesToRead = (bound) ? (9 + 2 * FLYSKY_2A_CHANNEL_COUNT) : (11 + FLYSKY_FREQUENCY_COUNT);
-    A7105ReadFIFO(packet, bytesToRead);
+    A7105ReadFIFO(packet, FLYSKY_2A_PAYLOAD_SIZE); // RC packets can arrive while unbound, after the bind packet restores txId
     switch (packet[0]) {
     case FLYSKY_2A_PACKET_RC_DATA:
     case FLYSKY_2A_PACKET_FS_SETTINGS: // failsafe settings
