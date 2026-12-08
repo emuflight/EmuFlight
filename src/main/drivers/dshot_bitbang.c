@@ -465,10 +465,10 @@ bool dshotBitbangPostInit(const motorDevConfig_t *motorConfig, uint8_t motorCoun
     return true;
 }
 
-// Sets up the pacer timer channel and DMA stream of a stopped port again
+// Sets up the DMA stream of a stopped port again. The pacer timer is not touched: other ports may
+// have a frame running on it.
 static void bbPortRebuild(bbPort_t *bbPort)
 {
-    bbTimerChannelInit(bbPort);
     bbDMAPreconfigure(bbPort);
     bbDMASaveRegs(bbPort);
     bbDMAClearFlags(bbPort);
@@ -494,11 +494,16 @@ void dshotBitbangRestore(void)
             IOLo(bbMotors[i].io);
         }
     }
+    // ESC serial reconfigures the timer of a motor pin, which can be a pacer timer. Every pacer request
+    // is off here, so no frame runs while the timers are set up again, also for ports still pending.
+    for (int i = 0; i < usedMotorPorts; i++) {
+        bbTimerChannelInit(&bbPorts[i]);
+    }
     for (int i = 0; i < usedMotorPorts; i++) {
         if (stopped[i]) {
             bbPortRebuild(&bbPorts[i]);
         } else {
-            // the update path waits until the stream stops, then rebuilds the port before its next frame
+            // the update path waits until the stream stops, then rebuilds the stream before its next frame
             bbPorts[i].rebuildPending = true;
         }
     }
