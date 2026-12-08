@@ -697,6 +697,7 @@ TEST_F(GpsUbloxConfigTest, M8AndEarlierSendNoNmeaValset)
 {
     for (const char *hw : {"00080000", "00070000", "00040007", "00040005", (const char *)NULL}) {
         tx.clear();
+        gpsInit();                                // forgets the generation of the previous receiver
         gpsData.state = 3;
         gpsData.state_position = 0;
         gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
@@ -1269,7 +1270,7 @@ TEST_F(GpsUbloxPvtPositionTest, SilentReceiverAfterALinkInterruptionKeepsTheKnow
     testTx = NULL;
     // still the M10 message set: VALSET frames, no legacy CFG-MSG for NAV
     bool valset = false, cfgMsg = false;
-    for (size_t i = 0; i + 4 <= tx.size(); i++) {
+    for (size_t i = 0; i + 7 <= tx.size(); i++) {
         if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A) valset = true;
         if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x01 && tx[i + 6] == 0x01) cfgMsg = true;
     }
@@ -1291,10 +1292,10 @@ static bool feedReportsFrame(const std::vector<uint8_t> &f)
 TEST_F(GpsUbloxPvtPositionTest, LegacyPositionMessagesAreIgnoredOnM10)
 {
     // a receiver that keeps sending them must not produce a second position source or a second frame
-    gpsSol.llh.lat = 77;
+    // an active PVT fix and speed must survive legacy frames that report no fix
+    feed(ubxFrame(0x01, 0x07, navPvtNavPayload(1, 77, 3, 4, 5)));
+    ASSERT_TRUE(stateFlags & GPS_FIX);
     std::vector<uint8_t> status(16, 0);
-    status[4] = 3;
-    status[5] = 0x01;
     std::vector<uint8_t> posllh(28, 0);
     put32le(posllh, 8, 521234567);
     std::vector<uint8_t> velned(36, 0);
@@ -1304,7 +1305,7 @@ TEST_F(GpsUbloxPvtPositionTest, LegacyPositionMessagesAreIgnoredOnM10)
     EXPECT_FALSE(feedReportsFrame(ubxFrame(0x01, 0x12, velned)));
     EXPECT_EQ(77, gpsSol.llh.lat);
     EXPECT_EQ(0, gpsSol.groundSpeed);
-    EXPECT_FALSE(stateFlags & GPS_FIX);
+    EXPECT_TRUE(stateFlags & GPS_FIX);
     EXPECT_TRUE(feedReportsFrame(ubxFrame(0x01, 0x07, navPvtNavPayload(1, 521234567, 3, 4, 5))));
 }
 
