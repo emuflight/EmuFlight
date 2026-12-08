@@ -585,7 +585,7 @@ void gpsInitUblox(void) {
                 const uint8_t rate = ubloxMessageRate(ubloxConfigVersion, msgId);
                 ubloxSendMessageRate(ubloxConfigVersion, msgId, rate);
                 gpsData.state_position++;
-            } else if (configVersion >= UBX_VERSION_M9 &&
+            } else if (ubloxConfigVersion >= UBX_VERSION_M9 &&
                        gpsData.state_position - ARRAYLEN(ubloxNavMessages) < ARRAYLEN(ubloxNmeaOffKeys)) {
                 const uint32_t key = ubloxNmeaOffKeys[gpsData.state_position - ARRAYLEN(ubloxNavMessages)];
                 const uint8_t payload[UBLOX_CFG_VALSET_PAYLOAD_LENGTH] = {
