@@ -1997,11 +1997,16 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         }
         pidInitConfig(currentPidProfile);
         break;
-        case MSP_SET_SENSOR_CONFIG:
-        accelerometerConfigMutable()->acc_hardware = sbufReadU8(src);
+        case MSP_SET_SENSOR_CONFIG: {
+        const uint8_t accHardware = sbufReadU8(src);
+        if (accHardware > ACC_FAKE) {
+            return MSP_RESULT_ERROR;
+        }
+        accelerometerConfigMutable()->acc_hardware = accHardware;
         barometerConfigMutable()->baro_hardware = sbufReadU8(src);
         compassConfigMutable()->mag_hardware = sbufReadU8(src);
         break;
+        }
         case MSP_RESET_CONF:
         if (!ARMING_FLAG(ARMED)) {
         resetEEPROM();
