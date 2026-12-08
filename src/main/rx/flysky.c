@@ -364,6 +364,7 @@ rx_spi_received_e flySkyDataReceived (uint8_t *payload) {
         txId = 0;
         memset(rfChannelMap, 0, sizeof(rfChannelMap));
         waitTx = false;
+        setRssiDirect(0, RSSI_SOURCE_RX_PROTOCOL);
         A7105WriteReg(A7105_0F_CHANNEL, bindRxChannel);
         A7105Strobe(A7105_RX);
         resetTimeout(micros());
