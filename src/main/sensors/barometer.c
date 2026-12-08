@@ -329,8 +329,9 @@ uint32_t baroUpdate(void) {
         schedulerIgnoreTaskStateTime();
         return sleepTime;
     }
-    // The bus calls are synchronous: a false result is a failed transfer that already
-    // blocked the loop. Retry once per conversion period, never at the 1 ms state pace.
+    // The bus calls are synchronous: a false result is a failed or refused transfer (an I2C
+    // fault has already blocked until its timeout). Retry once per conversion period, never
+    // at the 1 ms state pace.
     const uint32_t failSleepTime = MAX(sleepTime, (uint32_t)baro.dev.up_delay);
     switch (state) {
     default:
