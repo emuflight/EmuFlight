@@ -3784,7 +3784,7 @@ static void cliStatus(char *cmdline) {
             cliPrintLine("DShot bitbang: off, protocol");
         }
         if (bitbangRunning && !(dshotBitbangIsActiveFor(motorConfig()->dev.useDshotBitbang, motorConfig()->dev.motorPwmProtocol)
-                                 && dshotBitbangSupported(motorConfig()->dev.motorPwmInversion))) {
+                                 && !motorConfig()->dev.motorPwmInversion)) { // dshotBitbangSupported() would store a driver status
             cliPrintLine("DShot bitbang: off after save and reboot");
         }
     }
