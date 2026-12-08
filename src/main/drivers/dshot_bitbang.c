@@ -504,6 +504,7 @@ void dshotBitbangRestore(void)
             bbPortRebuild(&bbPorts[i]);
         } else {
             // the update path waits until the stream stops, then rebuilds the stream before its next frame
+            bbPorts[i].startUs = micros(); // the stall check counts from here, not from before passthrough
             bbPorts[i].rebuildPending = true;
         }
     }
