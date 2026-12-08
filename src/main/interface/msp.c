@@ -1624,6 +1624,9 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
                 mac->modeLogic = modeLogic;
                 mac->linkedTo = linkedTo;
             }
+            if (mac->modeId == BOXARM) {
+                mac->linkedTo = 0; // a short frame must not leave a retained link driving ARM
+            }
             rcControlsInit();
         }
         break;
