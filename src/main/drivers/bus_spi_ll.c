@@ -650,9 +650,32 @@ void spiInternalStopDMA(const extDevice_t *dev)
     }
 }
 
+// Upper bound for a stream to finish its current beat after EN is cleared.
+#define SPI_DMA_STREAM_STOP_WAIT 1000
+
+static void spiInternalHaltStream(DMA_Stream_TypeDef *stream)
+{
+    // Writing CR clears EN and the stream interrupt enables in one access. Clearing EN alone
+    // does not stop a running stream at once, and the stream then sets TCIF when it stops,
+    // which would raise a completion interrupt for a transfer that was aborted.
+    LL_DMA_WriteReg(stream, CR, 0U);
+
+    for (int i = 0; i < SPI_DMA_STREAM_STOP_WAIT && (stream->CR & DMA_SxCR_EN); i++) {
+        __NOP();
+    }
+}
+
 void spiInternalAbortDMA(const extDevice_t *dev)
 {
-    SPI_TypeDef *instance = dev->bus->busType_u.spi.instance;
+    busDevice_t *bus = dev->bus;
+    SPI_TypeDef *instance = bus->busType_u.spi.instance;
+
+    if (bus->dmaRx) {
+        spiInternalHaltStream((DMA_Stream_TypeDef *)bus->dmaRx->ref);
+    }
+    spiInternalHaltStream((DMA_Stream_TypeDef *)bus->dmaTx->ref);
+    // The stop below clears the Rx flags after the streams have stopped; clear the Tx flags too.
+    DMA_CLEAR_FLAG(bus->dmaTx, DMA_IT_HTIF | DMA_IT_TEIF | DMA_IT_TCIF);
 
     spiInternalStopDMA(dev);
 
