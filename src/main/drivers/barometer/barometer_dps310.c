@@ -252,7 +252,9 @@ static bool dps310GetUP(baroDev_t *baro)
 {
     // Read PSR_B2, PSR_B1, PSR_B0, TMP_B2, TMP_B1, TMP_B0
     // No need to poll for data ready as the conversion rate is 32Hz and this is sampling at 20Hz
-    busReadRegisterBuffer(&baro->dev, DPS310_REG_PSR_B2, buf, 6);
+    if (!busReadRegisterBuffer(&baro->dev, DPS310_REG_PSR_B2, buf, 6)) {
+        return false; // keep the last pressure and temperature
+    }
 
     // 2. Choose scaling factors kT (for temperature) and kP (for pressure) based on the chosen precision rate.
     // The scaling factors are listed in Table 9.
