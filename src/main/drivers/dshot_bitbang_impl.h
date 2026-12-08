@@ -65,6 +65,7 @@ typedef struct bbPort_s {
     bbDmaRegs_t dmaRegs;
     timeUs_t startUs;           // last frame start
     bool stalled;               // current stall already counted
+    bool rebuildPending;        // restore could not stop the stream: rebuild before the next frame
     uint32_t frameUs;           // frame duration at the configured protocol
     uint16_t outputARR;
     uint32_t *portOutputBuffer;

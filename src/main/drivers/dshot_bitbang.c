@@ -465,6 +465,17 @@ bool dshotBitbangPostInit(const motorDevConfig_t *motorConfig, uint8_t motorCoun
     return true;
 }
 
+// Sets up the pacer timer channel and DMA stream of a stopped port again
+static void bbPortRebuild(bbPort_t *bbPort)
+{
+    bbTimerChannelInit(bbPort);
+    bbDMAPreconfigure(bbPort);
+    bbDMASaveRegs(bbPort);
+    bbDMAClearFlags(bbPort);
+    bbPort->startUs = 0;
+    bbPort->rebuildPending = false;
+}
+
 // Passthrough leaves the motor pins, pacer timers and DMA streams in other modes: set them up again.
 void dshotBitbangRestore(void)
 {
@@ -484,16 +495,12 @@ void dshotBitbangRestore(void)
         }
     }
     for (int i = 0; i < usedMotorPorts; i++) {
-        bbPort_t *bbPort = &bbPorts[i];
-
-        if (!stopped[i]) {
-            continue; // the next update sees it as busy and handles it
+        if (stopped[i]) {
+            bbPortRebuild(&bbPorts[i]);
+        } else {
+            // the update path waits until the stream stops, then rebuilds the port before its next frame
+            bbPorts[i].rebuildPending = true;
         }
-        bbTimerChannelInit(bbPort);
-        bbDMAPreconfigure(bbPort);
-        bbDMASaveRegs(bbPort);
-        bbDMAClearFlags(bbPort);
-        bbPort->startUs = 0;
     }
 }
 
@@ -552,6 +559,9 @@ void dshotBitbangUpdateComplete(uint8_t motorCount)
 
         if (bbPortIsBusy(bbPort)) {
             continue; // the frame in flight finishes; this update is skipped for the port
+        }
+        if (bbPort->rebuildPending) {
+            bbPortRebuild(bbPort);
         }
 
         bbDMAClearFlags(bbPort);
