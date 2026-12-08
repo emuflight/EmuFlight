@@ -105,7 +105,7 @@ static flightDynamicsTrims_t *accelerationTrims;
 static uint16_t accLpfCutHz = 0;
 static pt1Filter_t accFilterPt1[XYZ_AXIS_COUNT];
 
-PG_REGISTER_WITH_RESET_FN(accelerometerConfig_t, accelerometerConfig, PG_ACCELEROMETER_CONFIG, 0);
+PG_REGISTER_WITH_RESET_FN(accelerometerConfig_t, accelerometerConfig, PG_ACCELEROMETER_CONFIG, 1);
 
 void resetRollAndPitchTrims(rollAndPitchTrims_t *rollAndPitchTrims) {
     RESET_CONFIG_2(rollAndPitchTrims_t, rollAndPitchTrims,
