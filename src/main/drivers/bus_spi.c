@@ -431,7 +431,9 @@ void spiInitBusDMA(void)
             spiInternalResetStream(bus->dmaTx);
             spiInternalResetDescriptors(bus);
             dmaSetHandler(dmaRxIdentifier, spiRxIrqHandler, NVIC_PRIO_SPI_DMA, 0);
+#ifdef USE_SPI_DMA_ERROR_RECOVERY
             dmaSetHandler(dmaTxIdentifier, spiTxErrorIrqHandler, NVIC_PRIO_SPI_DMA, 0);
+#endif
             bus->useDMA = true;
 #ifdef USE_TX_IRQ_HANDLER
         } else if (dmaTxIdentifier) {

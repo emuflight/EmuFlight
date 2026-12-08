@@ -204,7 +204,7 @@ const dmaChannelSpec_t *dmaGetChannelSpecByPeripheral(dmaPeripheral_e device, ui
     return device == DMA_PERIPH_SPI_SDO ? &txSpec : (device == DMA_PERIPH_SPI_SDI ? &rxSpec : NULL);
 }
 
-dmaIdentifier_e dmaGetIdentifier(const DMA_Stream_TypeDef *stream)
+dmaIdentifier_e dmaGetIdentifier(const dmaResource_t *stream)
 {
     if ((const void *)stream == (const void *)&txMarker) {
         return DMA1_ST0_HANDLER;
