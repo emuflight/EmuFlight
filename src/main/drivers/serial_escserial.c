@@ -584,6 +584,14 @@ static serialPort_t *openEscSerial(const motorDevConfig_t *motorConfig, escSeria
         if (escSerial->rxTimerHardware->output & TIMER_OUTPUT_N_CHANNEL) {
             return NULL;
         }
+        const bool separateTx = escSerialConfig()->ioTag != IO_TAG_NONE && escSerialConfig()->ioTag != tag;
+        if (separateTx) {
+            // Claim TX before any RX timer change, so a refused claim leaves the motor timer untouched.
+            escSerial->txTimerHardware = escTimerTakeOver(escSerialConfig()->ioTag);
+            if (escSerial->txTimerHardware == NULL) {
+                return NULL;
+            }
+        }
 #ifdef USE_HAL_DRIVER
         escSerial->rxTimerHandle = timerFindTimerHandle(escSerial->rxTimerHardware->tim);
 #endif
@@ -592,11 +600,7 @@ static serialPort_t *openEscSerial(const motorDevConfig_t *motorConfig, escSeria
         timerConfigure(escSerial->rxTimerHardware, 0xffff, 1);
 
         // Allocate separate TX pin if configured, otherwise use RX pin for both TX and RX
-        if (escSerialConfig()->ioTag != IO_TAG_NONE && escSerialConfig()->ioTag != tag) {
-            escSerial->txTimerHardware = escTimerTakeOver(escSerialConfig()->ioTag);
-            if (escSerial->txTimerHardware == NULL) {
-                return NULL;
-            }
+        if (separateTx) {
 #ifdef USE_HAL_DRIVER
             escSerial->txTimerHandle = timerFindTimerHandle(escSerial->txTimerHardware->tim);
 #endif
