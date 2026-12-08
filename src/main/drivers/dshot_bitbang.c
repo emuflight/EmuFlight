@@ -505,6 +505,8 @@ void dshotBitbangWriteInt(uint8_t motorIndex, uint16_t value)
         return;
     }
 
+    bbMotor->written = true;
+
     // rewriting the buffer under a running frame would corrupt it; this motor repeats its packet
     if (bbPortIsBusy(bbMotor->bbPort)) {
         return;
@@ -529,6 +531,20 @@ void dshotBitbangUpdateComplete(uint8_t motorCount)
 
     if (pwmDshotCommandIsQueued() && !pwmDshotCommandOutputIsEnabled(motorCount)) {
         return;
+    }
+
+    // A targeted blocking command writes only its target motor. The port buffer keeps the
+    // packets of earlier writes, so send a stop packet to every motor not written this update.
+    for (int i = 0; i < MAX_SUPPORTED_MOTORS; i++) {
+        bbMotor_t *const bbMotor = &bbMotors[i];
+
+        if (bbMotor->configured && !bbMotor->written && !bbPortIsBusy(bbMotor->bbPort)) {
+            motorDmaOutput_t *const motor = getMotorDmaOutput(i);
+            motor->value = DSHOT_CMD_MOTOR_STOP;
+            motor->requestTelemetry = false;
+            dshotBitbangOutputDataSet(bbMotor->bbPort->portOutputBuffer, bbMotor->pinIndex, prepareDshotPacket(motor));
+        }
+        bbMotor->written = false;
     }
 
     for (int i = 0; i < usedMotorPorts; i++) {

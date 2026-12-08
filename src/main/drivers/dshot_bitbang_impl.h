@@ -78,6 +78,7 @@ typedef struct bbMotor_s {
     uint32_t iocfg;
     bbPort_t *bbPort;
     bool configured;
+    bool written;               // written since the last update; unwritten motors send a stop packet
 } bbMotor_t;
 
 // MCU specific, dshot_bitbang_ll.c (F7/H7), dshot_bitbang_stdperiph.c (F4) or at32/dshot_bitbang_at32.c
