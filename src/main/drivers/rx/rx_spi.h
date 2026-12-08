@@ -27,6 +27,7 @@
 struct rxSpiConfig_s;
 
 bool rxSpiDeviceInit(const struct rxSpiConfig_s *rxSpiConfig);
+void rxSpiDmaEnable(bool enable);
 uint8_t rxSpiTransferByte(uint8_t data);
 void rxSpiWriteByte(uint8_t data);
 void rxSpiWriteCommand(uint8_t command, uint8_t data);

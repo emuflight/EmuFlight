@@ -58,6 +58,10 @@ bool rxSpiDeviceInit(const rxSpiConfig_t *rxSpiConfig) {
     return true;
 }
 
+void rxSpiDmaEnable(bool enable) {
+    spiDmaEnable(dev, enable);
+}
+
 uint8_t rxSpiTransferByte(uint8_t data) {
     return spiReadWrite(dev, data);
 }

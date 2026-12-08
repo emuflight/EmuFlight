@@ -92,6 +92,10 @@ void cc2500SetPower(uint8_t power) {
 }
 
 uint8_t cc2500Reset(void) {
+    // Writes require an interbyte gap, see fig. 7, pg. 22 in https://www.ti.com/lit/ds/symlink/cc2500.pdf
+    // As such gaps can't be inserted if DMA is being used, inhibit DMA for this device
+    rxSpiDmaEnable(false);
+
     cc2500Strobe(CC2500_SRES);
     delayMicroseconds(1000); // 1000us
     // CC2500_SetTxRxMode(TXRX_OFF);
