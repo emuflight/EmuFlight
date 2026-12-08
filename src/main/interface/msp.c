@@ -1598,8 +1598,8 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
             const uint8_t auxChannelIndex = sbufReadU8(src);
             const uint8_t startStep = sbufReadU8(src);
             const uint8_t endStep = sbufReadU8(src);
-            // optional trailing modeLogic and linkedTo; a client that omits both has no links
-            uint8_t modeLogic = MODELOGIC_OR;
+            // optional trailing modeLogic and linkedTo; a client that omits both keeps the stored values
+            uint8_t modeLogic = 0;
             boxId_e linkedTo = 0;
             const unsigned extraBytes = sbufBytesRemaining(src);
             if (extraBytes == 2) {
@@ -1620,8 +1620,10 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
             mac->auxChannelIndex = auxChannelIndex;
             mac->range.startStep = startStep;
             mac->range.endStep = endStep;
-            mac->modeLogic = modeLogic;
-            mac->linkedTo = linkedTo;
+            if (extraBytes == 2) {
+                mac->modeLogic = modeLogic;
+                mac->linkedTo = linkedTo;
+            }
             rcControlsInit();
         }
         break;
