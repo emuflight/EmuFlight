@@ -211,6 +211,16 @@ TEST_F(GpsNmeaTest, OverlongTimeFieldIgnored)
     EXPECT_FALSE(rmcTime("4294968", &dt));
 }
 
+// A character other than a digit or the decimal point ends the field as not a time: no prefix is accepted.
+TEST_F(GpsNmeaTest, TimeFieldWithTrailingNonDigitIgnored)
+{
+    dateTime_t dt;
+    EXPECT_FALSE(rmcTime("123519abc", &dt));
+    EXPECT_FALSE(rmcTime("123519.5x", &dt));
+    EXPECT_FALSE(rmcTime("123519.12345x", &dt));
+    EXPECT_TRUE(rmcTime("123519.12345", &dt));
+}
+
 // GSV message number 64 with a fourth satellite made the global satellite index wrap to zero (write before the array, found with ASan).
 TEST_F(GpsNmeaTest, GsvMessageNumberOutOfRangeStaysInBounds)
 {

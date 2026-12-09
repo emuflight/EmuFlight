@@ -850,9 +850,15 @@ static uint32_t grab_time(const char *src) {
         whole = whole * 10 + (*p - '0');
     }
     if (*p == '.') {
-        for (p++; *p >= '0' && *p <= '9' && scale > 0; p++, scale /= 10) {
-            millis += (*p - '0') * scale;
+        for (p++; *p >= '0' && *p <= '9'; p++) {
+            if (scale > 0) {
+                millis += (*p - '0') * scale;
+                scale /= 10;
+            }
         }
+    }
+    if (*p != 0) {
+        return 0; // a character other than a digit or the decimal point: not a time
     }
     return whole * 1000 + millis;
 }
