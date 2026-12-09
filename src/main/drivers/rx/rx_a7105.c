@@ -35,6 +35,9 @@
 #include "drivers/rx/rx_spi.h"
 #include "drivers/time.h"
 
+#include "pg/pg.h"
+#include "pg/rx_spi.h"
+
 #ifdef RX_PA_TXEN_PIN
 static IO_t txEnIO = IO_NONE;
 #endif
@@ -54,8 +57,8 @@ void a7105extiHandler(extiCallbackRec_t* cb) {
 
 void A7105Init (uint32_t id) {
     spiDeviceByInstance(RX_SPI_INSTANCE);
-    rxIntIO = IOGetByTag(IO_TAG(RX_IRQ_PIN)); /* config receiver IRQ pin */
-    IOInit(rxIntIO, OWNER_RX_SPI_CS, 0);
+    rxIntIO = IOGetByTag(rxSpiConfig()->extiIoTag); /* config receiver IRQ pin */
+    IOInit(rxIntIO, OWNER_RX_SPI_EXTI, 0);
     IOConfigGPIO(rxIntIO, IOCFG_IPD);
     EXTIHandlerInit(&a7105extiCallbackRec, a7105extiHandler);
     EXTIConfig(rxIntIO, &a7105extiCallbackRec, NVIC_PRIO_MPU_INT_EXTI, IOCFG_IPD, EXTI_TRIGGER_RISING);

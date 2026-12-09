@@ -43,6 +43,7 @@
 #include "rx/flysky_defs.h"
 #include "rx/rx.h"
 #include "rx/rx_spi.h"
+#include "rx/rx_spi_common.h"
 
 #include "sensors/battery.h"
 
@@ -121,9 +122,7 @@ static bool waitTx = false;
 static uint16_t errorRate = 0;
 static uint16_t rssi_dBm = 0;
 static uint8_t rfChannelMap[FLYSKY_FREQUENCY_COUNT] = {0};
-#ifdef USE_RX_FLYSKY_SPI_LED
-static IO_t flySkyLedPin;
-#endif /* USE_RX_FLYSKY_SPI_LED */
+static uint8_t bindRxChannel;
 
 
 static uint8_t getNextChannel (uint8_t step) {
@@ -225,8 +224,7 @@ static void buildAndWriteTelemetry (uint8_t *packet) {
 static rx_spi_received_e flySky2AReadAndProcess (uint8_t *payload, const uint32_t timeStamp) {
     rx_spi_received_e result = RX_SPI_RECEIVED_NONE;
     uint8_t packet[FLYSKY_2A_PAYLOAD_SIZE];
-    uint8_t bytesToRead = (bound) ? (9 + 2 * FLYSKY_2A_CHANNEL_COUNT) : (11 + FLYSKY_FREQUENCY_COUNT);
-    A7105ReadFIFO(packet, bytesToRead);
+    A7105ReadFIFO(packet, FLYSKY_2A_PAYLOAD_SIZE); // RC packets can arrive while unbound, after the bind packet restores txId
     switch (packet[0]) {
     case FLYSKY_2A_PACKET_RC_DATA:
     case FLYSKY_2A_PACKET_FS_SETTINGS: // failsafe settings
@@ -308,15 +306,8 @@ bool flySkyInit (const rxSpiConfig_t *rxSpiConfig, struct rxRuntimeConfig_s *rxR
     if (protocol != flySkyConfig()->protocol) {
         PG_RESET(flySkyConfig);
     }
-    IO_t bindPin = IOGetByTag(rxSpiConfig->bindIoTag);
-    IOInit(bindPin, OWNER_RX_SPI_BIND, 0);
-    IOConfigGPIO(bindPin, IOCFG_IPU);
-#ifdef USE_RX_FLYSKY_SPI_LED
-    flySkyLedPin = IOGetByTag(IO_TAG(RX_FLYSKY_SPI_LED_PIN));
-    IOInit(flySkyLedPin, OWNER_LED, 0);
-    IOConfigGPIO(flySkyLedPin, IOCFG_OUT_PP);
-    IOLo(flySkyLedPin);
-#endif /* USE_RX_FLYSKY_SPI_LED */
+    rxSpiCommonIOInit(rxSpiConfig);
+    const IO_t bindPin = IOGetByTag(rxSpiConfig->bindIoTag);
     uint8_t startRxChannel;
     if (protocol == RX_SPI_A7105_FLYSKY_2A) {
         rxRuntimeConfig->channelCount = FLYSKY_2A_CHANNEL_COUNT;
@@ -332,6 +323,7 @@ bool flySkyInit (const rxSpiConfig_t *rxSpiConfig, struct rxRuntimeConfig_s *rxR
         A7105Init(0x5475c52A);
         A7105Config(flySkyRegs, sizeof(flySkyRegs));
     }
+    bindRxChannel = startRxChannel;
     if ((bindPin && !IORead(bindPin)) || flySkyConfig()->txId == 0) {
         bound = false;
     } else {
@@ -360,13 +352,22 @@ void flySkySetRcDataFromPayload (uint16_t *rcData, const uint8_t *payload) {
 }
 
 rx_spi_received_e flySkyDataReceived (uint8_t *payload) {
-#ifdef USE_RX_FLYSKY_SPI_LED
     static uint16_t rxLossCount = 0;
     static timeMs_t ledLastUpdate = 0;
     static bool ledOn = false;
-#endif /* USE_RX_FLYSKY_SPI_LED */
     rx_spi_received_e result = RX_SPI_RECEIVED_NONE;
     uint32_t timeStamp;
+    if (rxSpiCheckBindRequested(true)) {
+        // bind pin pressed or bind requested at run time: forget the paired transmitter and listen for a bind packet
+        bound = false;
+        txId = 0;
+        memset(rfChannelMap, 0, sizeof(rfChannelMap));
+        waitTx = false;
+        setRssiDirect(0, RSSI_SOURCE_RX_PROTOCOL);
+        A7105WriteReg(A7105_0F_CHANNEL, bindRxChannel);
+        A7105Strobe(A7105_RX);
+        resetTimeout(micros());
+    }
     if (A7105RxTxFinished(&timeStamp)) {
         uint8_t modeReg = A7105ReadReg(A7105_00_MODE);
         if (((modeReg & A7105_MODE_TRSR) != 0) && ((modeReg & A7105_MODE_TRER) == 0)) { // TX complete
@@ -390,10 +391,9 @@ rx_spi_received_e flySkyDataReceived (uint8_t *payload) {
     }
     if (bound) {
         checkTimeout();
-#ifdef USE_RX_FLYSKY_SPI_LED
         if (result == RX_SPI_RECEIVED_DATA) {
             rxLossCount = 0;
-            IOHi(flySkyLedPin);
+            rxSpiLedOn();
         } else {
             if (rxLossCount  < RX_LOSS_COUNT) {
                 rxLossCount++;
@@ -402,15 +402,14 @@ rx_spi_received_e flySkyDataReceived (uint8_t *payload) {
                 if (now - ledLastUpdate > INTERVAL_RX_LOSS_MS) {
                     ledLastUpdate = now;
                     if (ledOn) {
-                        IOLo(flySkyLedPin);
+                        rxSpiLedOff();
                     } else {
-                        IOHi(flySkyLedPin);
+                        rxSpiLedOn();
                     }
                     ledOn = !ledOn;
                 }
             }
         }
-#endif /* USE_RX_FLYSKY_SPI_LED */
     } else {
         if ((micros() - timeLastBind) > BIND_TIMEOUT && rfChannelMap[0] != 0 && txId != 0) {
             result = RX_SPI_RECEIVED_BIND;
@@ -420,18 +419,16 @@ rx_spi_received_e flySkyDataReceived (uint8_t *payload) {
             flySkyConfigMutable()->protocol = protocol;
             writeEEPROM();
         }
-#ifdef USE_RX_FLYSKY_SPI_LED
         timeMs_t now = millis();
         if (now - ledLastUpdate > INTERVAL_RX_BIND_MS) {
             ledLastUpdate = now;
             if (ledOn) {
-                IOLo(flySkyLedPin);
+                rxSpiLedOff();
             } else {
-                IOHi(flySkyLedPin);
+                rxSpiLedOn();
             }
             ledOn = !ledOn;
         }
-#endif /* USE_RX_FLYSKY_SPI_LED */
     }
     return result;
 }

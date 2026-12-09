@@ -164,6 +164,10 @@
 #define USE_RX_CC2500_BIND
 #endif
 
+#if defined(USE_RX_CC2500_BIND) || defined(USE_RX_FLYSKY)
+#define USE_RX_BIND
+#endif
+
 // Burst dshot to default off if not configured explicitly by target
 #ifndef ENABLE_DSHOT_DMAR
 #define ENABLE_DSHOT_DMAR false
