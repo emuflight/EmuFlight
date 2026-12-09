@@ -72,6 +72,17 @@ unsigned testGpsNmeaFeed(const char *text)
     return accepted;
 }
 
+unsigned testGpsNmeaFeedBytes(const char *data, size_t length)
+{
+    unsigned accepted = 0;
+    for (size_t i = 0; i < length; i++) {
+        if (gpsNewFrameNMEA(data[i])) {
+            accepted++;
+        }
+    }
+    return accepted;
+}
+
 uint32_t testGpsNmeaPacketCount(void)
 {
     return GPS_packetCount;
