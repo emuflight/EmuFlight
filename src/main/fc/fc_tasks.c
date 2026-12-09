@@ -74,6 +74,9 @@
 #include "io/gps.h"
 #include "io/ledstrip.h"
 #include "io/osd.h"
+#ifdef USE_SPRACING_PIXEL_OSD
+#include "io/spracing_pixel_osd_video.h"
+#endif
 #include "io/displayport_hdzero_osd.h"
 #include "io/piniobox.h"
 #include "io/serial.h"
@@ -310,6 +313,10 @@ void fcTasksInit(void) {
     rescheduleTask(TASK_OSD, TASK_PERIOD_HZ(osdConfig()->task_frequency));
     setTaskEnabled(TASK_OSD, feature(FEATURE_OSD) && osdInitialized());
 #endif
+#ifdef USE_SPRACING_PIXEL_OSD
+    extern bool pixelOSDInitialised;
+    setTaskEnabled(TASK_PIXEL_OSD_VIDEO, feature(FEATURE_OSD) && pixelOSDInitialised);
+#endif
 #ifdef USE_BST
     setTaskEnabled(TASK_BST_MASTER_PROCESS, true);
 #endif
@@ -504,6 +511,16 @@ FAST_RAM cfTask_t cfTasks[TASK_COUNT] = {
         .taskFunc = osdUpdate,
         .desiredPeriod = TASK_PERIOD_HZ(60),        // 60 Hz
         .staticPriority = TASK_PRIORITY_LOW,
+    },
+#endif
+
+#ifdef USE_SPRACING_PIXEL_OSD
+    [TASK_PIXEL_OSD_VIDEO] = {
+        .taskName = "PIXEL_OSD_VIDEO",
+        .checkFunc = taskPixelOSDVideoCheck,
+        .taskFunc = taskPixelOSDVideo,
+        .desiredPeriod = TASK_PERIOD_HZ(60),
+        .staticPriority = TASK_PRIORITY_HIGH, // not REALTIME: an unsignalled REALTIME task keeps the scheduler's realtime guard closed
     },
 #endif
 

@@ -30,6 +30,13 @@ extern uint8_t dmarwaxi_start;
 extern uint8_t dmarwaxi_end;
 
 #if defined(USE_ITCM_RAM) || defined(USE_DMA_RAM)
+#ifdef USE_SPRACING_PIXEL_OSD
+extern uint8_t __frame_buffer_start;
+extern uint8_t __frame_buffer_end;
+extern uint8_t __spracingpixelosd_lib_d2_start;
+extern uint8_t __spracingpixelosd_lib_d2_end;
+#endif
+
 mpuRegion_t mpuRegions[] = {
 #ifdef USE_ITCM_RAM
     {
@@ -62,6 +69,30 @@ mpuRegion_t mpuRegions[] = {
         .perm       = MPU_REGION_FULL_ACCESS,
         .exec       = MPU_INSTRUCTION_ACCESS_DISABLE,
         .shareable  = MPU_ACCESS_NOT_SHAREABLE,
+        .cacheable  = MPU_ACCESS_CACHEABLE,
+        .bufferable = MPU_ACCESS_NOT_BUFFERABLE,
+    },
+#endif
+#ifdef USE_SPRACING_PIXEL_OSD
+    {
+        // Pixel OSD library RAM in D2 SRAM, shared with the library's DMA streams
+        .start      = (uint32_t)&__spracingpixelosd_lib_d2_start,
+        .end        = (uint32_t)&__spracingpixelosd_lib_d2_end,
+        .size       = 0,
+        .perm       = MPU_REGION_FULL_ACCESS,
+        .exec       = MPU_INSTRUCTION_ACCESS_ENABLE,
+        .shareable  = MPU_ACCESS_SHAREABLE,
+        .cacheable  = MPU_ACCESS_CACHEABLE,
+        .bufferable = MPU_ACCESS_NOT_BUFFERABLE,
+    },
+    {
+        // Pixel OSD frame buffers, read by the library's DMA
+        .start      = (uint32_t)&__frame_buffer_start,
+        .end        = (uint32_t)&__frame_buffer_end,
+        .size       = 0,
+        .perm       = MPU_REGION_FULL_ACCESS,
+        .exec       = MPU_INSTRUCTION_ACCESS_ENABLE,
+        .shareable  = MPU_ACCESS_SHAREABLE,
         .cacheable  = MPU_ACCESS_CACHEABLE,
         .bufferable = MPU_ACCESS_NOT_BUFFERABLE,
     },

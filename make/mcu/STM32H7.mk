@@ -93,6 +93,11 @@ EXCLUDES        = \
 
 STDPERIPH_SRC   := $(filter-out ${EXCLUDES}, $(STDPERIPH_SRC))
 
+# The pixel OSD frame buffer erase uses MDMA.
+ifeq ($(TARGET),$(filter $(TARGET),$(SPRACING_PIXEL_OSD_TARGETS)))
+STDPERIPH_SRC   += stm32h7xx_hal_mdma.c
+endif
+
 #USB
 USBCORE_DIR = $(ROOT)/lib/main/STM32H7/Middlewares/ST/STM32_USB_Device_Library/Core
 USBCORE_SRC = $(notdir $(wildcard $(USBCORE_DIR)/Src/*.c))
@@ -294,6 +299,19 @@ MCU_COMMON_SRC = \
             drivers/memprot_hal.c \
             drivers/memprot_stm32h7xx.c \
             drivers/persistent.c
+
+ifeq ($(TARGET),$(filter $(TARGET),$(SPRACING_PIXEL_OSD_TARGETS)))
+INCLUDE_DIRS    := $(INCLUDE_DIRS) \
+                   $(ROOT)/lib/main/spracingpixelosd/include
+MCU_COMMON_SRC  += \
+            drivers/osd/font_max7456_12x18_betaflight.c \
+            drivers/osd/fonts.c \
+            drivers/spracingpixelosd/framebuffer.c \
+            drivers/spracingpixelosd/spracing_pixel_osd.c \
+            drivers/spracingpixelosd/spracing_pixel_osd_library.c \
+            io/displayport_spracing_pixel_osd.c \
+            io/spracing_pixel_osd_video.c
+endif
 
 MCU_EXCLUDES = \
             drivers/bus_i2c.c \
