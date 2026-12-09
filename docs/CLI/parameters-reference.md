@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-11-26 | Commit: `399216701` | Firmware: `0.5.0` | MSP: `0.1.55`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-08 | Commit: `e0c7205f7` | Firmware: `0.5.0` | MSP: `0.1.55`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -250,6 +250,8 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `dshot_burst` | uint8 | master | `OFF`, `ON` | `USE_DSHOT`, `USE_DSHOT_DMAR` |
 | `use_unsynced_pwm` | uint8 | master | `OFF`, `ON` |  |
 | `motor_pwm_protocol` | uint8 | master | `OFF`, `ONESHOT125`, `ONESHOT42`, `MULTISHOT`, `BRUSHED`, `DSHOT150`, `DSHOT300`, `DSHOT600`, `DSHOT1200`, `DSHOT2400`, `DSHOT4800`, `PROSHOT1000` |  |
+| `dshot_bitbang` | uint8 | master | `OFF`, `ON` | `USE_DSHOT`, `USE_DSHOT_BITBANG` |
+| `dshot_bitbang_timer` | uint8 | master | `AUTO`, `TIM1`, `TIM8` | `USE_DSHOT`, `USE_DSHOT_BITBANG` |
 | `motor_pwm_rate` | uint16 | master | `200` – `32000` |  |
 | `motor_pwm_inversion` | uint8 | master | `OFF`, `ON` |  |
 | `motor_poles` | uint8 | master | `4` – `UINT8_MAX` |  |
