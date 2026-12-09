@@ -379,6 +379,27 @@ TEST(VtxTest, VtxShouldNotUpdateBandAndChannelOnceArmed)
 }
 
 
+TEST(VtxTest, ActivationConditionBandAboveDeviceBandCountIsNotApplied)
+{
+    vtxCommonSetDevice(&testVtxDevice); // five bands
+    ResetVtxActivationConditions();
+    ResetVtxConfig();
+    vtxSettingsConfigMutable()->band = 2;
+    vtxSettingsConfigMutable()->channel = 2;
+    vtxChannelActivationCondition_t *cac = &vtxConfigMutable()->vtxChannelActivationConditions[0];
+    cac->auxChannelIndex = 0;
+    cac->band = 6;
+    cac->channel = 7;
+    (&cac->range)->startStep = CHANNEL_VALUE_TO_STEP(1000);
+    (&cac->range)->endStep = CHANNEL_VALUE_TO_STEP(2000);
+    rcData[AUX1] = 1500;
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(2, vtxSettingsConfig()->band);
+    EXPECT_EQ(7, vtxSettingsConfig()->channel);
+    vtxCommonSetDevice(NULL);
+}
+
+
 // Expected values come from the cited band tables (vendor manual, open-source flight stack, vtx table guides).
 TEST(VtxStringTest, LowRaceBandIsBandSixAndKeepsBandsOneToFive)
 {
