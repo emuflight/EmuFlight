@@ -160,6 +160,33 @@ TEST(DmaReqmapUnittest, BurstOffAlternateOptionsMatchReferenceManualRequestMap)
     }
 }
 
+TEST(DmaReqmapUnittest, Tim1Channels1To3ShareStream6Channel0OnOption0)
+{
+    // RM0090 Table 44 (DMA2 request mapping), stream 6 channel 0 lists TIM1_CH1, TIM1_CH2 and TIM1_CH3:
+    // option 0 of all three channels is the same stream and channel, so a second TIM1 motor pad on option 0
+    // gets no stream and the first pad's transfer also sees the other channels' requests.
+    // Option 1 moves CH2 to stream 2 channel 6 and CH3 to stream 6 channel 6 (same stream, other channel).
+    for (uint8_t channel : { TIM_Channel_1, TIM_Channel_2, TIM_Channel_3 }) {
+        const dmaChannelSpec_t *opt0 = dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, channel, 0);
+        ASSERT_NE(opt0, nullptr) << "channel " << (int)channel;
+        EXPECT_EQ(opt0->ref, (dmaResource_t *)DMA2_Stream6) << "channel " << (int)channel;
+        EXPECT_EQ(opt0->channel, (uint32_t)DMA_Channel_0) << "channel " << (int)channel;
+    }
+
+    const dmaChannelSpec_t *ch2opt1 = dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, TIM_Channel_2, 1);
+    ASSERT_NE(ch2opt1, nullptr);
+    EXPECT_EQ(ch2opt1->ref, (dmaResource_t *)DMA2_Stream2);
+    EXPECT_EQ(ch2opt1->channel, (uint32_t)DMA_Channel_6);
+
+    const dmaChannelSpec_t *ch3opt1 = dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, TIM_Channel_3, 1);
+    ASSERT_NE(ch3opt1, nullptr);
+    EXPECT_EQ(ch3opt1->ref, (dmaResource_t *)DMA2_Stream6);
+    EXPECT_EQ(ch3opt1->channel, (uint32_t)DMA_Channel_6);
+
+    // CH4 has no channel-0 option: stream 4 channel 6 only.
+    EXPECT_EQ(dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, TIM_Channel_4, 1), nullptr);
+}
+
 TEST(DmaReqmapUnittest, Tim4Ch4HasNoDmaOption)
 {
     // The reference manual request map has no TIM4_CH4 entry, so a motor pad on it cannot run per-channel DShot.
