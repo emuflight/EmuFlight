@@ -129,7 +129,7 @@ void setDefaultTestSettings(void) {
     pidProfile->pidSumLimitYaw = PIDSUM_LIMIT_YAW;
     pidProfile->dFilter[ROLL].dLpf = 100;
     pidProfile->dFilter[ROLL].dLpf2 = 0;
-    pidProfile->dterm_filter_type = FILTER_BIQUAD;
+    pidProfile->dterm_filter_type = FILTER_PT1;
     pidProfile->itermWindupPointPercent = 50;
     pidProfile->pidAtMinThrottle = PID_STABILISATION_ON;
     pidProfile->levelAngleLimit = 55;
@@ -277,14 +277,16 @@ TEST(pidControllerTest, testPidLoop) {
     gyro.gyroADCf[FD_ROLL] = 100;
     pidController(pidProfile, &rollAndPitchTrims, currentTestTime());
 
-    // Loop 2 - Expect PID loop reaction to ROLL error (updated values for current firmware)
+    // Loop 2 - Expect PID loop reaction to ROLL error.
+    // D values: PT1 model, k = dT / (1 / (2 pi fc) + dT) with dT = 4 ms; roll fc = 100 Hz, pitch and yaw fc = 90 Hz (reset default).
+    // Unfiltered D inputs (filters disabled): roll -396.75, pitch 462.875, yaw -264.5.
     ASSERT_NEAR(-128.12, pidData[FD_ROLL].P, calculateTolerance(-128.12));
     EXPECT_FLOAT_EQ(0, pidData[FD_PITCH].P);
     EXPECT_FLOAT_EQ(0, pidData[FD_YAW].P);
     ASSERT_NEAR(-3.91, pidData[FD_ROLL].I, calculateTolerance(-3.91));
     EXPECT_FLOAT_EQ(0, pidData[FD_PITCH].I);
     EXPECT_FLOAT_EQ(0, pidData[FD_YAW].I);
-    ASSERT_NEAR(-253.50, pidData[FD_ROLL].D, calculateTolerance(-253.50));
+    ASSERT_NEAR(-283.82, pidData[FD_ROLL].D, calculateTolerance(-283.82));  // PT1 at 100 Hz, first sample: unfiltered D * k
     EXPECT_FLOAT_EQ(0, pidData[FD_PITCH].D);
     EXPECT_FLOAT_EQ(0, pidData[FD_YAW].D);
 
@@ -299,8 +301,8 @@ TEST(pidControllerTest, testPidLoop) {
     ASSERT_NEAR(-7.82, pidData[FD_ROLL].I, calculateTolerance(-7.82));
     ASSERT_NEAR(4.89, pidData[FD_PITCH].I, calculateTolerance(4.89));
     EXPECT_FLOAT_EQ(0, pidData[FD_YAW].I);
-    ASSERT_NEAR(-217.26, pidData[FD_ROLL].D, calculateTolerance(-217.26));
-    ASSERT_NEAR(245.31, pidData[FD_PITCH].D, calculateTolerance(245.31));
+    ASSERT_NEAR(-80.79, pidData[FD_ROLL].D, calculateTolerance(-80.79));
+    ASSERT_NEAR(320.97, pidData[FD_PITCH].D, calculateTolerance(320.97));
     EXPECT_FLOAT_EQ(0, pidData[FD_YAW].D);
 
     // Add error on YAW
@@ -314,9 +316,9 @@ TEST(pidControllerTest, testPidLoop) {
     ASSERT_NEAR(-11.73, pidData[FD_ROLL].I, calculateTolerance(-11.73));
     ASSERT_NEAR(9.78, pidData[FD_PITCH].I, calculateTolerance(9.78));
     ASSERT_NEAR(-4.40, pidData[FD_YAW].I, calculateTolerance(-4.40));
-    ASSERT_NEAR(99.46, pidData[FD_ROLL].D, calculateTolerance(99.46));
-    ASSERT_NEAR(288.18, pidData[FD_PITCH].D, calculateTolerance(288.18));
-    ASSERT_NEAR(-140.18, pidData[FD_YAW].D, calculateTolerance(-140.18));
+    ASSERT_NEAR(-22.99, pidData[FD_ROLL].D, calculateTolerance(-22.99));
+    ASSERT_NEAR(98.40, pidData[FD_PITCH].D, calculateTolerance(98.40));
+    ASSERT_NEAR(-183.41, pidData[FD_YAW].D, calculateTolerance(-183.41));
 
     // Simulate Iterm behaviour during mixer saturation
     simulatedControllerMixRange = 1.2f;
@@ -343,10 +345,11 @@ TEST(pidControllerTest, testPidLoop) {
     ASSERT_NEAR(-11.73, pidData[FD_ROLL].I, calculateTolerance(-11.73));
     ASSERT_NEAR(9.78, pidData[FD_PITCH].I, calculateTolerance(9.78));
     ASSERT_NEAR(-7.92, pidData[FD_YAW].I, calculateTolerance(-7.92));
-    // D-term has filtering, so doesn't instantly go to zero - verify small residual values
-    ASSERT_NEAR(-8.98, pidData[FD_ROLL].D, calculateTolerance(-8.98));
-    ASSERT_NEAR(0.17, pidData[FD_PITCH].D, calculateToleranceWithFloor(0.17));  // Near-zero: use tolerance floor
-    ASSERT_NEAR(-5.57, pidData[FD_YAW].D, calculateTolerance(-5.57));
+    // D-term has filtering, so doesn't instantly go to zero - verify small residual values.
+    // PT1 decay over 6 loops with zero input: state(loop 4) * (1 - k)^6
+    ASSERT_NEAR(-0.0122, pidData[FD_ROLL].D, calculateToleranceWithFloor(-0.0122));  // Near-zero: use tolerance floor
+    ASSERT_NEAR(0.0817, pidData[FD_PITCH].D, calculateToleranceWithFloor(0.0817));
+    ASSERT_NEAR(-0.1523, pidData[FD_YAW].D, calculateToleranceWithFloor(-0.1523));
 
     // Now disable Stabilisation
     pidStabilisationState(PID_STABILISATION_OFF);
@@ -651,9 +654,9 @@ TEST(pidControllerTest, pidSetpointTransition) {
 
 TEST(pidControllerTest, testDtermFiltering) {
     // Verify D-term filter attenuates the step response vs no filter.
-    // Default test setup: dFilter[ROLL].dLpf=100Hz biquad; dLpf=0 disables all LPFs.
+    // Default test setup: dFilter[ROLL].dLpf=100Hz PT1; dLpf=0 disables all LPFs.
 
-    // Measure D with biquad filter enabled (default)
+    // Measure D with PT1 filter enabled (default)
     resetTest();
     ENABLE_ARMING_FLAG(ARMED);
     pidStabilisationState(PID_STABILISATION_ON);
@@ -664,7 +667,7 @@ TEST(pidControllerTest, testDtermFiltering) {
     // Measure D with filter disabled
     resetTest();
     // dtermLowpassApplyFn is a single shared pointer set by the last axis with dLpf>0.
-    // Must disable ALL three axes so no axis overrides it back to biquadFilterApply.
+    // Must disable ALL three axes so no axis overrides it back to a filter.
     pidProfile->dFilter[ROLL].dLpf  = 0;
     pidProfile->dFilter[PITCH].dLpf = 0;
     pidProfile->dFilter[YAW].dLpf   = 0;
@@ -678,13 +681,58 @@ TEST(pidControllerTest, testDtermFiltering) {
     pidController(pidProfile, &rollAndPitchTrims, currentTestTime());
     const float dWithoutFilter = pidData[FD_ROLL].D;
 
-    // Filtered D must be smaller in magnitude: biquad passes only ~b0 of the step on first sample
+    // Filtered D must be smaller in magnitude: PT1 passes only a fraction k of the step on first sample
     EXPECT_LT(fabsf(dWithFilter), fabsf(dWithoutFilter))
-        << "D-term with biquad filter (" << dWithFilter
+        << "D-term with PT1 filter (" << dWithFilter
         << ") should be attenuated vs no filter (" << dWithoutFilter << ")";
     // Both must be non-zero (D should react to the gyro step)
     EXPECT_NE(0.0f, dWithoutFilter) << "Unfiltered D should be non-zero on gyro step";
     EXPECT_NE(0.0f, dWithFilter)    << "Filtered D should still be non-zero on gyro step";
+}
+
+TEST(pidControllerTest, testDtermLowpassOrderAttenuatesFirstSample) {
+    // Higher PT order must attenuate the first sample of a step more than a lower order:
+    // PT1 passes a fraction k, PT2 passes k^2, PT3 passes k^3 (k < 1).
+    // This also proves the lowpass type value maps to the filter order after renumbering
+    // (0 = PT1, 1 = PT2, 2 = PT3).
+    float d[3];
+    const uint8_t types[3] = { FILTER_PT1, FILTER_PT2, FILTER_PT3 };
+    for (int i = 0; i < 3; i++) {
+        resetTest();
+        pidProfile->dterm_filter_type = types[i];
+        pidInit(pidProfile);
+        ENABLE_ARMING_FLAG(ARMED);
+        pidStabilisationState(PID_STABILISATION_ON);
+        gyro.gyroADCf[FD_ROLL] = 100.0f;
+        pidController(pidProfile, &rollAndPitchTrims, currentTestTime());
+        d[i] = fabsf(pidData[FD_ROLL].D);
+    }
+    // Spec values: a PT1 first sample equals the unfiltered D times k = dT / (1 / (2 pi fc) + dT);
+    // a PTn stage of order n uses the cutoff scaled by 1 / sqrt(2^(1/n) - 1), applied n times.
+    resetTest();
+    pidProfile->dFilter[ROLL].dLpf = 0;
+    pidProfile->dFilter[PITCH].dLpf = 0;
+    pidProfile->dFilter[YAW].dLpf = 0;
+    pidInit(pidProfile);
+    ENABLE_ARMING_FLAG(ARMED);
+    pidStabilisationState(PID_STABILISATION_ON);
+    gyro.gyroADCf[FD_ROLL] = 100.0f;
+    pidController(pidProfile, &rollAndPitchTrims, currentTestTime());
+    const float dUnfiltered = fabsf(pidData[FD_ROLL].D);
+    const float dT = targetPidLooptime * 1e-6f;
+    float expected[3];
+    for (int n = 1; n <= 3; n++) {
+        const float fc = 100.0f / sqrtf(powf(2.0f, 1.0f / n) - 1.0f);
+        const float k = dT / (1.0f / (2.0f * M_PIf * fc) + dT);
+        expected[n - 1] = dUnfiltered * powf(k, (float)n);
+        EXPECT_NEAR(expected[n - 1], d[n - 1], expected[n - 1] * 0.02f) << "PT" << n << " first sample";
+    }
+    EXPECT_EQ(0, FILTER_PT1);
+    EXPECT_EQ(1, FILTER_PT2);
+    EXPECT_EQ(2, FILTER_PT3);
+    EXPECT_GT(d[0], 0.0f);
+    EXPECT_LT(d[1], d[0]) << "PT2 first sample must be below PT1";
+    EXPECT_LT(d[2], d[1]) << "PT3 first sample must be below PT2";
 }
 
 TEST(pidControllerTest, testItermRotationHandling) {

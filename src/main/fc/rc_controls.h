@@ -68,10 +68,8 @@ typedef enum {
 
 typedef enum {
     RC_SMOOTHING_INPUT_PT1,
-    RC_SMOOTHING_INPUT_BIQUAD,
     RC_SMOOTHING_INPUT_PT2,
-    RC_SMOOTHING_INPUT_PT3,
-    RC_SMOOTHING_INPUT_PT4
+    RC_SMOOTHING_INPUT_PT3
 } rcSmoothingInputFilter_e;
 
 typedef enum {
@@ -112,7 +110,6 @@ typedef struct rcSmoothingFilterTraining_s {
 
 typedef union rcSmoothingFilterTypes_u {
     pt1Filter_t pt1Filter;
-    biquadFilter_t biquadFilter;
     ptnFilter_t ptnFilter;
 } rcSmoothingFilterTypes_t;
 
