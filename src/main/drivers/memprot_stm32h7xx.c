@@ -31,10 +31,7 @@ extern uint8_t dmarwaxi_end;
 
 #if defined(USE_ITCM_RAM) || defined(USE_DMA_RAM)
 #ifdef USE_SPRACING_PIXEL_OSD
-extern uint8_t __frame_buffer_start;
-extern uint8_t __frame_buffer_end;
 extern uint8_t __spracingpixelosd_lib_d2_start;
-extern uint8_t __spracingpixelosd_lib_d2_end;
 #endif
 
 mpuRegion_t mpuRegions[] = {
@@ -75,21 +72,11 @@ mpuRegion_t mpuRegions[] = {
 #endif
 #ifdef USE_SPRACING_PIXEL_OSD
     {
-        // Pixel OSD library RAM in D2 SRAM, shared with the library's DMA streams
+        // Pixel OSD library RAM in D2 SRAM, shared with the library's DMA streams. The region is exactly 1 KB and
+        // 1 KB aligned. The frame buffers are in DTCM, which is never cacheable (AN4838), so they need no region.
         .start      = (uint32_t)&__spracingpixelosd_lib_d2_start,
-        .end        = (uint32_t)&__spracingpixelosd_lib_d2_end,
-        .size       = 0,
-        .perm       = MPU_REGION_FULL_ACCESS,
-        .exec       = MPU_INSTRUCTION_ACCESS_ENABLE,
-        .shareable  = MPU_ACCESS_SHAREABLE,
-        .cacheable  = MPU_ACCESS_CACHEABLE,
-        .bufferable = MPU_ACCESS_NOT_BUFFERABLE,
-    },
-    {
-        // Pixel OSD frame buffers, read by the library's DMA
-        .start      = (uint32_t)&__frame_buffer_start,
-        .end        = (uint32_t)&__frame_buffer_end,
-        .size       = 0,
+        .end        = 0,
+        .size       = MPU_REGION_SIZE_1KB,
         .perm       = MPU_REGION_FULL_ACCESS,
         .exec       = MPU_INSTRUCTION_ACCESS_ENABLE,
         .shareable  = MPU_ACCESS_SHAREABLE,

@@ -195,6 +195,35 @@ void frameBufferInit(void)
     frameBuffer_slowWriteString(fb0, 50, 150, (uint8_t*)"SP RACING PIXEL OSD", 19);
 }
 
+#define CLAIMED_DMA_MAX 3
+static dmaIdentifier_e claimedDma[CLAIMED_DMA_MAX];
+static unsigned claimedDmaCount = 0;
+
+static bool claimDMA(dmaIdentifier_e identifier, dmaCallbackHandlerFuncPtr callback, uint32_t priority, uintptr_t userParam)
+{
+    if (claimedDmaCount >= CLAIMED_DMA_MAX || !dmaAllocate(identifier, OWNER_OSD, 0)) {
+        return false;
+    }
+
+    claimedDma[claimedDmaCount++] = identifier;
+    dmaSetHandler(identifier, callback, priority, userParam);
+    return true;
+}
+
+// Give back every stream claimed so far, so a failed init leaves the streams to other users.
+static void releaseDMA(void)
+{
+    while (claimedDmaCount > 0) {
+        dmaChannelDescriptor_t *descriptor = dmaGetDescriptorByIdentifier(claimedDma[--claimedDmaCount]);
+
+        HAL_NVIC_DisableIRQ(descriptor->irqN);
+        descriptor->irqHandlerCallback = NULL;
+        descriptor->userParam = 0;
+        descriptor->owner = OWNER_FREE;
+        descriptor->resourceIndex = 0;
+    }
+}
+
 static bool configureDMAHandlers(void)
 {
     //
@@ -204,10 +233,9 @@ static bool configureDMAHandlers(void)
     uint16_t adcDmaParam = 0;
 
     dmaIdentifier_e adcDmaIdentifier = DMA2_ST5_HANDLER;
-    if (!dmaAllocate(adcDmaIdentifier, OWNER_OSD, 0)) {
+    if (!claimDMA(adcDmaIdentifier, ADC_DMA_IRQHandler, NVIC_PRIO_VIDEO_ADC, adcDmaParam)) {
         return false;
     }
-    dmaSetHandler(adcDmaIdentifier, ADC_DMA_IRQHandler, NVIC_PRIO_VIDEO_ADC, adcDmaParam);
 
     //
     // Sync Detecton
@@ -232,7 +260,7 @@ static bool configureDMAHandlers(void)
     const dmaResource_t *syncDmaRef = syncDmaSpec->ref;
     uint32_t syncDmaChannel = syncDmaSpec->channel;
 #else
-    const dmaResource_t *syncDmaRef = syncTimerHardware->dmaRef;
+    const dmaResource_t *syncDmaRef = (const dmaResource_t *)syncTimerHardware->dmaRef;
     uint32_t syncDmaChannel = syncTimerHardware->dmaChannel;
 #endif
 
@@ -242,10 +270,9 @@ static bool configureDMAHandlers(void)
     uint16_t syncDmaIndex = timerDmaIndex(syncTimerChannel);
 
     dmaIdentifier_e syncDmaIdentifier = dmaGetIdentifier(syncDmaRef);
-    if (!dmaAllocate(syncDmaIdentifier, OWNER_OSD, 0)) {
+    if (!claimDMA(syncDmaIdentifier, SYNC_DMA_IRQHandler, NVIC_PRIO_VIDEO_DMA, syncDmaIndex)) {
         return false;
     }
-    dmaSetHandler(syncDmaIdentifier, SYNC_DMA_IRQHandler, NVIC_PRIO_VIDEO_DMA, syncDmaIndex);
 
     //
     // Pixel Generation DMA
@@ -264,7 +291,7 @@ static bool configureDMAHandlers(void)
     const dmaResource_t *pixelDmaRef = pixelDmaSpec->ref;
     uint32_t pixelDmaChannel = pixelDmaSpec->channel;
 #else
-    const dmaResource_t *pixelDmaRef = pixelTimerHardware->dmaRef;
+    const dmaResource_t *pixelDmaRef = (const dmaResource_t *)pixelTimerHardware->dmaRef;
     uint32_t pixelDmaChannel = pixelTimerHardware->dmaChannel;
 #endif
 
@@ -274,10 +301,9 @@ static bool configureDMAHandlers(void)
     uint16_t pixelDmaIndex = timerDmaIndex(pixelTimerChannel);
 
     dmaIdentifier_e pixelDmaIdentifier = dmaGetIdentifier(pixelDmaRef);
-    if (!dmaAllocate(pixelDmaIdentifier, OWNER_OSD, 0)) {
+    if (!claimDMA(pixelDmaIdentifier, PIXEL_DMA_IRQHandler, NVIC_PRIO_VIDEO_DMA, pixelDmaIndex)) {
         return false;
     }
-    dmaSetHandler(pixelDmaIdentifier, PIXEL_DMA_IRQHandler, NVIC_PRIO_VIDEO_DMA, pixelDmaIndex);
 
     return true;
 }
@@ -372,6 +398,7 @@ bool spracingPixelOSDInit(const vcdProfile_t *vcdProfile)
     }
 
     if (!configureDMAHandlers()) {
+        releaseDMA();
         return false;
     }
 
@@ -384,6 +411,7 @@ bool spracingPixelOSDInit(const vcdProfile_t *vcdProfile)
     spracingPixelOSDLibraryVTable->init(&pixelOSDHostAPI, &defaultConfig);
     pixelOSDState = spracingPixelOSDLibraryVTable->getState();
     if ((pixelOSDState->flags & PIXELOSD_FLAG_INITIALISED) == 0) {
+        releaseDMA();
         return false;
     }
 

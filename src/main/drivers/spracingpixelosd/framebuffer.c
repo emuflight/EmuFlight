@@ -33,6 +33,7 @@
 #include "common/maths.h"
 
 #include "drivers/osd/font_max7456_12x18.h"
+#include "drivers/nvic.h"
 #include "drivers/osd/fonts.h"
 #include "drivers/time.h"
 
@@ -161,13 +162,15 @@ void frameBuffer_eraseInit(void)
 
       handle->Instance = (MDMA_Channel_TypeDef *)mdmaChannelInstances[i];
       handle->XferCpltCallback = frameBuffer_xferBlockCpltHandler;
+      handle->XferErrorCallback = frameBuffer_xferBlockCpltHandler; // an errored transfer is over too; the wait must not spin on it
 
       if (HAL_MDMA_Init(handle) != HAL_OK) {
           Error_Handler();
       }
     }
 
-    HAL_NVIC_SetPriority(MDMA_IRQn, 0, 0);
+    // below the video SYNC and DMA interrupts, which must never wait for an erase interrupt
+    HAL_NVIC_SetPriority(MDMA_IRQn, NVIC_PRIORITY_BASE(NVIC_PRIO_VIDEO_ADC), NVIC_PRIORITY_SUB(NVIC_PRIO_VIDEO_ADC));
 
     /* Enable the MDMA channel global Interrupt */
     HAL_NVIC_EnableIRQ(MDMA_IRQn);
@@ -233,10 +236,23 @@ bool frameBuffer_eraseInProgress(void)
     return false;
 }
 
+// The erase takes tens of microseconds. A transfer still active after this has failed.
+#define FRAMEBUFFER_ERASE_TIMEOUT_US 1000
+
 void frameBuffer_eraseWaitForComplete(void)
 {
+    const timeUs_t startUs = micros();
+
     while (frameBuffer_eraseInProgress()) {
-        NOOP;
+        if (cmpTimeUs(micros(), startUs) > FRAMEBUFFER_ERASE_TIMEOUT_US) {
+            for (int i = 0; i < PARALLEL_STREAM_COUNT; i++) {
+                if (streamActive[i]) {
+                    HAL_MDMA_Abort(&frameBuffer_MDMA_Handle_Erase_Parallel[i]);
+                    streamActive[i] = false;
+                }
+            }
+            return;
+        }
     }
 }
 
