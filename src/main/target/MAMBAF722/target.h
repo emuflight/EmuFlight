@@ -183,7 +183,7 @@
 #define ESCSERIAL_TIMER_TX_PIN PB9
 
 
-// PA8 and PA9 share DMA2 Stream 6 on option 0; PA8 uses option 1 (DMA2 Stream 1) so each motor has its own stream with DShot burst off
+// PA8 and PA9 share DMA2 Stream 6 on option 0; PA8 uses option 1 (DMA2 Stream 1) so motors 1 to 4 have their own streams with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB9 , 2, -1) /* PPM IN */ \
     TIMER_PIN_MAP( 1, PC8 , 2,  1) /* S1_OUT – UP2-1 */ \

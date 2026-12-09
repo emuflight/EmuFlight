@@ -148,7 +148,7 @@
 
 
 
-// PB0 and PB1 share DMA2 Stream 2 on option 0; PB0 uses option 1 (DMA2 Stream 3) so each motor has its own stream with DShot burst off; PB1's other option is ADC1's DMA2 Stream 4
+// PB0 and PB1 share DMA2 Stream 2 on option 0; PB0 uses option 1 (DMA2 Stream 3) so motors 1 to 4 have their own streams with DShot burst off; PB1's other option is ADC1's DMA2 Stream 4
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB9 , 2, -1) /* cam control */ \
     TIMER_PIN_MAP( 1, PB0 , 3,  1) /* Motor 1 */ \
