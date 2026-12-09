@@ -250,6 +250,22 @@ TEST(BeeperNameTest, CrashFlipUsesAnUnderscore)
     EXPECT_TRUE(found);
 }
 
+// Betaflight 4.5-maintenance and the Configurator use the name CAM_CONNECTION_CLOSE.
+TEST(BeeperNameTest, CamConnectionCloseMatchesBetaflightSpelling)
+{
+    bool found = false;
+    for (int i = 0; i < beeperTableEntryCount(); i++) {
+        const char *name = beeperNameForTableIndex(i);
+        if (name && strcmp(name, "CAM_CONNECTION_CLOSE") == 0) {
+            found = true;
+            EXPECT_EQ(BEEPER_CAM_CONNECTION_CLOSE, beeperModeForTableIndex(i));
+        }
+        // adversarial: the old EF spelling must not be accepted as a name
+        EXPECT_NE(0, name ? strcmp(name, "CAM_CONNECTION_CLOSED") : 1) << "old EF spelling is back";
+    }
+    EXPECT_TRUE(found);
+}
+
 // STUBS — satisfy link dependencies not covered above
 
 extern "C" {
