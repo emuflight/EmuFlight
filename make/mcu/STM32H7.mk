@@ -2,6 +2,9 @@
 # H7 Make file include
 #
 
+# Targets built with the pixel OSD library RAM reservations
+SPRACING_PIXEL_OSD_TARGETS ?= SPRACINGH7EF
+
 ifeq ($(DEBUG_HARDFAULTS),H7)
 CFLAGS          += -DDEBUG_HARDFAULTS
 endif
@@ -202,7 +205,11 @@ DEVICE_FLAGS   += -DMAX_MPU_REGIONS=16
 else ifeq ($(TARGET),$(filter $(TARGET),$(H730_TARGETS)))
 DEVICE_FLAGS   += -DSTM32H730xx
 ifeq ($(EXST),yes)
+ifeq ($(TARGET),$(filter $(TARGET),$(SPRACING_PIXEL_OSD_TARGETS)))
+LD_SCRIPT       = $(LINKER_DIR)/stm32_ram_h730_exst_pixelosd.ld
+else
 LD_SCRIPT       = $(LINKER_DIR)/stm32_ram_h730_exst.ld
+endif
 LD_SCRIPTS      = $(LINKER_DIR)/stm32_h730_common.ld $(LINKER_DIR)/stm32_h730_common_post.ld
 DEVICE_FLAGS   += -DEXST -DUSE_EXST
 TARGET_FLAGS   += -DEXST
