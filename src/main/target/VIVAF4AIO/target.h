@@ -137,11 +137,12 @@
 
 
 // PC6 and PC8 share DMA2 Stream 2; with DShot burst off only one of them gets DMA
+// PA10 uses option 1 (DMA2 Stream 6 channel 6); channel 0 would also take TIM1 CH1 requests with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB15 , 3, -1) \
     TIMER_PIN_MAP( 1, PB0 , 2,  0) \
     TIMER_PIN_MAP( 2, PC6 , 2,  0) \
-    TIMER_PIN_MAP( 3, PA10 , 1,  0) \
+    TIMER_PIN_MAP( 3, PA10 , 1,  1) \
     TIMER_PIN_MAP( 4, PA8 , 1,  1) \
     TIMER_PIN_MAP( 5, PC8 , 2,  0) \
     TIMER_PIN_MAP( 6, PB1 , 2,  0) \
