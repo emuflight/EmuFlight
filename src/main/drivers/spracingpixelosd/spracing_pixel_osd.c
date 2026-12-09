@@ -197,6 +197,7 @@ void frameBufferInit(void)
 
 #define CLAIMED_DMA_MAX 3
 static dmaIdentifier_e claimedDma[CLAIMED_DMA_MAX];
+static uint32_t claimedDmaPriority[CLAIMED_DMA_MAX];
 static unsigned claimedDmaCount = 0;
 
 static bool claimDMA(dmaIdentifier_e identifier, dmaCallbackHandlerFuncPtr callback, uint32_t priority, uintptr_t userParam)
@@ -205,7 +206,9 @@ static bool claimDMA(dmaIdentifier_e identifier, dmaCallbackHandlerFuncPtr callb
         return false;
     }
 
-    claimedDma[claimedDmaCount++] = identifier;
+    claimedDma[claimedDmaCount] = identifier;
+    claimedDmaPriority[claimedDmaCount] = priority;
+    claimedDmaCount++;
     dmaSetHandler(identifier, callback, priority, userParam);
     return true;
 }
@@ -222,6 +225,18 @@ static void releaseDMA(void)
         descriptor->owner = OWNER_FREE;
         descriptor->resourceIndex = 0;
     }
+}
+
+// The library sets its own interrupt priorities while it initialises, above the flight interrupts.
+// Set the host values again afterwards so video ranks below flight.
+static void applyVideoInterruptPriorities(void)
+{
+    for (unsigned i = 0; i < claimedDmaCount; i++) {
+        const dmaChannelDescriptor_t *descriptor = dmaGetDescriptorByIdentifier(claimedDma[i]);
+        HAL_NVIC_SetPriority(descriptor->irqN, NVIC_PRIORITY_BASE(claimedDmaPriority[i]), NVIC_PRIORITY_SUB(claimedDmaPriority[i]));
+    }
+
+    HAL_NVIC_SetPriority(COMP_IRQn, NVIC_PRIORITY_BASE(NVIC_PRIO_VIDEO_SYNC), NVIC_PRIORITY_SUB(NVIC_PRIO_VIDEO_SYNC));
 }
 
 static bool configureDMAHandlers(void)
@@ -409,6 +424,7 @@ bool spracingPixelOSDInit(const vcdProfile_t *vcdProfile)
     };
 
     spracingPixelOSDLibraryVTable->init(&pixelOSDHostAPI, &defaultConfig);
+    applyVideoInterruptPriorities();
     pixelOSDState = spracingPixelOSDLibraryVTable->getState();
     if ((pixelOSDState->flags & PIXELOSD_FLAG_INITIALISED) == 0) {
         releaseDMA();
