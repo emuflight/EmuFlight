@@ -1845,20 +1845,12 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
             gyroConfigMutable()->gyro_soft_notch_cutoff_2 = sbufReadU16(src);
         }
         if (sbufBytesRemaining(src) >= 1) {
-            const uint8_t dtermFilterType = sbufReadU8(src);
-            if (dtermFilterType > FILTER_PT3) {
-                return MSP_RESULT_ERROR;
-            }
-            currentPidProfile->dterm_filter_type = dtermFilterType;
+            currentPidProfile->dterm_filter_type = MIN(sbufReadU8(src), FILTER_PT3);
         }
 
         //MSP 1.51
         if (sbufBytesRemaining(src) >= 1) {
-            const uint8_t dtermFilter2Type = sbufReadU8(src);
-            if (dtermFilter2Type > FILTER_PT3) {
-                return MSP_RESULT_ERROR;
-            }
-            currentPidProfile->dterm_filter2_type = dtermFilter2Type;
+            currentPidProfile->dterm_filter2_type = MIN(sbufReadU8(src), FILTER_PT3);
         }
         //end MSP 1.51
 
@@ -1871,13 +1863,8 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
             gyroConfigMutable()->gyro_lowpass2_hz[ROLL] = sbufReadU16(src);
             gyroConfigMutable()->gyro_lowpass2_hz[PITCH] = sbufReadU16(src);
             gyroConfigMutable()->gyro_lowpass2_hz[YAW] = sbufReadU16(src);
-            const uint8_t gyroLowpassType = sbufReadU8(src);
-            const uint8_t gyroLowpass2Type = sbufReadU8(src);
-            if (gyroLowpassType > FILTER_PT3 || gyroLowpass2Type > FILTER_PT3) {
-                return MSP_RESULT_ERROR;
-            }
-            gyroConfigMutable()->gyro_lowpass_type = gyroLowpassType;
-            gyroConfigMutable()->gyro_lowpass2_type = gyroLowpass2Type;
+            gyroConfigMutable()->gyro_lowpass_type = MIN(sbufReadU8(src), FILTER_PT3);
+            gyroConfigMutable()->gyro_lowpass2_type = MIN(sbufReadU8(src), FILTER_PT3);
             currentPidProfile->dFilter[ROLL].dLpf2 = sbufReadU16(src);
             currentPidProfile->dFilter[PITCH].dLpf2 = sbufReadU16(src);
             currentPidProfile->dFilter[YAW].dLpf2 = sbufReadU16(src);
@@ -2220,11 +2207,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         rxConfigMutable()->rc_smoothing_type = sbufReadU8(src);
         rxConfigMutable()->rc_smoothing_input_cutoff = sbufReadU8(src);
         sbufReadU8(src); // was rc_smoothing_derivative_cutoff
-        const uint8_t rcSmoothingInputType = sbufReadU8(src);
-        if (rcSmoothingInputType > RC_SMOOTHING_INPUT_PT3) {
-            return MSP_RESULT_ERROR;
-        }
-        rxConfigMutable()->rc_smoothing_input_type = rcSmoothingInputType;
+        rxConfigMutable()->rc_smoothing_input_type = MIN(sbufReadU8(src), RC_SMOOTHING_INPUT_PT3);
         sbufReadU8(src); // was rc_smoothing_derivative_type
 #else
         sbufReadU8(src);
