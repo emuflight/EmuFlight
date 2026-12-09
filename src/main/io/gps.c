@@ -772,6 +772,19 @@ bool gpsNewFrame(uint8_t c) {
 #define FRAME_GGA  1
 #define FRAME_RMC  2
 #define FRAME_GSV  3
+#define FRAME_GSA  4
+
+// GGA fix quality alone also reports a 2D fix. GSA field 2 tells 2D from 3D; a receiver that sends no GSA
+// for this long is judged by the GGA quality alone.
+#define NMEA_FIX_MODE_TIMEOUT_MS 2000
+enum {
+    NMEA_FIX_MODE_UNKNOWN = 0,
+    NMEA_FIX_MODE_NONE,
+    NMEA_FIX_MODE_2D,
+    NMEA_FIX_MODE_3D
+};
+static uint8_t nmeaFixMode = NMEA_FIX_MODE_UNKNOWN;
+static uint32_t nmeaFixModeTimeMs;
 
 
 // This code is used for parsing NMEA data
@@ -883,6 +896,8 @@ typedef struct gpsDataNmea_s {
     int32_t latitude;
     int32_t longitude;
     uint8_t numSat;
+    bool fixReported;
+    uint8_t fixMode;
     int32_t altitude;
     uint16_t speed;
     uint16_t hdop;
@@ -918,10 +933,15 @@ static bool gpsNewFrameNMEA(char c) {
                     gps_frame = FRAME_GGA;
                 else if (strcmp(&string[2], "RMC") == 0)
                     gps_frame = FRAME_RMC;
+                else if (strcmp(&string[2], "GSA") == 0)
+                    gps_frame = FRAME_GSA;
                 // GSV stays GP only: the satellite arrays hold one constellation.
                 else if (strcmp(&string[2], "GSV") == 0 && string[0] == 'G' && string[1] == 'P')
                     gps_frame = FRAME_GSV;
             }
+            // A sentence that ends before its fix field must not reuse the last sentence's value.
+            gps_Msg.fixReported = false;
+            gps_Msg.fixMode = NMEA_FIX_MODE_UNKNOWN;
         }
         switch (gps_frame) {
         case FRAME_GGA:        //************* GPGGA FRAME parsing
@@ -943,11 +963,7 @@ static bool gpsNewFrameNMEA(char c) {
                     gps_Msg.longitude *= -1;
                 break;
             case 6:
-                if (string[0] > '0') {
-                    ENABLE_STATE(GPS_FIX);
-                } else {
-                    DISABLE_STATE(GPS_FIX);
-                }
+                gps_Msg.fixReported = string[0] > '0'; // applied after the checksum passes
                 break;
             case 7:
                 gps_Msg.numSat = grab_fields(string, 0);
@@ -974,6 +990,12 @@ static bool gpsNewFrameNMEA(char c) {
             case 9:
                 gps_Msg.date = grab_fields(string, 0); // date dd/mm/yy
                 break;
+            }
+            break;
+        case FRAME_GSA:
+            if (param == 2) {
+                uint32_t mode = grab_fields(string, 0);
+                gps_Msg.fixMode = (mode >= NMEA_FIX_MODE_NONE && mode <= NMEA_FIX_MODE_3D) ? mode : NMEA_FIX_MODE_UNKNOWN;
             }
             break;
         case FRAME_GSV:
@@ -1037,6 +1059,14 @@ static bool gpsNewFrameNMEA(char c) {
                 case FRAME_GGA:
                     *gpsPacketLogChar = LOG_NMEA_GGA;
                     frameOK = 1;
+                    if (cmp32(millis(), nmeaFixModeTimeMs) > NMEA_FIX_MODE_TIMEOUT_MS) {
+                        nmeaFixMode = NMEA_FIX_MODE_UNKNOWN;
+                    }
+                    if (gps_Msg.fixReported && (nmeaFixMode == NMEA_FIX_MODE_UNKNOWN || nmeaFixMode == NMEA_FIX_MODE_3D)) {
+                        ENABLE_STATE(GPS_FIX);
+                    } else {
+                        DISABLE_STATE(GPS_FIX);
+                    }
                     if (STATE(GPS_FIX)) {
                         gpsSol.llh.lat = gps_Msg.latitude;
                         gpsSol.llh.lon = gps_Msg.longitude;
@@ -1044,6 +1074,10 @@ static bool gpsNewFrameNMEA(char c) {
                         gpsSol.llh.alt = gps_Msg.altitude;
                         gpsSol.hdop = gps_Msg.hdop;
                     }
+                    break;
+                case FRAME_GSA:
+                    nmeaFixMode = gps_Msg.fixMode;
+                    nmeaFixModeTimeMs = millis();
                     break;
                 case FRAME_RMC:
                     *gpsPacketLogChar = LOG_NMEA_RMC;
