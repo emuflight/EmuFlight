@@ -125,7 +125,7 @@ static void vtxBSSetPowerIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 static void vtxBSSetFreq(vtxDevice_t *vtxDevice, uint16_t freq) {
     // No frequency mode: a table frequency is sent as band/channel, any other is ignored.
     uint8_t band, channel;
-    if (vtx58_Freq2Bandchan(freq, &band, &channel)) {
+    if (vtx58_Freq2BandchanMax(freq, BEESIGN_BAND_COUNT, &band, &channel)) {
         vtxBSSetBandAndChannel(vtxDevice, band, channel);
     }
 }
@@ -178,7 +178,7 @@ bool beesignVtxInit(void) {
     // No frequency mode: band 0 becomes the matching band/channel, or the default.
     if (vtxSettingsConfig()->band == 0) {
         uint8_t band, channel;
-        if (vtx58_Freq2Bandchan(vtxSettingsConfig()->freq, &band, &channel)) {
+        if (vtx58_Freq2BandchanMax(vtxSettingsConfig()->freq, BEESIGN_BAND_COUNT, &band, &channel)) {
             vtxSettingsConfigMutable()->band = band;
             vtxSettingsConfigMutable()->channel = channel;
         } else {

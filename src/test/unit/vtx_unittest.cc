@@ -379,6 +379,154 @@ TEST(VtxTest, VtxShouldNotUpdateBandAndChannelOnceArmed)
 }
 
 
+// Expected values come from the cited band tables (vendor manual, open-source flight stack, vtx table guides).
+TEST(VtxStringTest, LowRaceBandIsBandSixAndKeepsBandsOneToFive)
+{
+    // Bands 1-5 keep their position and values
+    EXPECT_EQ(5865, vtx58_Bandchan2Freq(1, 1));
+    EXPECT_EQ(5725, vtx58_Bandchan2Freq(1, 8));
+    EXPECT_EQ(5733, vtx58_Bandchan2Freq(2, 1));
+    EXPECT_EQ(5945, vtx58_Bandchan2Freq(3, 8));
+    EXPECT_EQ(5740, vtx58_Bandchan2Freq(4, 1));
+    EXPECT_EQ(5658, vtx58_Bandchan2Freq(5, 1));
+    EXPECT_EQ(5917, vtx58_Bandchan2Freq(5, 8));
+
+    // Band 6 (LowRace, letter L): 5362 5399 5436 5473 5510 5547 5584 5621
+    static const uint16_t lowRace[8] = { 5362, 5399, 5436, 5473, 5510, 5547, 5584, 5621 };
+    for (int ch = 1; ch <= 8; ch++) {
+        EXPECT_EQ(lowRace[ch - 1], vtx58_Bandchan2Freq(6, ch)) << "channel " << ch;
+        uint8_t band = 0, chan = 0;
+        EXPECT_TRUE(vtx58_Freq2Bandchan(lowRace[ch - 1], &band, &chan));
+        EXPECT_EQ(6, band);
+        EXPECT_EQ(ch, chan);
+    }
+    EXPECT_EQ('L', vtx58BandLetter[6]);
+    EXPECT_EQ('R', vtx58BandLetter[5]);
+    EXPECT_STREQ("LOW RACE", vtx58BandNames[6]);
+    EXPECT_EQ(6, VTX_SETTINGS_MAX_BAND);
+}
+
+TEST(VtxStringTest, OutOfRangeBandAndChannelReturnZero)
+{
+    EXPECT_EQ(0, vtx58_Bandchan2Freq(0, 1));
+    EXPECT_EQ(0, vtx58_Bandchan2Freq(7, 1));
+    EXPECT_EQ(0, vtx58_Bandchan2Freq(255, 1));
+    EXPECT_EQ(0, vtx58_Bandchan2Freq(6, 0));
+    EXPECT_EQ(0, vtx58_Bandchan2Freq(6, 9));
+}
+
+TEST(VtxStringTest, FrequencyLookupKeepsOverlapRuleAndRespectsBandLimit)
+{
+    uint8_t band = 0, chan = 0;
+    // 5880 is in Fatshark 8 and Race 7; Race wins (unchanged)
+    EXPECT_TRUE(vtx58_Freq2Bandchan(5880, &band, &chan));
+    EXPECT_EQ(5, band);
+    EXPECT_EQ(7, chan);
+    // Unknown frequency
+    EXPECT_FALSE(vtx58_Freq2Bandchan(5000, &band, &chan));
+    EXPECT_EQ(0, band);
+    EXPECT_EQ(0, chan);
+    // A LowRace frequency is not found when the device supports five bands
+    EXPECT_FALSE(vtx58_Freq2BandchanMax(5362, 5, &band, &chan));
+    EXPECT_EQ(0, band);
+    EXPECT_EQ(0, chan);
+    EXPECT_TRUE(vtx58_Freq2BandchanMax(5362, 6, &band, &chan));
+    EXPECT_EQ(6, band);
+    EXPECT_EQ(1, chan);
+    // A limit above the table size is capped
+    EXPECT_TRUE(vtx58_Freq2BandchanMax(5621, 200, &band, &chan));
+    EXPECT_EQ(6, band);
+    EXPECT_EQ(8, chan);
+    // Limit zero finds nothing
+    EXPECT_FALSE(vtx58_Freq2BandchanMax(5865, 0, &band, &chan));
+}
+
+static int bandTestSetCalls = 0;
+static uint8_t bandTestLastBand = 0;
+static uint8_t bandTestLastChannel = 0;
+static vtxDevType_e bandTestGetDeviceType(const vtxDevice_t *) { return VTXDEV_SMARTAUDIO; }
+static bool bandTestGetBandAndChannel(const vtxDevice_t *, uint8_t *pBand, uint8_t *pChannel) { *pBand = 4; *pChannel = 1; return true; }
+static bool bandTestGetPowerIndex(const vtxDevice_t *, uint8_t *pIndex) { *pIndex = 1; return true; }
+static bool bandTestGetPitMode(const vtxDevice_t *, uint8_t *pOnOff) { *pOnOff = 0; return true; }
+static bool bandTestGetFrequency(const vtxDevice_t *, uint16_t *pFreq) { *pFreq = 5740; return true; }
+static void bandTestProcess(vtxDevice_t *, timeUs_t) {}
+static void bandTestSetBandAndChannel(vtxDevice_t *, uint8_t band, uint8_t channel) { bandTestSetCalls++; bandTestLastBand = band; bandTestLastChannel = channel; }
+static void bandTestSetPower(vtxDevice_t *, uint8_t) {}
+static void bandTestSetPit(vtxDevice_t *, uint8_t) {}
+static void bandTestSetFreq(vtxDevice_t *, uint16_t) {}
+static const vtxVTable_t bandTestVTable = {
+    .process = bandTestProcess,
+    .getDeviceType = bandTestGetDeviceType,
+    .isReady = NULL,
+    .setBandAndChannel = bandTestSetBandAndChannel,
+    .setPowerByIndex = bandTestSetPower,
+    .setPitMode = bandTestSetPit,
+    .setFrequency = bandTestSetFreq,
+    .getBandAndChannel = bandTestGetBandAndChannel,
+    .getPowerIndex = bandTestGetPowerIndex,
+    .getPitMode = bandTestGetPitMode,
+    .getFrequency = bandTestGetFrequency,
+};
+static vtxDevice_t bandTestDevice = {
+    .vTable = &bandTestVTable,
+    .capability = { .bandCount = 5, .channelCount = 8, .powerCount = 4, .filler = 0 },
+    .frequencyTable = NULL,
+    .bandNames = NULL,
+    .channelNames = NULL,
+    .powerNames = NULL,
+    .frequency = 0,
+    .band = 0,
+    .channel = 0,
+    .powerIndex = 0,
+    .pitMode = 0
+};
+
+// Runs enough vtxUpdate passes to reach the band/channel step.
+static void runVtxUpdatePasses(void)
+{
+    for (int i = 0; i < 8; i++) {
+        vtxUpdate(i * 1000);
+    }
+}
+
+TEST(VtxTest, BandAboveDeviceBandCountFallsBackToDefault)
+{
+    DISABLE_ARMING_FLAG(ARMED);
+    ResetVtxActivationConditions();
+    ResetVtxConfig();
+    bandTestDevice.capability.bandCount = 5;
+    vtxCommonSetDevice(&bandTestDevice);
+    vtxSettingsConfigMutable()->pitModeFreq = 0; // an earlier test leaves pit mode frequency set
+    vtxSettingsConfigMutable()->band = 6;
+    vtxSettingsConfigMutable()->channel = 3;
+    vtxSettingsConfigMutable()->freq = 5399;
+    bandTestSetCalls = 0;
+    runVtxUpdatePasses();
+    // Five-band device: band 6 is replaced by the default and never sent
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_BAND, vtxSettingsConfig()->band);
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_CHANNEL, vtxSettingsConfig()->channel);
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_FREQ, vtxSettingsConfig()->freq);
+    EXPECT_NE(6, bandTestLastBand);
+
+    // Six-band device: band 6 is kept and sent
+    bandTestDevice.capability.bandCount = 6;
+    vtxSettingsConfigMutable()->band = 6;
+    vtxSettingsConfigMutable()->channel = 3;
+    runVtxUpdatePasses();
+    EXPECT_EQ(6, vtxSettingsConfig()->band);
+    EXPECT_EQ(3, vtxSettingsConfig()->channel);
+    EXPECT_EQ(6, bandTestLastBand);
+    EXPECT_EQ(3, bandTestLastChannel);
+
+    // Band 5 stays valid on a five-band device
+    bandTestDevice.capability.bandCount = 5;
+    vtxSettingsConfigMutable()->band = 5;
+    runVtxUpdatePasses();
+    EXPECT_EQ(5, vtxSettingsConfig()->band);
+    EXPECT_EQ(5, bandTestLastBand);
+    vtxCommonSetDevice(NULL);
+}
+
 
 // STUBS
 extern "C" {

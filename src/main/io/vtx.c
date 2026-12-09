@@ -205,6 +205,12 @@ void vtxUpdate(timeUs_t currentTimeUs) {
     }
     vtxDevice_t *vtxDevice = vtxCommonDevice();
     if (vtxDevice) {
+        // The shared band limit covers every device; fall back to the default when this device has fewer bands.
+        if (vtxSettingsConfig()->band > vtxDevice->capability.bandCount) {
+            vtxSettingsConfigMutable()->band = VTX_SETTINGS_DEFAULT_BAND;
+            vtxSettingsConfigMutable()->channel = VTX_SETTINGS_DEFAULT_CHANNEL;
+            vtxSettingsConfigMutable()->freq = VTX_SETTINGS_DEFAULT_FREQ;
+        }
         // Check input sources for config updates
         vtxControlInputPoll();
         const uint8_t startingSchedule = currentSchedule;
