@@ -152,13 +152,13 @@
 
 
 
-// PA10 and PA8 share DMA2 Stream 6; with DShot burst off only one of them gets DMA
+// PA10 and PA8 share DMA2 Stream 6 on option 0; PA8 uses option 1 (DMA2 Stream 1) so each motor has its own stream with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB15 , 3, -1) \
     TIMER_PIN_MAP( 1, PB0 , 2,  0) \
     TIMER_PIN_MAP( 2, PC6 , 2,  0) \
     TIMER_PIN_MAP( 3, PA10 , 1,  0) \
-    TIMER_PIN_MAP( 4, PA8 , 1,  0) \
+    TIMER_PIN_MAP( 4, PA8 , 1,  1) \
     TIMER_PIN_MAP( 5, PC7 , 1,  0) \
     TIMER_PIN_MAP( 6, PC9 , 2,  0) \
     TIMER_PIN_MAP( 7, PB6 , 1,  0) \

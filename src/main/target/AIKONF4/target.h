@@ -150,6 +150,7 @@
 
 // TIM8_UP (DMA2_ST1_CH7)
 // TIM3_UP (DMA1_ST2_CH5)
+// PC6, PC7 and PC8 share DMA2 Stream 2 on option 0; PC8's other option is DMA2 Stream 4, which ADC1 uses, so with DShot burst off one motor gets no DMA
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB3 , 1,  0) /* CAMERA_CONTROL_PIN */ \
     TIMER_PIN_MAP( 1, PC6 , 2,  0) /* M1 */ \

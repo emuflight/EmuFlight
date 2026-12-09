@@ -149,12 +149,13 @@
 
 #define DEFAULT_RX_FEATURE     FEATURE_RX_SERIAL
 
+// PA9 and PA8 share DMA2 Stream 6 on option 0; PA8 uses option 1 (DMA2 Stream 1) so each motor has its own stream with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB3 , 1,  0) /* LED_STRIP, */ \
     TIMER_PIN_MAP( 1, PB8 , 1,  0) /* baro/mag // no dps310 in EmuFlight, */ \
     TIMER_PIN_MAP( 2, PB9 , 2, -1) /* baro/mag // no dps310 in EmuFlight, */ \
     TIMER_PIN_MAP( 3, PA9 , 1,  0) /* M1 */ \
-    TIMER_PIN_MAP( 4, PA8 , 1,  0) /* M2 */ \
+    TIMER_PIN_MAP( 4, PA8 , 1,  1) /* M2 */ \
     TIMER_PIN_MAP( 5, PC9 , 2,  0) /* M3 */ \
     TIMER_PIN_MAP( 6, PC8 , 2,  0) /* M4 */ \
     TIMER_PIN_MAP( 7, PB0 , 2,  0) /* M5 */ \

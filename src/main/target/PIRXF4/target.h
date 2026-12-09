@@ -131,6 +131,7 @@
 #define SDCARD_DETECT_PIN PC15
 
 
+// PB9 sits on TIM4 CH4, which has no DMA request, so DShot cannot drive it with burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB4 , 1,  0) /* S1_OUT - TIM3_UP - BURST */ \
     TIMER_PIN_MAP( 1, PB5 , 1,  0) /* S2_OUT - TIM3_UP - BURST */ \

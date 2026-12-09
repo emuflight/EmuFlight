@@ -158,6 +158,7 @@
 #define SERIALRX_UART           SERIAL_PORT_UART5
 
 
+// PB9 sits on TIM4 CH4, which has no DMA request, so DShot cannot drive it with burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB3 , 1,  0) /* USE FOR CAMERA CONTROL */ \
     TIMER_PIN_MAP( 1, PB6 , 1,  0) /* D1-ST6 */ \

@@ -134,10 +134,11 @@
 
 #define DEFAULT_RX_FEATURE     FEATURE_RX_SERIAL
 
+// PA8 and PA9 share DMA2 Stream 6 on option 0; PA8 uses option 1 (DMA2 Stream 1) so each motor has its own stream with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PC8 , 2,  1) /* motor 1 */ \
     TIMER_PIN_MAP( 1, PC9 , 2,  0) /* motor 2 */ \
-    TIMER_PIN_MAP( 2, PA8 , 1,  0) /* motor 3 */ \
+    TIMER_PIN_MAP( 2, PA8 , 1,  1) /* motor 3 */ \
     TIMER_PIN_MAP( 3, PA9 , 1,  0) /* motor 4 */ \
     TIMER_PIN_MAP( 4, PB0 , 2,  0) /* motor 5 */ \
     TIMER_PIN_MAP( 5, PB1 , 2,  0) /* motor 6 */ \
