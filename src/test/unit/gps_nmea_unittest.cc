@@ -339,6 +339,28 @@ TEST_F(GpsNmeaTest, FixFollowsTheLatestGsaMode)
     EXPECT_FALSE(testGpsNmeaFix());
 }
 
+// GGA quality is a number: text that is not a digit string is not a fix.
+static std::string ggaQuality(const char *quality)
+{
+    std::string fields = GGA_FIELDS;
+    fields.replace(fields.find(",1,08,"), 6, std::string(",") + quality + ",08,");
+    return frame(std::string("GPGGA") + fields);
+}
+
+TEST_F(GpsNmeaTest, GgaQualityTextIsNotAFix)
+{
+    for (const char *quality : {"X", "A", "", "0", "00"}) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(ggaQuality(quality).c_str());
+        EXPECT_FALSE(testGpsNmeaFix()) << "quality '" << quality << "'";
+    }
+    for (const char *quality : {"1", "2", "4", "8"}) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(ggaQuality(quality).c_str());
+        EXPECT_TRUE(testGpsNmeaFix()) << "quality '" << quality << "'";
+    }
+}
+
 TEST_F(GpsNmeaTest, ReceiverWithoutGsaUsesGgaQuality)
 {
     testGpsNmeaFeed(gga("GP").c_str());
