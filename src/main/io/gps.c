@@ -994,8 +994,9 @@ static bool gpsNewFrameNMEA(char c) {
             break;
         case FRAME_GSA:
             if (param == 2) {
-                uint32_t mode = grab_fields(string, 0);
-                gps_Msg.fixMode = (mode >= NMEA_FIX_MODE_NONE && mode <= NMEA_FIX_MODE_3D) ? mode : NMEA_FIX_MODE_UNKNOWN;
+                // One digit 1 to 3; anything else leaves the mode unknown.
+                bool valid = string[0] >= '1' && string[0] <= '3' && string[1] == 0;
+                gps_Msg.fixMode = valid ? string[0] - '0' : NMEA_FIX_MODE_UNKNOWN;
             }
             break;
         case FRAME_GSV:

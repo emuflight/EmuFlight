@@ -375,6 +375,17 @@ TEST_F(GpsNmeaTest, GsaOutOfRangeModeIsUnknown)
     EXPECT_TRUE(testGpsNmeaFix());
 }
 
+// A mode field that is not exactly one digit 1 to 3 does not veto the fix.
+TEST_F(GpsNmeaTest, GsaModeWithExtraCharactersIsUnknown)
+{
+    for (const char *mode : {"X2", "2X", "23", "2.0", "02"}) {
+        testGpsNmeaFeed(gsa("GP", mode).c_str());
+        testGpsNmeaFeed(gga("GP").c_str());
+        EXPECT_TRUE(testGpsNmeaFix()) << mode;
+        testGpsNmeaReset();
+    }
+}
+
 // The fix state changes only when the sentence checksum passes.
 TEST_F(GpsNmeaTest, BadChecksumLeavesFixStateUnchanged)
 {
