@@ -70,7 +70,6 @@
 #include "spracingpixelosd_api.h"
 #include "spracingpixelosd_framebuffer_api.h"
 
-#include "common/printf.h"
 #include "drivers/display.h"
 #include "drivers/dma.h"
 #include "drivers/io.h"
@@ -205,7 +204,9 @@ static bool configureDMAHandlers(void)
     uint16_t adcDmaParam = 0;
 
     dmaIdentifier_e adcDmaIdentifier = DMA2_ST5_HANDLER;
-    dmaAllocate(adcDmaIdentifier, OWNER_OSD, 0);
+    if (!dmaAllocate(adcDmaIdentifier, OWNER_OSD, 0)) {
+        return false;
+    }
     dmaSetHandler(adcDmaIdentifier, ADC_DMA_IRQHandler, NVIC_PRIO_VIDEO_ADC, adcDmaParam);
 
     //
@@ -219,9 +220,6 @@ static bool configureDMAHandlers(void)
     //
 
     const timerHardware_t *syncTimerHardware = &spracingPixelOSDTimerHardware[TIM_USAGE_SYNC];
-    if (!syncTimerHardware) {
-        return false;
-    }
 
 #if defined(USE_DMA_SPEC)
     dmaoptValue_t syncDmaOpt = dmaGetOptionByTimer(syncTimerHardware);
@@ -244,7 +242,9 @@ static bool configureDMAHandlers(void)
     uint16_t syncDmaIndex = timerDmaIndex(syncTimerChannel);
 
     dmaIdentifier_e syncDmaIdentifier = dmaGetIdentifier(syncDmaRef);
-    dmaAllocate(syncDmaIdentifier, OWNER_OSD, 0);
+    if (!dmaAllocate(syncDmaIdentifier, OWNER_OSD, 0)) {
+        return false;
+    }
     dmaSetHandler(syncDmaIdentifier, SYNC_DMA_IRQHandler, NVIC_PRIO_VIDEO_DMA, syncDmaIndex);
 
     //
@@ -252,9 +252,6 @@ static bool configureDMAHandlers(void)
     //
 
     const timerHardware_t *pixelTimerHardware = &spracingPixelOSDTimerHardware[TIM_USAGE_PIXEL];
-    if (!syncTimerHardware) {
-        return false;
-    }
 
 #if defined(USE_DMA_SPEC)
     dmaoptValue_t pixelDmaOpt = dmaGetOptionByTimer(pixelTimerHardware);
@@ -277,7 +274,9 @@ static bool configureDMAHandlers(void)
     uint16_t pixelDmaIndex = timerDmaIndex(pixelTimerChannel);
 
     dmaIdentifier_e pixelDmaIdentifier = dmaGetIdentifier(pixelDmaRef);
-    dmaAllocate(pixelDmaIdentifier, OWNER_OSD, 0);
+    if (!dmaAllocate(pixelDmaIdentifier, OWNER_OSD, 0)) {
+        return false;
+    }
     dmaSetHandler(pixelDmaIdentifier, PIXEL_DMA_IRQHandler, NVIC_PRIO_VIDEO_DMA, pixelDmaIndex);
 
     return true;
@@ -390,62 +389,5 @@ bool spracingPixelOSDInit(const vcdProfile_t *vcdProfile)
 
     return true;
 }
-
-#ifdef USE_SPRACING_PIXELOSD_DEBUG_OVERLAY
-void spracingPixelOSDRenderDebugOverlay(uint8_t *frameBuffer, spracingPixelOSDFrameState_t* frameState, spracingPixelOSDSyncVoltages_t *syncVoltages)
-{
-    static const char *detectedVideoSystemNames[] = { "????", "PAL", "NTSC" };
-
-    typedef enum {
-        VIDEO_SYSTEM_UNKNOWN = 0,
-        VIDEO_SYSTEM_PAL,
-        VIDEO_SYSTEM_NTSC
-    } spracingPixelOSDDetectedVideoSystem_e;
-
-    static uint8_t messageBuffer[31];
-
-    uint16_t debugY = FONT_MAX7456_HEIGHT * 13;
-
-    char frameBufferCode1 = ' ';
-    char frameBufferCode2 = ' ';
-    if (frameBuffer_getBufferIndex(frameBuffer) == 0) {
-      frameBufferCode1 = 'A';
-    } else {
-      frameBufferCode2 = 'B';
-    }
-
-    extern spracingPixelOSDState_t *pixelOSDState;
-
-    spracingPixelOSDDetectedVideoSystem_e detectedVideoSystem = VIDEO_SYSTEM_UNKNOWN;
-    if (pixelOSDState->flags & PIXELOSD_FLAG_NTSC_DETECTED) {
-        detectedVideoSystem = VIDEO_SYSTEM_NTSC;
-    } else if (pixelOSDState->flags & PIXELOSD_FLAG_PAL_DETECTED) {
-        detectedVideoSystem = VIDEO_SYSTEM_PAL;
-    }
-
-    tfp_sprintf((char *)messageBuffer, "E:%04X PE:%04X VF:%04X M:%4s%c",
-            frameState->frameErrorCounter,
-            frameState->totalPulseErrors,
-            frameState->validFrameCounter,
-            detectedVideoSystemNames[detectedVideoSystem],
-            frameBufferCode1
-    );
-    int messageLength = strlen((char *)messageBuffer);
-    frameBuffer_slowWriteString(frameBuffer, (360 - (12 * messageLength)) / 2, debugY, messageBuffer, messageLength);
-
-    debugY += FONT_MAX7456_HEIGHT;
-
-    tfp_sprintf((char *)messageBuffer, "L:%04d FL:%04d FH:%04d T:%04d%c",
-            syncVoltages->minimumLevelForLineThreshold,
-            syncVoltages->minimumLevelForValidFrameMv,
-            syncVoltages->maximumLevelForValidFrameMv,
-            syncVoltages->syncThresholdMv,
-            frameBufferCode2
-    );
-    messageLength = strlen((char *)messageBuffer);
-    frameBuffer_slowWriteString(frameBuffer, (360 - (12 * messageLength)) / 2, debugY, messageBuffer, messageLength);
-
-}
-#endif // USE_SPRACING_PIXELOSD_DEBUG_OVERLAY
 
 #endif // USE_SPRACING_PIXEL_OSD

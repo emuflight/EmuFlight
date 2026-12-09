@@ -36,6 +36,8 @@
 
 #include "common/utils.h"
 
+#include "spracingpixelosd_conf.h"
+
 #include "drivers/display.h"
 #include "drivers/osd/font_max7456_12x18.h"
 #include "drivers/spracingpixelosd/framebuffer.h"
@@ -47,7 +49,7 @@
 
 #include "pg/vcd.h"
 
-#define PIXEL_OSD_ROWS 16 // PAL
+#define PIXEL_OSD_ROWS 16 // PAL, the larger of the two
 #define PIXEL_OSD_COLS 30
 #define PIXEL_OSD_BLANK ' '
 
@@ -57,8 +59,8 @@ static displayPort_t spracingPixelOSDDisplayPort;
 static uint8_t *frameBuffer = NULL;
 static uint8_t shadowScreen[PIXEL_OSD_ROWS][PIXEL_OSD_COLS];
 
-spracingPixelOSDFrameState_t frameState;
-spracingPixelOSDSyncVoltages_t *syncVoltages;
+extern spracingPixelOSDState_t *pixelOSDState;
+static spracingPixelOSDFrameState_t frameState;
 
 static int grab(displayPort_t *displayPort)
 {
@@ -109,10 +111,6 @@ static int drawScreen(displayPort_t *displayPort)
 
     spracingPixelOSDLibraryVTable->refreshFrameState(&frameState);
 
-#ifdef USE_SPRACING_PIXELOSD_DEBUG_OVERLAY
-    spracingPixelOSDRenderDebugOverlay(frameBuffer, &frameState, syncVoltages);
-#endif
-
     spracingPixelOSDLibraryVTable->frameBufferCommit(frameBuffer);
 
     spracingPixelOSDEndRendering();
@@ -122,8 +120,7 @@ static int drawScreen(displayPort_t *displayPort)
 
 static int screenSize(const displayPort_t *displayPort)
 {
-    UNUSED(displayPort);
-    return PIXEL_OSD_ROWS * PIXEL_OSD_COLS;
+    return displayPort->rows * displayPort->cols;
 }
 
 static int writeString(displayPort_t *displayPort, uint8_t x, uint8_t y, const char *s)
@@ -168,7 +165,11 @@ static bool isSynced(const displayPort_t *displayPort)
 
 static void resync(displayPort_t *displayPort)
 {
-    displayPort->rows = PIXEL_OSD_ROWS;
+    // Without a detected camera the library generates the system the VCD profile names, NTSC unless it says PAL.
+    const bool pal = (pixelOSDState->flags & PIXELOSD_FLAG_PAL_DETECTED)
+        || (!(pixelOSDState->flags & PIXELOSD_FLAG_NTSC_DETECTED) && vcdProfile()->video_system == VIDEO_SYSTEM_PAL);
+
+    displayPort->rows = (pal ? SPRACING_PIXEL_OSD_PAL_VISIBLE_LINES : SPRACING_PIXEL_OSD_NTSC_VISIBLE_LINES) / FONT_MAX7456_HEIGHT;
     displayPort->cols = PIXEL_OSD_COLS;
 }
 
@@ -206,8 +207,6 @@ displayPort_t *spracingPixelOSDDisplayPortInit(const vcdProfile_t *vcdProfile)
     if (!pixelOSDInitialised) {
         return NULL;
     }
-
-    syncVoltages = spracingPixelOSDLibraryVTable->getSyncVoltages();
 
     memset(shadowScreen, PIXEL_OSD_BLANK, sizeof(shadowScreen));
 

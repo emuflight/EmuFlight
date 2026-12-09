@@ -35,8 +35,6 @@
 void spracingPixelOSDIOInit(void);
 bool spracingPixelOSDInit(const vcdProfile_t *vcdProfile);
 
-void spracingPixelOSDRenderDebugOverlay(uint8_t *frameBuffer, spracingPixelOSDFrameState_t* frameState, spracingPixelOSDSyncVoltages_t *syncVoltages);
-
 void spracingPixelOSDBeginRendering(void);
 void spracingPixelOSDEndRendering(void);
 bool spracingPixelOSDIsFrameRenderingComplete();
