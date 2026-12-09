@@ -697,6 +697,7 @@ TEST_F(GpsUbloxConfigTest, M8AndEarlierSendNoNmeaValset)
 {
     for (const char *hw : {"00080000", "00070000", "00040007", "00040005", (const char *)NULL}) {
         tx.clear();
+        gpsInit();                                // forgets the generation of the previous receiver
         gpsData.state = 3;
         gpsData.state_position = 0;
         gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
@@ -1269,7 +1270,7 @@ TEST_F(GpsUbloxPvtPositionTest, SilentReceiverAfterALinkInterruptionKeepsTheKnow
     testTx = NULL;
     // still the M10 message set: VALSET frames, no legacy CFG-MSG for NAV
     bool valset = false, cfgMsg = false;
-    for (size_t i = 0; i + 4 <= tx.size(); i++) {
+    for (size_t i = 0; i + 7 <= tx.size(); i++) {
         if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A) valset = true;
         if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x01 && tx[i + 6] == 0x01) cfgMsg = true;
     }
@@ -1291,10 +1292,10 @@ static bool feedReportsFrame(const std::vector<uint8_t> &f)
 TEST_F(GpsUbloxPvtPositionTest, LegacyPositionMessagesAreIgnoredOnM10)
 {
     // a receiver that keeps sending them must not produce a second position source or a second frame
-    gpsSol.llh.lat = 77;
+    // an active PVT fix and speed must survive legacy frames that report no fix
+    feed(ubxFrame(0x01, 0x07, navPvtNavPayload(1, 77, 3, 4, 5)));
+    ASSERT_TRUE(stateFlags & GPS_FIX);
     std::vector<uint8_t> status(16, 0);
-    status[4] = 3;
-    status[5] = 0x01;
     std::vector<uint8_t> posllh(28, 0);
     put32le(posllh, 8, 521234567);
     std::vector<uint8_t> velned(36, 0);
@@ -1304,7 +1305,7 @@ TEST_F(GpsUbloxPvtPositionTest, LegacyPositionMessagesAreIgnoredOnM10)
     EXPECT_FALSE(feedReportsFrame(ubxFrame(0x01, 0x12, velned)));
     EXPECT_EQ(77, gpsSol.llh.lat);
     EXPECT_EQ(0, gpsSol.groundSpeed);
-    EXPECT_FALSE(stateFlags & GPS_FIX);
+    EXPECT_TRUE(stateFlags & GPS_FIX);
     EXPECT_TRUE(feedReportsFrame(ubxFrame(0x01, 0x07, navPvtNavPayload(1, 521234567, 3, 4, 5))));
 }
 
@@ -1317,4 +1318,97 @@ TEST_F(GpsUbloxTest, UnknownReceiverGivesOneFramePerLegacyPairAndNoneFromPvt)
     EXPECT_FALSE(feedReportsFrame(ubxFrame(0x01, 0x02, posllh)));
     EXPECT_TRUE(feedReportsFrame(ubxFrame(0x01, 0x12, velned)));
     EXPECT_EQ(20, gpsSol.llh.lat);
+}
+
+// UBX-ACK (UBX interface description, class 0x05): ACK-ACK id 0x01, ACK-NACK id 0x00, payload = class and id of the frame.
+// The configure phase sends one CFG frame, then waits for the answer or 150 ms before it sends the next one.
+class GpsUbloxAckTest : public GpsUbloxConfigTest {
+protected:
+    // run until the call that enters the message phase; that call sends the first frame, the clock stays at its time
+    void toFirstMessageFrame(const char *hw, size_t firstFrameLength, uint8_t firstFrameId) {
+        for (int i = 0; i < 4000; i++) {
+            gpsInitUblox();
+            if (gpsData.messageState == GPS_MESSAGE_STATE_MESSAGES) {
+                break;
+            }
+            testMillis += 300;
+            if (!tx.empty() && gpsData.messageState == GPS_MESSAGE_STATE_VERSION && gpsData.platformVersion == UBX_VERSION_UNDEF) {
+                feed(ubxFrame(0x0A, 0x04, monVerPayload(hw)));
+            }
+        }
+        ASSERT_EQ(GPS_MESSAGE_STATE_MESSAGES, gpsData.messageState);
+        ASSERT_GE(tx.size(), firstFrameLength);
+        const size_t at = tx.size() - firstFrameLength;
+        EXPECT_EQ(0xB5, tx[at]);
+        EXPECT_EQ(0x06, tx[at + 2]);              // CFG
+        EXPECT_EQ(firstFrameId, tx[at + 3]);
+    }
+    size_t grow(uint32_t advanceMs) {
+        const size_t before = tx.size();
+        testMillis += advanceMs;
+        gpsInitUblox();
+        return tx.size() - before;
+    }
+};
+
+TEST_F(GpsUbloxAckTest, NextFrameWaitsForTheAnswerToTheLast)
+{
+    toFirstMessageFrame("00080000", 11, 0x01);   // M8: CFG-MSG, class 0x06 id 0x01
+    EXPECT_EQ(0u, grow(10));
+    EXPECT_EQ(0u, grow(100));          // 110 ms after the frame, below the 150 ms limit
+}
+
+TEST_F(GpsUbloxAckTest, AckReleasesTheNextFrame)
+{
+    toFirstMessageFrame("00080000", 11, 0x01);
+    feed(ubxFrame(0x05, 0x01, {0x06, 0x01}));
+    EXPECT_EQ(11u, grow(1));           // one CFG-MSG frame: 6 + 3 + 2 bytes
+}
+
+TEST_F(GpsUbloxAckTest, NackAlsoReleasesTheNextFrame)
+{
+    toFirstMessageFrame("00080000", 11, 0x01);
+    feed(ubxFrame(0x05, 0x00, {0x06, 0x01}));
+    EXPECT_EQ(11u, grow(1));
+}
+
+TEST_F(GpsUbloxAckTest, SilentReceiverReleasesTheNextFrameAfterTheLimit)
+{
+    toFirstMessageFrame("00080000", 11, 0x01);
+    EXPECT_EQ(0u, grow(149));
+    EXPECT_EQ(11u, grow(1));           // 150 ms after the frame
+}
+
+TEST_F(GpsUbloxAckTest, M10ValsetFrameIsAnsweredByItsOwnClassAndId)
+{
+    toFirstMessageFrame("000A0000", 17, 0x8A);   // M10: CFG-VALSET, class 0x06 id 0x8A
+    feed(ubxFrame(0x05, 0x01, {0x06, 0x8A}));
+    EXPECT_EQ(17u, grow(1));           // 6 + 9 + 2 bytes
+}
+
+TEST_F(GpsUbloxAckTest, AnswerForAnotherFrameOrMalformedAnswerDoesNotRelease)
+{
+    toFirstMessageFrame("00080000", 11, 0x01);
+    feed(ubxFrame(0x05, 0x01, {0x06, 0x8A}));         // other id
+    feed(ubxFrame(0x05, 0x01, {0x01, 0x01}));         // right id, other class
+    feed(ubxFrame(0x05, 0x01, {0x06}));               // payload too short
+    feed(ubxFrame(0x05, 0x01, {0x06, 0x01, 0x00}));   // payload too long
+    feed(ubxFrame(0x05, 0x02, {0x06, 0x01}));         // not ACK or NACK
+    feed(ubxFrame(0x0A, 0x01, {0x06, 0x01}));         // right bytes, other class
+    EXPECT_EQ(0u, grow(10));
+    std::vector<uint8_t> bad = ubxFrame(0x05, 0x01, {0x06, 0x01});
+    bad[bad.size() - 1] ^= 0xFF;                      // bad checksum
+    feed(bad);
+    EXPECT_EQ(0u, grow(10));
+}
+
+TEST_F(GpsUbloxAckTest, ChangeOfGpsStateEndsTheWait)
+{
+    toFirstMessageFrame("00080000", 11, 0x01);
+    EXPECT_EQ(0u, grow(10));                  // still waiting
+    gpsInit();                                // gpsSetState: a new connection starts with no frame in flight
+    gpsData.state = 3;                        // GPS_CONFIGURE
+    gpsData.state_position = 0;
+    gpsData.messageState = GPS_MESSAGE_STATE_MESSAGES;
+    EXPECT_EQ(11u, grow(1));                  // 11 ms after the old frame, well below the 150 ms limit
 }
