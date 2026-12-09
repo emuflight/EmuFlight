@@ -349,7 +349,7 @@ static std::string ggaQuality(const char *quality)
 
 TEST_F(GpsNmeaTest, GgaQualityTextIsNotAFix)
 {
-    for (const char *quality : {"X", "A", "", "0", "00"}) {
+    for (const char *quality : {"X", "A", "", "0", "00", "0X1", "1X", "-1", "10"}) {
         testGpsNmeaReset();
         testGpsNmeaFeed(ggaQuality(quality).c_str());
         EXPECT_FALSE(testGpsNmeaFix()) << "quality '" << quality << "'";

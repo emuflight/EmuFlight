@@ -963,7 +963,7 @@ static bool gpsNewFrameNMEA(char c) {
                     gps_Msg.longitude *= -1;
                 break;
             case 6:
-                gps_Msg.fixReported = grab_fields(string, 0) > 0; // non-digit text reads as 0; applied after the checksum passes
+                gps_Msg.fixReported = string[0] > '0' && string[0] <= '9' && string[1] == 0; // one digit 1-9 only; applied after the checksum passes
                 break;
             case 7:
                 gps_Msg.numSat = grab_fields(string, 0);
