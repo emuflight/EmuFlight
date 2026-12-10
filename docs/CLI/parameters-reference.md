@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-08 | Commit: `622e66fb7` | Firmware: `0.5.0` | MSP: `0.1.55`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-10 | Commit: `ddf1a189f` | Firmware: `0.5.0` | MSP: `0.1.55`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -16,6 +16,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 - [Barometer Config](#barometer-config)
 - [RX Config](#rx-config)
 - [RX SPI Config](#rx-spi-config)
+- [RX Expresslrs SPI Config](#rx-expresslrs-spi-config)
 - [ADC Config](#adc-config)
 - [PWM Config](#pwm-config)
 - [Blackbox Config](#blackbox-config)
@@ -202,8 +203,18 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `rx_spi_protocol` | uint8 | master | `V202_250K`, `V202_1M`, `SYMA_X`, `SYMA_X5C`, `CX10`, `CX10A`, `H8_3D`, `INAV`, `FRSKY_D`, `FRSKY_X`, `FLYSKY`, `FLYSKY_2A`, `KN`, `SFHSS`, `REDPINE` | `USE_RX_SPI` |
+| `rx_spi_protocol` | uint8 | master | `V202_250K`, `V202_1M`, `SYMA_X`, `SYMA_X5C`, `CX10`, `CX10A`, `H8_3D`, `INAV`, `FRSKY_D`, `FRSKY_X`, `FLYSKY`, `FLYSKY_2A`, `KN`, `SFHSS`, `REDPINE`, `EXPRESSLRS` | `USE_RX_SPI` |
 | `rx_spi_bus` | uint8 | master | `0` – `SPIDEV_COUNT` | `USE_RX_SPI` |
+
+## RX Expresslrs SPI Config
+
+| Parameter | Type | Scope | Range / Values | Requires |
+|-----------|------|-------|----------------|----------|
+| `expresslrs_uid` | uint8 | master | array\[6\] | `USE_RX_EXPRESSLRS` |
+| `expresslrs_domain` | uint8 | master | `AU433`, `AU915`, `EU433`, `EU868`, `IN866`, `FCC915`, `ISM2400`, `CE2400` | `USE_RX_EXPRESSLRS` |
+| `expresslrs_rate_index` | uint8 | master | `0` – `ELRS_RATE_MAX - 1` | `USE_RX_EXPRESSLRS` |
+| `expresslrs_switch_mode` | uint8 | master | `WIDE`, `HYBRID` | `USE_RX_EXPRESSLRS` |
+| `expresslrs_model_id` | uint8 | master | `0` – `255` | `USE_RX_EXPRESSLRS` |
 
 ## ADC Config
 
@@ -721,7 +732,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
 | `task_statistics` | int8 | master | `OFF`, `ON` |  |
-| `debug_mode` | uint8 | master | `NONE`, `CYCLETIME`, `BATTERY`, `GYRO_FILTERED`, `ACCELEROMETER`, `PIDLOOP`, `GYRO_SCALED`, `RC_INTERPOLATION`, `ANGLERATE`, `ESC_SENSOR`, `SCHEDULER`, `STACK`, `ESC_SENSOR_RPM`, `ESC_SENSOR_TMP`, `ALTITUDE`, `FFT`, `FFT_TIME`, `FFT_FREQ`, `RX_FRSKY_SPI`, `RX_SFHSS_SPI`, `GYRO_RAW`, `DUAL_GYRO`, `DUAL_GYRO_RAW`, `DUAL_GYRO_COMBINE`, `DUAL_GYRO_DIFF`, `MAX7456_SIGNAL`, `MAX7456_SPICLOCK`, `SBUS`, `FPORT`, `RANGEFINDER`, `RANGEFINDER_QUALITY`, `LIDAR_TF`, `CORE_TEMP`, `RUNAWAY_TAKEOFF`, `SDIO`, `CURRENT_SENSOR`, `USB`, `SMARTAUDIO`, `RTH`, `ITERM_RELAX`, `RC_SMOOTHING`, `RX_SIGNAL_LOSS`, `RC_SMOOTHING_RATE`, `IMU`, `KALMAN`, `ANGLE`, `HORIZON` |  |
+| `debug_mode` | uint8 | master | `NONE`, `CYCLETIME`, `BATTERY`, `GYRO_FILTERED`, `ACCELEROMETER`, `PIDLOOP`, `GYRO_SCALED`, `RC_INTERPOLATION`, `ANGLERATE`, `ESC_SENSOR`, `SCHEDULER`, `STACK`, `ESC_SENSOR_RPM`, `ESC_SENSOR_TMP`, `ALTITUDE`, `FFT`, `FFT_TIME`, `FFT_FREQ`, `RX_FRSKY_SPI`, `RX_SFHSS_SPI`, `GYRO_RAW`, `DUAL_GYRO`, `DUAL_GYRO_RAW`, `DUAL_GYRO_COMBINE`, `DUAL_GYRO_DIFF`, `MAX7456_SIGNAL`, `MAX7456_SPICLOCK`, `SBUS`, `FPORT`, `RANGEFINDER`, `RANGEFINDER_QUALITY`, `LIDAR_TF`, `CORE_TEMP`, `RUNAWAY_TAKEOFF`, `SDIO`, `CURRENT_SENSOR`, `USB`, `SMARTAUDIO`, `RTH`, `ITERM_RELAX`, `RC_SMOOTHING`, `RX_SIGNAL_LOSS`, `RC_SMOOTHING_RATE`, `IMU`, `KALMAN`, `ANGLE`, `HORIZON`, `RX_EXPRESSLRS_SPI`, `RX_EXPRESSLRS_PHASELOCK` |  |
 | `rate_6pos_switch` | int8 | master | `OFF`, `ON` |  |
 | `cpu_overclock` | uint8 | master | `OFF`, `192MHZ`, `216MHZ`, `240MHZ`, `108MHZ`, `120MHZ`, `240MHZ` | `USE_OVERCLOCK` |
 | `pwr_on_arm_grace` | uint8 | master | `0` – `30` |  |

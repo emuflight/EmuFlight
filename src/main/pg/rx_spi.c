@@ -31,7 +31,14 @@
 
 #include "rx/rx_spi.h"
 
-PG_REGISTER_WITH_RESET_FN(rxSpiConfig_t, rxSpiConfig, PG_RX_SPI_CONFIG, 1);
+PG_REGISTER_WITH_RESET_FN(rxSpiConfig_t, rxSpiConfig, PG_RX_SPI_CONFIG, 2);
+
+#ifndef RX_SPI_LED_PIN
+#define RX_SPI_LED_PIN NONE
+#endif
+#ifndef RX_SPI_EXTI_PIN
+#define RX_SPI_EXTI_PIN NONE
+#endif
 
 void pgResetFn_rxSpiConfig(rxSpiConfig_t *rxSpiConfig) {
     rxSpiConfig->rx_spi_protocol = RX_SPI_DEFAULT_PROTOCOL;
@@ -39,5 +46,10 @@ void pgResetFn_rxSpiConfig(rxSpiConfig_t *rxSpiConfig) {
     rxSpiConfig->csnTag = IO_TAG(RX_SPI_CS_PIN);
     rxSpiConfig->spibus = SPI_DEV_TO_CFG(spiDeviceByInstance(RX_SPI_INSTANCE));
     rxSpiConfig->bindIoTag = IO_TAG(RX_SPI_BIND_PIN);
+    rxSpiConfig->ledIoTag = IO_TAG(RX_SPI_LED_PIN);
+#ifdef RX_SPI_LED_INVERTED
+    rxSpiConfig->ledInversion = true;
+#endif
+    rxSpiConfig->extiIoTag = IO_TAG(RX_SPI_EXTI_PIN);
 }
 #endif

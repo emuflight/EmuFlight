@@ -116,6 +116,10 @@ typedef enum {
 #endif
     TABLE_MIXER_IMPL_TYPE,
     TABLE_DYN_NOTCH_AXIS_TYPE,
+#ifdef USE_RX_EXPRESSLRS
+    TABLE_FREQ_DOMAIN,
+    TABLE_SWITCH_MODE,
+#endif
     LOOKUP_TABLE_COUNT
 } lookupTableIndex_e;
 
