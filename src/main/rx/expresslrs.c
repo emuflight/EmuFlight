@@ -57,6 +57,7 @@
 #include "config/feature.h"
 
 #include "fc/fc_init.h"
+#include "fc/runtime_config.h"
 
 #include "pg/pg.h"
 #include "pg/pg_ids.h"
@@ -567,10 +568,8 @@ static uint32_t lastRcPacketMs = 0;  // when an RC payload last passed the conne
 // dropping LOCKED -> TENTATIVE and a lost connection count still at zero has
 // taken, and these are what identify it.
 //
-// Reported in DEBUG_RX_EXPRESSLRS_PHASELOCK slots 4..7 rather than the slots
-// above, so that a resync can be read against the phase offset and timer
-// frequency offset in slots 0..3 that preceded it: a counter drifting away a
-// tick at a time and a counter jumping in one step have different causes.
+// Not reported in the debug values: EF has 4 of them, and these need slots 4..7.
+// Read them with a debugger.
 #define ELRS_RESYNC_WAS_DISCONNECTED  (1 << 0)
 #define ELRS_RESYNC_NONCE_MISMATCH    (1 << 1)
 #define ELRS_RESYNC_FHSS_MISMATCH     (1 << 2)
@@ -1136,7 +1135,8 @@ static void handleConfigUpdate(const uint32_t timeStampMs)
 {
     if ((timeStampMs - receiver.configCheckedAtMs) > ELRS_CONFIG_CHECK_MS) {
         receiver.configCheckedAtMs = timeStampMs;
-        if (receiver.configChanged) {
+        // The flash write stalls the CPU and drops the link, so it waits for disarm
+        if (receiver.configChanged && !ARMING_FLAG(ARMED)) {
             saveConfigAndNotify();
             receiver.initializeReceiverPending = true;
             receiver.configChanged = false;

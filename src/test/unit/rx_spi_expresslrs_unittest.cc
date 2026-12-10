@@ -479,6 +479,7 @@ extern "C" {
     void IOLo(IO_t ) {}
 
     void saveConfigAndNotify(void) {}
+    uint8_t armingFlags = 0;
 
     void rxSpiCommonIOInit(const rxSpiConfig_t *) {}
     void rxSpiLedBlinkRxLoss(rx_spi_received_e ) {}
