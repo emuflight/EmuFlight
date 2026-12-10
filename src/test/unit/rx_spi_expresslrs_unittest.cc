@@ -480,6 +480,9 @@ extern "C" {
 
     void saveConfigAndNotify(void) {}
     uint8_t armingFlags = 0;
+    void CRSFsetRSSI(uint8_t) {}
+    void CRSFsetSnR(uint16_t) {}
+    void CRSFsetTXPower(uint16_t) {}
 
     void rxSpiCommonIOInit(const rxSpiConfig_t *) {}
     void rxSpiLedBlinkRxLoss(rx_spi_received_e ) {}

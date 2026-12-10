@@ -59,6 +59,8 @@
 #include "fc/fc_init.h"
 #include "fc/runtime_config.h"
 
+#include "io/osd.h"
+
 #include "pg/pg.h"
 #include "pg/pg_ids.h"
 #include "pg/rx_spi.h"
@@ -1047,6 +1049,7 @@ bool expressLrsSpiInit(const struct rxSpiConfig_s *rxConfig, struct rxRuntimeCon
     if (rssiSource == RSSI_SOURCE_NONE) {
         rssiSource = RSSI_SOURCE_RX_PROTOCOL;
     }
+    setCrsfRssi(true); // show the CRSF link elements in the OSD, as a serial CRSF receiver does
 
     if (rxExpressLrsSpiConfig()->UID[0] || rxExpressLrsSpiConfig()->UID[1]
         || rxExpressLrsSpiConfig()->UID[2] || rxExpressLrsSpiConfig()->UID[3]
@@ -1162,6 +1165,10 @@ static void handleLinkStatsUpdate(const uint32_t timeStampMs)
             setRsnr(receiver.rsnrFiltered);
 #endif
             CRSFsetLQ(receiver.uplinkLQ);
+            // The OSD link elements read these: RSSI as a positive dBm magnitude, SNR as a signed byte
+            CRSFsetRSSI(constrain(-receiver.rssiFiltered, 0, UINT8_MAX));
+            CRSFsetSnR((uint8_t)(int8_t)(receiver.snr / 4));
+            CRSFsetTXPower(txPower);
 #ifdef USE_RX_LINK_UPLINK_POWER
             rxSetUplinkTxPwrMw(txPowerIndexToValue(txPower));
 #endif
