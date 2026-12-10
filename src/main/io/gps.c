@@ -1087,13 +1087,24 @@ static bool gpsNewFrameNMEA(char c) {
                     int satsInMessage = (param > 4) ? MIN((param - 4) / 4, 4) : 0;
                     // u-blox sends a second set of GSV sentences with signal ID 0 for satellites in view that are not tracked (empty
                     // strength). Both sets count messages from 1, so storing the second set overwrote the tracked satellites.
-                    // Older receivers use signal ID 0 for all signals: skip it only while a non-zero signal ID set is arriving.
+                    // Older receivers use signal ID 0 for all signals: skip it only while a non-zero signal ID set is arriving,
+                    // and only when no satellite in it has a strength (a signal ID 0 sentence with strength is tracked data).
                     if (param > 4 && ((param - 4) % 4) == 1) {
                         if (svLastField != 0) {
                             svSplitSetMs = millis();
                             svSplitSetSeen = true;
-                        } else if (svSplitSetSeen && cmp32(millis(), svSplitSetMs) <= NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
-                            break;
+                        } else if (svSplitSetSeen) {
+                            if (cmp32(millis(), svSplitSetMs) > NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
+                                svSplitSetSeen = false; // expired: keep the signed difference from wrapping negative after about 24.9 days
+                            } else {
+                                bool tracked = false;
+                                for (int i = 0; i < satsInMessage; i++) {
+                                    tracked = tracked || (svStageCno[i] != 0);
+                                }
+                                if (!tracked) {
+                                    break;
+                                }
+                            }
                         }
                     }
                     for (int i = 0; i < satsInMessage; i++) {

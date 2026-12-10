@@ -313,6 +313,33 @@ TEST_F(GpsNmeaTest, GsvSignalIdZeroIsStoredWhenNoOtherSetArrives)
     EXPECT_EQ(9, GPS_svinfo_svid[0]);
 }
 
+// A signal ID 0 sentence that carries a strength is tracked data: it is stored even right after a non-zero set.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroWithStrengthIsStored)
+{
+    testGpsNmeaSetMillis(200000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(200500);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,11,45,100,40,0").c_str());
+    EXPECT_EQ(11, GPS_svinfo_svid[0]);
+    EXPECT_EQ(40, GPS_svinfo_cno[0]);
+    // a signal ID 0 sentence with all strengths empty is still skipped in the same window
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(11, GPS_svinfo_svid[0]);
+}
+
+// The skip state must not come back after the millis() difference wraps (about 24.9 days of uptime).
+TEST_F(GpsNmeaTest, GsvSkipStateExpiresAcrossMillisWrap)
+{
+    testGpsNmeaSetMillis(300000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(303000);   // more than 2 s later: the empty signal ID 0 sentence is stored and the skip state is cleared
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(9, GPS_svinfo_svid[0]);
+    testGpsNmeaSetMillis(303000u + 0x80000000u);   // signed difference to the old timestamp is now negative
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,12,10,100,,0").c_str());
+    EXPECT_EQ(12, GPS_svinfo_svid[0]);
+}
+
 // An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
 TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
 {
