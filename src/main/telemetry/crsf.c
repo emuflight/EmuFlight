@@ -580,4 +580,18 @@ int getCrsfFrame(uint8_t *frame, crsfFrameType_e frameType) {
     const int frameSize = crsfFinalizeBuf(sbuf, frame);
     return frameSize;
 }
+
+#if defined(USE_MSP_OVER_TELEMETRY)
+int getCrsfMspFrame(uint8_t *frame, const uint8_t *payload, const uint8_t payloadSize) {
+    sbuf_t crsfFrameBuf;
+    sbuf_t *sbuf = &crsfFrameBuf;
+    crsfInitializeFrame(sbuf);
+    sbufWriteU8(sbuf, payloadSize + CRSF_FRAME_LENGTH_EXT_TYPE_CRC);
+    sbufWriteU8(sbuf, CRSF_FRAMETYPE_MSP_RESP);
+    sbufWriteU8(sbuf, CRSF_ADDRESS_RADIO_TRANSMITTER);
+    sbufWriteU8(sbuf, CRSF_ADDRESS_FLIGHT_CONTROLLER);
+    sbufWriteData(sbuf, payload, payloadSize);
+    return crsfFinalizeBuf(sbuf, frame);
+}
+#endif
 #endif

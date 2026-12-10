@@ -41,6 +41,7 @@
 #include "rx/expresslrs_telemetry.h"
 
 #include "telemetry/crsf.h"
+#include "telemetry/msp_shared.h"
 #include "telemetry/telemetry.h"
 
 #include "sensors/battery.h"
@@ -288,11 +289,38 @@ void mspReceiverUnlock(void)
     }
 }
 
+static uint8_t mspFrameSize = 0;
+static bool mspReplyHasMore = false;
+
+static void bufferMspResponse(uint8_t *payload)
+{
+    mspFrameSize = getCrsfMspFrame(tlmBuffer, payload, CRSF_FRAME_TX_MSP_FRAME_SIZE);
+}
+
+// Runs buffered requests in task context and builds the next reply chunk
+static bool nextMspReplyChunk(void)
+{
+    mspFrameSize = 0;
+    // Both calls return true while more chunks remain, not when a chunk is ready
+    mspReplyHasMore = mspReplyHasMore
+        ? sendMspReply(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse)
+        : handleCrsfMspFrameBuffer(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse);
+    return mspFrameSize > 0;
+}
+
+// Called from the radio interrupt: it only buffers the request
 void processMspPacket(uint8_t *packet)
 {
     switch (packet[2]) {
     case CRSF_FRAMETYPE_DEVICE_PING:
         deviceInfoReplyPending = true;
+        break;
+    case CRSF_FRAMETYPE_MSP_REQ:
+    case CRSF_FRAMETYPE_MSP_WRITE:
+        // The shared MSP buffers are set up only when telemetry is enabled
+        if (feature(FEATURE_TELEMETRY)) {
+            bufferCrsfMspFrame(&packet[ELRS_MSP_PACKET_OFFSET], CRSF_FRAME_RX_MSP_FRAME_SIZE);
+        }
         break;
     default:
         break;
@@ -348,6 +376,10 @@ bool getNextTelemetryPayload(uint8_t *nextPayloadSize, uint8_t **payloadData)
         *nextPayloadSize = getCrsfFrame(tlmBuffer, CRSF_FRAMETYPE_DEVICE_INFO);
         *payloadData = tlmBuffer;
         deviceInfoReplyPending = false;
+        return true;
+    } else if (nextMspReplyChunk()) {
+        *nextPayloadSize = mspFrameSize;
+        *payloadData = tlmBuffer;
         return true;
     } else
 #endif
