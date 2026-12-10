@@ -250,6 +250,41 @@ TEST(BeeperNameTest, CrashFlipUsesAnUnderscore)
     EXPECT_TRUE(found);
 }
 
+// Betaflight 4.5 has ARMING_GPS_NO_FIX after RC_SMOOTHING_INIT_FAIL and before ALL (enum 24, flag bit 23).
+// Existing stored beeper_off_flags bits 0 to 22 must keep their meaning.
+TEST(BeeperNameTest, ArmingGpsNoFixIsListedWithTheBetaflightBit)
+{
+    int found = -1;
+    for (int i = 0; i < beeperTableEntryCount(); i++) {
+        const char *name = beeperNameForTableIndex(i);
+        if (name && strcmp(name, "ARMING_GPS_NO_FIX") == 0) {
+            found = i;
+        }
+    }
+    ASSERT_GE(found, 0);
+    EXPECT_EQ(1u << 23, beeperModeMaskForTableIndex(found));
+    EXPECT_NE(0u, BEEPER_ALLOWED_MODES & (1u << 23));
+}
+
+TEST(BeeperNameTest, StoredBitsDoNotMove)
+{
+    const struct { const char *name; unsigned bit; } expected[] = {
+        {"GYRO_CALIBRATED", 0}, {"ARMING", 4}, {"ARMING_GPS_FIX", 5}, {"BAT_CRIT_LOW", 6},
+        {"CRASH_FLIP", 19}, {"CAM_CONNECTION_CLOSED", 21}, {"RC_SMOOTHING_INIT_FAIL", 22},
+    };
+    for (const auto &e : expected) {
+        bool found = false;
+        for (int i = 0; i < beeperTableEntryCount(); i++) {
+            const char *name = beeperNameForTableIndex(i);
+            if (name && strcmp(name, e.name) == 0) {
+                found = true;
+                EXPECT_EQ(1u << e.bit, beeperModeMaskForTableIndex(i)) << e.name;
+            }
+        }
+        EXPECT_TRUE(found) << e.name;
+    }
+}
+
 // STUBS — satisfy link dependencies not covered above
 
 extern "C" {
