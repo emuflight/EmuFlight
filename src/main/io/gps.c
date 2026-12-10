@@ -392,7 +392,8 @@ PG_RESET_TEMPLATE(gpsConfig_t, gpsConfig,
                   .sbasMode = SBAS_AUTO,
                   .autoConfig = GPS_AUTOCONFIG_ON,
                   .autoBaud = GPS_AUTOBAUD_OFF,
-                  .gps_ublox_use_galileo = false
+                  .gps_ublox_use_galileo = false,
+                  .gps_set_home_point_once = false
                  );
 
 static void shiftPacketLog(void) {
@@ -1710,6 +1711,10 @@ void GPS_calc_longitude_scaling(int32_t lat) {
 
 
 void GPS_reset_home_position(void) {
+    // with gps_set_home_point_once the first home point stays until power off (Betaflight 4.5 gps.c:2543)
+    if (STATE(GPS_FIX_HOME) && gpsConfig()->gps_set_home_point_once) {
+        return;
+    }
     if (STATE(GPS_FIX) && gpsSol.numSat >= 5) {
         GPS_home[LAT] = gpsSol.llh.lat;
         GPS_home[LON] = gpsSol.llh.lon;
@@ -1771,7 +1776,7 @@ void onGpsNewData(void) {
     if (!(STATE(GPS_FIX) && gpsSol.numSat >= 5)) {
         return;
     }
-    if (!ARMING_FLAG(ARMED))
+    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
         DISABLE_STATE(GPS_FIX_HOME);
     if (!STATE(GPS_FIX_HOME) && ARMING_FLAG(ARMED))
         GPS_reset_home_position();

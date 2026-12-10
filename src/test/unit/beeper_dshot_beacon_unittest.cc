@@ -262,8 +262,8 @@ TEST(BeeperNameTest, ArmingGpsNoFixIsListedWithTheBetaflightBit)
         }
     }
     ASSERT_GE(found, 0);
-    EXPECT_EQ(1u << 23, beeperModeMaskForTableIndex(found));
-    EXPECT_NE(0u, BEEPER_ALLOWED_MODES & (1u << 23));
+    EXPECT_EQ((uint32_t)(1u << 23), beeperModeMaskForTableIndex(found));
+    EXPECT_NE(0u, (uint32_t)(BEEPER_ALLOWED_MODES & (uint32_t)(1u << 23)));
 }
 
 TEST(BeeperNameTest, StoredBitsDoNotMove)
@@ -278,7 +278,7 @@ TEST(BeeperNameTest, StoredBitsDoNotMove)
             const char *name = beeperNameForTableIndex(i);
             if (name && strcmp(name, e.name) == 0) {
                 found = true;
-                EXPECT_EQ(1u << e.bit, beeperModeMaskForTableIndex(i)) << e.name;
+                EXPECT_EQ((uint32_t)(1u << e.bit), beeperModeMaskForTableIndex(i)) << e.name;
             }
         }
         EXPECT_TRUE(found) << e.name;
