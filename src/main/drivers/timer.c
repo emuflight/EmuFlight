@@ -390,13 +390,13 @@ static void timerChConfig_UpdateOverflow(timerConfig_t *cfg, TIM_TypeDef *tim) {
     TIM_ITConfig(tim, TIM_IT_Update, cfg->overflowCallbackActive ? ENABLE : DISABLE);
 }
 
-void timerConfigUpdateCallback(TIM_TypeDef *tim, timerOvrHandlerRec_t *updateCallback) {
-    uint8_t timerIndex = lookupTimerIndex(tim);
+void timerConfigUpdateCallback(const TIM_TypeDef *tim, timerOvrHandlerRec_t *updateCallback) {
+    uint8_t timerIndex = lookupTimerIndex((TIM_TypeDef *)tim);
     if (timerIndex >= USED_TIMER_COUNT) {
         return;
     }
     timerConfig[timerIndex].updateCallback = updateCallback;
-    timerChConfig_UpdateOverflow(&timerConfig[timerIndex], tim);
+    timerChConfig_UpdateOverflow(&timerConfig[timerIndex], (TIM_TypeDef *)tim);
 }
 
 // config edge and overflow callback for channel. Try to avoid overflowCallback, it is a bit expensive

@@ -712,8 +712,10 @@ FAST_IRQ_HANDLER static busStatus_e sx1280IrqCmdComplete(uint32_t arg)
 {
     UNUSED(arg);
 
-    // If HWERROR reported on RX, just do nothing and wait for the timer to expire
-    if (!(irqReason & ELRS_DIO_HWERROR)) {
+    if (irqReason & ELRS_DIO_HWERROR) {
+        // Release the radio here: the tick timeout cannot, because the timer is stopped while there is no link
+        sx1280EnableExti();
+    } else {
         sx1280SetBusyFn(sx1280ProcessIrq);
     }
 
