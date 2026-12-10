@@ -237,6 +237,48 @@ TEST_F(GpsNmeaTest, GsvMessageNumberOutOfRangeStaysInBounds)
     }
 }
 
+// A GSV sentence that fails its checksum must not change the satellite arrays (values were stored field by field before).
+TEST_F(GpsNmeaTest, GsvBadChecksumStoresNothing)
+{
+    std::string good = frame("GPGSV,1,1,04,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33");
+    testGpsNmeaFeed(good.c_str());
+    EXPECT_EQ(33, GPS_svinfo_cno[3]);
+    std::string bad = frame("GPGSV,1,1,06,11,10,100,40,12,10,100,41,13,10,100,42,14,10,100,43");
+    bad[bad.size() - 4] = (bad[bad.size() - 4] == '0') ? '1' : '0'; // corrupt the checksum
+    testGpsNmeaFeed(bad.c_str());
+    EXPECT_EQ(4, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(30, GPS_svinfo_cno[0]);
+    EXPECT_EQ(33, GPS_svinfo_cno[3]);
+}
+
+// NMEA 4.10 and later add a signal ID after the satellites. It must not land in the next satellite slot.
+TEST_F(GpsNmeaTest, GsvSignalIdIsNotASatellite)
+{
+    // Four satellites then signal ID 1: the ID sits where satellite 5 would start.
+    testGpsNmeaFeed(frame("GPGSV,3,1,09,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33,1").c_str());
+    EXPECT_EQ(4, GPS_svinfo_svid[3]);
+    EXPECT_EQ(0, GPS_svinfo_svid[4]);
+    EXPECT_EQ(0, GPS_svinfo_chn[4]);
+    // Two satellites then signal ID 1: the ID sits where satellite 3 would start.
+    testGpsNmeaFeed(frame("GPGSV,3,3,09,21,10,100,20,22,10,100,21,1").c_str());
+    EXPECT_EQ(21, GPS_svinfo_svid[8]);
+    EXPECT_EQ(22, GPS_svinfo_svid[9]);
+    EXPECT_EQ(21, GPS_svinfo_cno[9]);
+    EXPECT_EQ(0, GPS_svinfo_svid[10]);
+    EXPECT_EQ(9, GPS_numCh);
+}
+
+// An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
+TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
+{
+    testGpsNmeaFeed(frame("GPGSV,1,1,03,01,10,100,30,02,10,100,,03,10,100,32").c_str());
+    EXPECT_EQ(30, GPS_svinfo_cno[0]);
+    EXPECT_EQ(0, GPS_svinfo_cno[1]);
+    EXPECT_EQ(2, GPS_svinfo_svid[1]);
+    EXPECT_EQ(32, GPS_svinfo_cno[2]);
+}
+
 TEST_F(GpsNmeaTest, RmcTimeFractionDigits)
 {
     const struct { const char *text; uint16_t millis; } cases[] = {
