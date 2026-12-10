@@ -571,6 +571,11 @@ int getCrsfFrame(uint8_t *frame, crsfFrameType_e frameType) {
         crsfFrameGps(sbuf);
         break;
 #endif
+#if defined(USE_MSP_OVER_TELEMETRY)
+    case CRSF_FRAMETYPE_DEVICE_INFO:
+        crsfFrameDeviceInfo(sbuf);
+        break;
+#endif
     }
     const int frameSize = crsfFinalizeBuf(sbuf, frame);
     return frameSize;
