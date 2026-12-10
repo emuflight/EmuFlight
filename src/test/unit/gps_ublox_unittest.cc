@@ -1322,6 +1322,132 @@ TEST_F(GpsUbloxTest, UnknownReceiverGivesOneFramePerLegacyPairAndNoneFromPvt)
 
 // UBX-ACK (UBX interface description, class 0x05): ACK-ACK id 0x01, ACK-NACK id 0x00, payload = class and id of the frame.
 // The configure phase sends one CFG frame, then waits for the answer or 150 ms before it sends the next one.
+// Galileo setting OFF: the receiver's CFG-GNSS block is polled and written back with the Galileo enable flag cleared.
+class GpsUbloxGalileoTest : public GpsUbloxConfigTest {
+protected:
+    static std::vector<uint8_t> gnssPayload(const std::vector<std::pair<uint8_t, uint8_t>> &blocks) {   // (gnssId, flags byte 0)
+        std::vector<uint8_t> p = {0x00, 32, 32, (uint8_t)blocks.size()};
+        for (const auto &b : blocks) {
+            const uint8_t blk[8] = {b.first, 4, 16, 0, b.second, 0, 0x01, 0x01};   // flags U32 little endian
+            p.insert(p.end(), blk, blk + 8);
+        }
+        return p;
+    }
+    // frames of class 06 id 3E in tx: (start index, payload length)
+    std::vector<std::pair<size_t, size_t>> gnssFrames() const {
+        std::vector<std::pair<size_t, size_t>> r;
+        for (size_t i = 0; i + 8 <= tx.size(); i++) {
+            if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x3E && tx[i + 5] == 0x00) {
+                r.push_back({i, tx[i + 4]});
+            }
+        }
+        return r;
+    }
+    // run the configure state machine; the reply (if any) arrives right after the poll was written
+    void runWithReply(const std::vector<uint8_t> *reply) {
+        bool replied = false;
+        for (int i = 0; i < 4000 && gpsData.state == 3; i++) {
+            gpsInitUblox();
+            if (reply && !replied) {
+                for (const auto &f : gnssFrames()) {
+                    if (f.second == 0) {
+                        feed(ubxFrame(0x06, 0x3E, *reply));
+                        replied = true;
+                        break;
+                    }
+                }
+            }
+            testMillis += 300;
+        }
+    }
+    static void expectChecksum(const std::vector<uint8_t> &tx, size_t start, size_t payloadLength) {
+        uint8_t a = 0, b = 0;
+        for (size_t k = 2; k < 6 + payloadLength; k++) { a += tx[start + k]; b += a; }
+        EXPECT_EQ(a, tx[start + 6 + payloadLength]);
+        EXPECT_EQ(b, tx[start + 7 + payloadLength]);
+    }
+};
+
+TEST_F(GpsUbloxGalileoTest, OffPollsTheGnssConfigurationAndLeavesTheConfigureState)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    runWithReply(NULL);   // silent receiver: the wait times out, the configuration still ends
+    EXPECT_NE(3, gpsData.state);
+    const auto frames = gnssFrames();
+    ASSERT_EQ(1u, frames.size());
+    EXPECT_EQ(0u, frames[0].second);
+    EXPECT_EQ(0x44, tx[frames[0].first + 6]);   // Fletcher-8 of 06 3E 00 00
+    EXPECT_EQ(0xD2, tx[frames[0].first + 7]);
+}
+
+TEST_F(GpsUbloxGalileoTest, OnSendsTheFixedBlockAndNoPoll)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    runWithReply(NULL);
+    const auto frames = gnssFrames();
+    ASSERT_EQ(1u, frames.size());
+    EXPECT_EQ(0x3Cu, frames[0].second);   // the fixed 60-byte block, not a poll
+}
+
+TEST_F(GpsUbloxGalileoTest, ReplyWithGalileoOnIsWrittenBackWithOnlyThatFlagCleared)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    // GPS on (flags 0x01), Galileo on (0x01), GLONASS on, BeiDou off (0x00)
+    const std::vector<uint8_t> reply = gnssPayload({{0, 0x01}, {2, 0x01}, {6, 0x01}, {3, 0x00}});
+    runWithReply(&reply);
+    const auto frames = gnssFrames();
+    ASSERT_EQ(2u, frames.size());   // poll, then the write-back
+    ASSERT_EQ(reply.size(), frames[1].second);
+    std::vector<uint8_t> expected = reply;
+    expected[4 + 8 * 1 + 4] = 0x00;   // Galileo block flags byte 0
+    for (size_t k = 0; k < reply.size(); k++) {
+        EXPECT_EQ(expected[k], tx[frames[1].first + 6 + k]) << "payload byte " << k;
+    }
+    expectChecksum(tx, frames[1].first, reply.size());
+}
+
+TEST_F(GpsUbloxGalileoTest, ReplyWithGalileoAlreadyOffWritesNothingBack)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    const std::vector<uint8_t> reply = gnssPayload({{0, 0x01}, {2, 0x00}});
+    runWithReply(&reply);
+    EXPECT_EQ(1u, gnssFrames().size());
+}
+
+TEST_F(GpsUbloxGalileoTest, ReplyWithoutAGalileoBlockWritesNothingBack)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    const std::vector<uint8_t> reply = gnssPayload({{0, 0x01}, {6, 0x01}});
+    runWithReply(&reply);
+    EXPECT_EQ(1u, gnssFrames().size());
+}
+
+TEST_F(GpsUbloxGalileoTest, BlockCountThatDisagreesWithThePayloadLengthWritesNothingBack)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    std::vector<uint8_t> reply = gnssPayload({{0, 0x01}, {2, 0x01}});
+    reply[3] = 5;   // claims 5 blocks, carries 2
+    runWithReply(&reply);
+    EXPECT_EQ(1u, gnssFrames().size());
+}
+
+TEST_F(GpsUbloxGalileoTest, PayloadThatIsNotWholeBlocksWritesNothingBack)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    std::vector<uint8_t> reply = gnssPayload({{2, 0x01}});
+    reply.push_back(0x00);   // one stray byte
+    runWithReply(&reply);
+    EXPECT_EQ(1u, gnssFrames().size());
+}
+
+TEST_F(GpsUbloxGalileoTest, UnsolicitedReplyIsIgnored)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    tx.clear();
+    feed(ubxFrame(0x06, 0x3E, gnssPayload({{2, 0x01}})));   // no poll is outstanding
+    EXPECT_TRUE(tx.empty());
+}
+
 class GpsUbloxAckTest : public GpsUbloxConfigTest {
 protected:
     // run until the call that enters the message phase; that call sends the first frame, the clock stays at its time
