@@ -269,6 +269,33 @@ TEST_F(GpsNmeaTest, GsvSignalIdIsNotASatellite)
     EXPECT_EQ(9, GPS_numCh);
 }
 
+// u-blox sends two GSV sets per epoch: signal ID 1 (tracked, with strength) and signal ID 0 (in view, not tracked, empty strength).
+// Both count messages from 1; the second set must not overwrite the tracked satellites or change the count.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroSetDoesNotOverwriteTrackedSatellites)
+{
+    testGpsNmeaFeed(frame("GPGSV,2,1,08,03,10,100,17,04,10,100,14,16,10,100,18,26,10,100,07,1").c_str());
+    testGpsNmeaFeed(frame("GPGSV,2,2,08,28,10,100,17,29,10,100,11,31,10,100,20,32,10,100,33,1").c_str());
+    EXPECT_EQ(8, GPS_numCh);
+    EXPECT_EQ(3, GPS_svinfo_svid[0]);
+    EXPECT_EQ(17, GPS_svinfo_cno[0]);
+    EXPECT_EQ(32, GPS_svinfo_svid[7]);
+    // untracked set: satellites 1 and 27, empty strength, signal ID 0
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,,,,27,,,,0").c_str());
+    EXPECT_EQ(8, GPS_numCh);
+    EXPECT_EQ(3, GPS_svinfo_svid[0]);
+    EXPECT_EQ(17, GPS_svinfo_cno[0]);
+    EXPECT_EQ(4, GPS_svinfo_svid[1]);
+    EXPECT_EQ(14, GPS_svinfo_cno[1]);
+    // the same layout with signal ID 1 is stored
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,10,100,22,27,10,100,23,1").c_str());
+    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(27, GPS_svinfo_svid[1]);
+    // a sentence without a signal ID field (NMEA before 4.10) is stored
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25").c_str());
+    EXPECT_EQ(5, GPS_svinfo_svid[0]);
+}
+
 // An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
 TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
 {

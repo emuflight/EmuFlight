@@ -913,6 +913,7 @@ static bool gpsNewFrameNMEA(char c) {
     static char string[16];
     static uint8_t checksum_param, gps_frame = NO_FRAME;
     static uint8_t svMessageNum = 0, svStageNumCh = 0;
+    static uint32_t svLastField = 0;
     static uint8_t svStageSvid[4], svStageCno[4];
     uint8_t svPacketIdx = 0, svSatParam = 0;
     switch (c) {
@@ -944,6 +945,7 @@ static bool gpsNewFrameNMEA(char c) {
             gps_Msg.fixMode = NMEA_FIX_MODE_UNKNOWN;
             svMessageNum = 0;
             svStageNumCh = 0;
+            svLastField = 0;
             memset(svStageSvid, 0, sizeof(svStageSvid));
             memset(svStageCno, 0, sizeof(svStageCno));
         }
@@ -1020,6 +1022,7 @@ static bool gpsNewFrameNMEA(char c) {
             }
             if (param < 4)
                 break;
+            svLastField = grab_fields(string, 0); // the last field of the sentence may be the NMEA 4.10 signal ID
             svPacketIdx = (param - 4) / 4 + 1; // satellite number in packet, 1-4
             if (svPacketIdx > 4)
                 break; // NMEA 4.10 and later: signal ID after the satellites, not a satellite field
@@ -1080,6 +1083,10 @@ static bool gpsNewFrameNMEA(char c) {
                 case FRAME_GSV: {
                     // param is one past the last field. Fields 4 to 3+4n hold n satellites; a field after them is the signal ID.
                     int satsInMessage = (param > 4) ? MIN((param - 4) / 4, 4) : 0;
+                    // u-blox sends a second set of GSV sentences with signal ID 0 for satellites in view that are not tracked (empty
+                    // strength). Both sets count messages from 1, so storing the second set overwrote the tracked satellites.
+                    if (param > 4 && ((param - 4) % 4) == 1 && svLastField == 0)
+                        break;
                     for (int i = 0; i < satsInMessage; i++) {
                         int slot = 4 * ((int)svMessageNum - 1) + i;
                         if (svMessageNum < 1 || slot >= GPS_SV_MAXSATS)
