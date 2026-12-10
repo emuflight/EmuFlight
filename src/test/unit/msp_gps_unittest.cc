@@ -173,4 +173,3 @@ TEST(MspGpsTest, ConfigRoundTrip)
     EXPECT_EQ(a.gps_set_home_point_once, c.gps_set_home_point_once);
     EXPECT_EQ(a.gps_ublox_use_galileo, c.gps_ublox_use_galileo);
 }
-
