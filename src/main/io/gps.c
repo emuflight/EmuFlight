@@ -777,6 +777,7 @@ bool gpsNewFrame(uint8_t c) {
 // GGA fix quality alone also reports a 2D fix. GSA field 2 tells 2D from 3D; a receiver that sends no GSA
 // for this long is judged by the GGA quality alone.
 #define NMEA_FIX_MODE_TIMEOUT_MS 2000
+#define NMEA_GSV_SPLIT_SET_TIMEOUT_MS 2000 // a signal ID 0 set is skipped for this long after a non-zero signal ID set
 enum {
     NMEA_FIX_MODE_UNKNOWN = 0,
     NMEA_FIX_MODE_NONE,
@@ -913,7 +914,8 @@ static bool gpsNewFrameNMEA(char c) {
     static char string[16];
     static uint8_t checksum_param, gps_frame = NO_FRAME;
     static uint8_t svMessageNum = 0, svStageNumCh = 0;
-    static uint32_t svLastField = 0;
+    static uint32_t svLastField = 0, svSplitSetMs = 0;
+    static bool svSplitSetSeen = false;
     static uint8_t svStageSvid[4], svStageCno[4];
     uint8_t svPacketIdx = 0, svSatParam = 0;
     switch (c) {
@@ -1085,8 +1087,15 @@ static bool gpsNewFrameNMEA(char c) {
                     int satsInMessage = (param > 4) ? MIN((param - 4) / 4, 4) : 0;
                     // u-blox sends a second set of GSV sentences with signal ID 0 for satellites in view that are not tracked (empty
                     // strength). Both sets count messages from 1, so storing the second set overwrote the tracked satellites.
-                    if (param > 4 && ((param - 4) % 4) == 1 && svLastField == 0)
-                        break;
+                    // Older receivers use signal ID 0 for all signals: skip it only while a non-zero signal ID set is arriving.
+                    if (param > 4 && ((param - 4) % 4) == 1) {
+                        if (svLastField != 0) {
+                            svSplitSetMs = millis();
+                            svSplitSetSeen = true;
+                        } else if (svSplitSetSeen && cmp32(millis(), svSplitSetMs) <= NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
+                            break;
+                        }
+                    }
                     for (int i = 0; i < satsInMessage; i++) {
                         int slot = 4 * ((int)svMessageNum - 1) + i;
                         if (svMessageNum < 1 || slot >= GPS_SV_MAXSATS)

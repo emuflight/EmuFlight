@@ -296,6 +296,23 @@ TEST_F(GpsNmeaTest, GsvSignalIdZeroSetDoesNotOverwriteTrackedSatellites)
     EXPECT_EQ(5, GPS_svinfo_svid[0]);
 }
 
+// A receiver that uses signal ID 0 for all signals (no non-zero set arrives) must still be stored.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroIsStoredWhenNoOtherSetArrives)
+{
+    testGpsNmeaSetMillis(100000);   // earlier tests may have seen a non-zero signal ID
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,10,100,30,02,10,100,31,0").c_str());
+    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(31, GPS_svinfo_cno[1]);
+    // a non-zero set starts the skip; once it stops for more than 2 s the zero set is stored again
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(5, GPS_svinfo_svid[0]);
+    testGpsNmeaSetMillis(103000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(9, GPS_svinfo_svid[0]);
+}
+
 // An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
 TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
 {
