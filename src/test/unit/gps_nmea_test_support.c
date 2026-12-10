@@ -20,6 +20,19 @@
 
 #include "io/gps.c"
 
+// Clock stub: the parser reads millis() to age the last GSA fix mode.
+static uint32_t testMillis;
+
+uint32_t millis(void)
+{
+    return testMillis;
+}
+
+void testGpsNmeaSetMillis(uint32_t ms)
+{
+    testMillis = ms;
+}
+
 void testGpsNmeaReset(void)
 {
     // End any half-fed frame first: CR clears the checksum phase, '$' restarts the field state.
@@ -27,6 +40,9 @@ void testGpsNmeaReset(void)
     gpsNewFrameNMEA('\r');
     gpsNewFrameNMEA('$');
     DISABLE_STATE(GPS_FIX);
+    nmeaFixMode = NMEA_FIX_MODE_UNKNOWN;
+    nmeaFixModeTimeMs = 0;
+    testMillis = 0;
     gpsSol.numSat = 0;
     gpsSol.llh.lat = 0;
     gpsSol.llh.lon = 0;
@@ -50,6 +66,17 @@ unsigned testGpsNmeaFeed(const char *text)
     unsigned accepted = 0;
     while (*text) {
         if (gpsNewFrameNMEA(*text++)) {
+            accepted++;
+        }
+    }
+    return accepted;
+}
+
+unsigned testGpsNmeaFeedBytes(const char *data, size_t length)
+{
+    unsigned accepted = 0;
+    for (size_t i = 0; i < length; i++) {
+        if (gpsNewFrameNMEA(data[i])) {
             accepted++;
         }
     }

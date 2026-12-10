@@ -31,7 +31,9 @@ extern "C" {
 #include "io/gps.h"
 
 void testGpsNmeaReset(void);
+void testGpsNmeaSetMillis(uint32_t ms);
 unsigned testGpsNmeaFeed(const char *text);
+unsigned testGpsNmeaFeedBytes(const char *data, size_t length);
 uint32_t testGpsNmeaPacketCount(void);
 bool testGpsNmeaFix(void);
 bool testGpsNmeaRtc(dateTime_t *dt);
@@ -296,4 +298,156 @@ TEST_F(GpsNmeaTest, LateDecimalPointInFieldStaysInBounds)
     }
     testGpsNmeaReset();
     EXPECT_EQ(1u, testGpsNmeaFeed(frame(std::string("GNGGA") + GGA_FIELDS).c_str()));
+}
+
+// GSA: field 2 is the fix mode (1 none, 2 2D, 3 3D). GGA quality 1 alone also covers a 2D fix.
+static std::string gsa(const char *talker, const char *mode)
+{
+    return frame(std::string(talker) + "GSA,A," + mode + ",04,05,,,,,,,,,,2.5,1.3,2.1");
+}
+
+static std::string gga(const char *talker)
+{
+    return frame(std::string(talker) + "GGA" + GGA_FIELDS);
+}
+
+TEST_F(GpsNmeaTest, GgaQualityWithGsa2dIsNoFix)
+{
+    testGpsNmeaFeed(gsa("GP", "2").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+    EXPECT_EQ(0, gpsSol.numSat);
+}
+
+TEST_F(GpsNmeaTest, GgaQualityWithGsa3dIsFix)
+{
+    testGpsNmeaFeed(gsa("GP", "3").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+    EXPECT_EQ(8, gpsSol.numSat);
+}
+
+TEST_F(GpsNmeaTest, FixFollowsTheLatestGsaMode)
+{
+    testGpsNmeaFeed(gsa("GN", "3").c_str());
+    testGpsNmeaFeed(gga("GN").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+    testGpsNmeaFeed(gsa("GN", "2").c_str());
+    testGpsNmeaFeed(gga("GN").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+    testGpsNmeaFeed(gsa("GN", "1").c_str());
+    testGpsNmeaFeed(gga("GN").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+}
+
+// GGA quality is a number: text that is not a digit string is not a fix.
+static std::string ggaQuality(const char *quality)
+{
+    std::string fields = GGA_FIELDS;
+    fields.replace(fields.find(",1,08,"), 6, std::string(",") + quality + ",08,");
+    return frame(std::string("GPGGA") + fields);
+}
+
+TEST_F(GpsNmeaTest, GgaQualityTextIsNotAFix)
+{
+    for (const char *quality : {"X", "A", "", "0", "00", "0X1", "1X", "-1", "10"}) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(ggaQuality(quality).c_str());
+        EXPECT_FALSE(testGpsNmeaFix()) << "quality '" << quality << "'";
+    }
+    for (const char *quality : {"1", "2", "4", "8"}) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(ggaQuality(quality).c_str());
+        EXPECT_TRUE(testGpsNmeaFix()) << "quality '" << quality << "'";
+    }
+}
+
+// A NUL byte inside the quality field makes it longer than one character.
+TEST_F(GpsNmeaTest, GgaQualityWithEmbeddedNulIsNotAFix)
+{
+    std::string fields = GGA_FIELDS;
+    fields.replace(fields.find(",1,08,"), 6, std::string(",1\0X,08,", 8));
+    const std::string sentence = frame(std::string("GPGGA") + fields);
+    testGpsNmeaFeedBytes(sentence.data(), sentence.size());
+    EXPECT_FALSE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, ReceiverWithoutGsaUsesGgaQuality)
+{
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+// A 2D mode older than the timeout no longer vetoes the GGA quality.
+TEST_F(GpsNmeaTest, StaleGsaModeIsIgnored)
+{
+    testGpsNmeaSetMillis(1000);
+    testGpsNmeaFeed(gsa("GP", "2").c_str());
+    testGpsNmeaSetMillis(3000);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());      // exactly the timeout: still valid
+    testGpsNmeaSetMillis(3001);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, GgaQualityZeroIsNoFixWithGsa3d)
+{
+    testGpsNmeaFeed(gsa("GP", "3").c_str());
+    testGpsNmeaFeed(frame("GPGGA,123519,4807.038,N,01131.000,E,0,00,,,M,,M,,").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, GsaOutOfRangeModeIsUnknown)
+{
+    testGpsNmeaFeed(gsa("GP", "9").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+    testGpsNmeaFeed(gsa("GP", "").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+// A mode field that is not exactly one digit 1 to 3 does not veto the fix.
+TEST_F(GpsNmeaTest, GsaModeWithExtraCharactersIsUnknown)
+{
+    for (const char *mode : {"X2", "2X", "23", "2.0", "02"}) {
+        testGpsNmeaFeed(gsa("GP", mode).c_str());
+        testGpsNmeaFeed(gga("GP").c_str());
+        EXPECT_TRUE(testGpsNmeaFix()) << mode;
+        testGpsNmeaReset();
+    }
+}
+
+// The fix state changes only when the sentence checksum passes.
+TEST_F(GpsNmeaTest, BadChecksumLeavesFixStateUnchanged)
+{
+    std::string bad = gga("GP");
+    bad[bad.size() - 4] = (bad[bad.size() - 4] == '0') ? '1' : '0';
+    testGpsNmeaFeed(bad.c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+    testGpsNmeaFeed(gga("GP").c_str());
+    ASSERT_TRUE(testGpsNmeaFix());
+    std::string noFix = frame("GPGGA,123519,4807.038,N,01131.000,E,0,00,,,M,,M,,");
+    noFix[noFix.size() - 4] = (noFix[noFix.size() - 4] == '0') ? '1' : '0';
+    testGpsNmeaFeed(noFix.c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, GsaWithBadChecksumIsIgnored)
+{
+    std::string bad = gsa("GP", "2");
+    bad[bad.size() - 4] = (bad[bad.size() - 4] == '0') ? '1' : '0';
+    testGpsNmeaFeed(bad.c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+// A GGA that ends before the fix field must not reuse the previous sentence's quality.
+TEST_F(GpsNmeaTest, TruncatedGgaDoesNotKeepEarlierQuality)
+{
+    testGpsNmeaFeed(gga("GP").c_str());
+    ASSERT_TRUE(testGpsNmeaFix());
+    testGpsNmeaFeed(frame("GPGGA,123519,4807.038,N,01131.000,E").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
 }
