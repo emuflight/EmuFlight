@@ -43,6 +43,20 @@
 #define TIMER_INTERVAL_US_DEFAULT 20000
 #define TICK_TOCK_COUNT 2
 
+#ifdef AT32F4
+// AT32 calls behind the STM32 StdPeriph names used below
+#undef TIM_Cmd
+#define TIM_Cmd(tim, state)             tmr_counter_enable((tim), (confirm_state)(state))
+#define TIM_SetAutoreload(tim, value)   tmr_period_value_set((tim), (value))
+#define TIM_SetCounter(tim, value)      tmr_counter_value_set((tim), (value))
+#define TIM_ClearFlag(tim, flag)        tmr_flag_clear((tim), (flag))
+#define TIM_ITConfig(tim, it, state)    tmr_interrupt_enable((tim), (it), (confirm_state)(state))
+#define TIM_GenerateEvent(tim, event)   tmr_event_sw_trigger((tim), (event))
+#define TIM_FLAG_Update                 TMR_OVF_FLAG
+#define TIM_IT_Update                   TMR_OVF_INT
+#define TIM_EventSource_Update          TMR_OVERFLOW_SWTRIG
+#endif
+
 TIM_TypeDef *timer;
 
 typedef enum {
@@ -230,6 +244,8 @@ void expressLrsTimerEnableIRQs(void)
 #ifdef USE_HAL_DRIVER
     HAL_NVIC_SetPriority(irq, NVIC_PRIORITY_BASE(NVIC_PRIO_TIMER), NVIC_PRIORITY_SUB(NVIC_PRIO_TIMER));
     HAL_NVIC_EnableIRQ(irq);
+#elif defined(AT32F4)
+    nvic_irq_enable(irq, NVIC_PRIORITY_BASE(NVIC_PRIO_TIMER), NVIC_PRIORITY_SUB(NVIC_PRIO_TIMER));
 #else
     // NVIC_SetPriority() takes the raw priority number, so passing NVIC_PRIORITY_BASE() there would select level 0
     NVIC_InitTypeDef nvic = {
