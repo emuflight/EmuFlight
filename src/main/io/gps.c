@@ -427,6 +427,7 @@ static void gpsSetState(gpsState_e state) {
 #ifdef USE_GPS_UBLOX
     ubloxSatInfoOffCount = 0;
     ubloxAckWaiting = false;
+    ubloxGnssPollPending = false;
 #endif
 }
 

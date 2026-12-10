@@ -1448,6 +1448,28 @@ TEST_F(GpsUbloxGalileoTest, UnsolicitedReplyIsIgnored)
     EXPECT_TRUE(tx.empty());
 }
 
+// A state change while the poll is outstanding (auto-config switched off, receiver restart) cancels it: a late reply writes nothing.
+TEST_F(GpsUbloxGalileoTest, StateChangeDuringThePollCancelsTheWriteBack)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    for (int i = 0; i < 4000 && gpsData.state == 3; i++) {
+        gpsInitUblox();
+        bool polled = false;
+        for (const auto &f : gnssFrames()) {
+            polled = polled || f.second == 0;
+        }
+        if (polled) {
+            break;
+        }
+        testMillis += 300;
+    }
+    ASSERT_EQ(1u, gnssFrames().size());
+    gpsInit();   // every state change goes through gpsSetState()
+    tx.clear();
+    feed(ubxFrame(0x06, 0x3E, gnssPayload({{2, 0x01}})));
+    EXPECT_TRUE(tx.empty());
+}
+
 class GpsUbloxAckTest : public GpsUbloxConfigTest {
 protected:
     // run until the call that enters the message phase; that call sends the first frame, the clock stays at its time
