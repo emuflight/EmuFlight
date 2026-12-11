@@ -2,6 +2,9 @@
 # H7 Make file include
 #
 
+# Targets built with the pixel OSD library RAM reservations
+SPRACING_PIXEL_OSD_TARGETS ?= SPRACINGH7EF
+
 ifeq ($(DEBUG_HARDFAULTS),H7)
 CFLAGS          += -DDEBUG_HARDFAULTS
 endif
@@ -89,6 +92,11 @@ EXCLUDES        = \
                 stm32h7xx_ll_utils.c
 
 STDPERIPH_SRC   := $(filter-out ${EXCLUDES}, $(STDPERIPH_SRC))
+
+# The pixel OSD frame buffer erase uses MDMA.
+ifeq ($(TARGET),$(filter $(TARGET),$(SPRACING_PIXEL_OSD_TARGETS)))
+STDPERIPH_SRC   += stm32h7xx_hal_mdma.c
+endif
 
 #USB
 USBCORE_DIR = $(ROOT)/lib/main/STM32H7/Middlewares/ST/STM32_USB_Device_Library/Core
@@ -202,7 +210,11 @@ DEVICE_FLAGS   += -DMAX_MPU_REGIONS=16
 else ifeq ($(TARGET),$(filter $(TARGET),$(H730_TARGETS)))
 DEVICE_FLAGS   += -DSTM32H730xx
 ifeq ($(EXST),yes)
+ifeq ($(TARGET),$(filter $(TARGET),$(SPRACING_PIXEL_OSD_TARGETS)))
+LD_SCRIPT       = $(LINKER_DIR)/stm32_ram_h730_exst_pixelosd.ld
+else
 LD_SCRIPT       = $(LINKER_DIR)/stm32_ram_h730_exst.ld
+endif
 LD_SCRIPTS      = $(LINKER_DIR)/stm32_h730_common.ld $(LINKER_DIR)/stm32_h730_common_post.ld
 DEVICE_FLAGS   += -DEXST -DUSE_EXST
 TARGET_FLAGS   += -DEXST
@@ -287,6 +299,19 @@ MCU_COMMON_SRC = \
             drivers/memprot_hal.c \
             drivers/memprot_stm32h7xx.c \
             drivers/persistent.c
+
+ifeq ($(TARGET),$(filter $(TARGET),$(SPRACING_PIXEL_OSD_TARGETS)))
+INCLUDE_DIRS    := $(INCLUDE_DIRS) \
+                   $(ROOT)/lib/main/spracingpixelosd/include
+MCU_COMMON_SRC  += \
+            drivers/osd/font_max7456_12x18_betaflight.c \
+            drivers/osd/fonts.c \
+            drivers/spracingpixelosd/framebuffer.c \
+            drivers/spracingpixelosd/spracing_pixel_osd.c \
+            drivers/spracingpixelosd/spracing_pixel_osd_library.c \
+            io/displayport_spracing_pixel_osd.c \
+            io/spracing_pixel_osd_video.c
+endif
 
 MCU_EXCLUDES = \
             drivers/bus_i2c.c \
