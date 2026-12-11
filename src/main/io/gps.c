@@ -924,8 +924,8 @@ static bool nmeaGsvSkipUntrackedSet(uint8_t param, int satsInMessage, uint32_t l
     if (!*splitSetSeen) {
         return false;
     }
-    if (cmp32(millis(), *splitSetMs) > NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
-        *splitSetSeen = false; // expired: keep the signed difference from wrapping negative after about 24.9 days
+    if ((uint32_t)(millis() - *splitSetMs) > NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
+        *splitSetSeen = false; // expired; the unsigned difference stays valid across a millis() wrap
         return false;
     }
     for (int i = 0; i < satsInMessage; i++) {

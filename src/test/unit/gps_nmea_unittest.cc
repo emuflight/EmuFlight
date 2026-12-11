@@ -340,6 +340,16 @@ TEST_F(GpsNmeaTest, GsvSkipStateExpiresAcrossMillisWrap)
     EXPECT_EQ(12, GPS_svinfo_svid[0]);
 }
 
+// The skip state is still set when the time jumps by more than 24.9 days: an unsigned difference expires it.
+TEST_F(GpsNmeaTest, GsvSkipStateExpiresAfterLongTimeJump)
+{
+    testGpsNmeaSetMillis(400000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(400000u + 0x80000000u);   // the flag was never cleared; a signed difference is negative here
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,13,10,100,,0").c_str());
+    EXPECT_EQ(13, GPS_svinfo_svid[0]);
+}
+
 // An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
 TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
 {
