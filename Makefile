@@ -88,6 +88,30 @@ HSE_VALUE       ?= 8000000
 
 include $(ROOT)/make/targets.mk
 
+# A target with the SPI ExpressLRS receiver is built once per receiver version, with the version
+# in the file name. ELRS=3 or ELRS=4 selects one version.
+TARGET_ID       := $(TARGET)
+ELRS_BUILD_ALL  :=
+ifneq ($(call pp_defined,USE_RX_EXPRESSLRS),)
+ifneq ($(findstring -DUSE_ELRSV4,$(EXTRA_FLAGS)),)
+ifeq ($(ELRS),3)
+$(error ELRS=3 conflicts with -DUSE_ELRSV4 in EXTRA_FLAGS)
+endif
+ELRS            := 4
+endif
+ifeq ($(ELRS),)
+ELRS_BUILD_ALL  := yes
+endif
+ELRS_VERSION    := $(or $(ELRS),3)
+ifneq ($(filter-out 3 4,$(ELRS_VERSION)),)
+$(error ELRS must be 3 or 4, not "$(ELRS)")
+endif
+TARGET_ID       := $(TARGET)_ELRSv$(ELRS_VERSION)
+ifeq ($(ELRS_VERSION),4)
+TARGET_FLAGS    += -DUSE_ELRSV4
+endif
+endif
+
 # build number - default for local builds
 BUILDNO := local
 
@@ -280,9 +304,9 @@ CPPCHECK        = cppcheck $(CSOURCES) --enable=all --platform=unix64 \
                   -I/usr/include -I/usr/include/linux
 
 ifneq ($(BUILDNO),local)
-TARGET_BASENAME = $(BIN_DIR)/$(FORKNAME)_$(FC_VER)_$(TARGET)_Build_$(BUILDNO)_$(REVISION)
+TARGET_BASENAME = $(BIN_DIR)/$(FORKNAME)_$(FC_VER)_$(TARGET_ID)_Build_$(BUILDNO)_$(REVISION)
 else
-TARGET_BASENAME = $(BIN_DIR)/$(FORKNAME)_$(FC_VER)_$(TARGET)_Build_$(REVISION)
+TARGET_BASENAME = $(BIN_DIR)/$(FORKNAME)_$(FC_VER)_$(TARGET_ID)_Build_$(REVISION)
 endif
 
 #
@@ -290,15 +314,15 @@ endif
 #
 TARGET_BIN      = $(TARGET_BASENAME).bin
 TARGET_HEX      = $(TARGET_BASENAME).hex
-TARGET_ELF      = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET).elf
-TARGET_EXST_ELF = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET)_EXST.elf
-TARGET_UNPATCHED_BIN = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET)_UNPATCHED.bin
-TARGET_LST      = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET).lst
-TARGET_OBJS     = $(addsuffix .o,$(addprefix $(OBJECT_DIR)/$(TARGET)/,$(basename $(SRC))))
-TARGET_DEPS     = $(addsuffix .d,$(addprefix $(OBJECT_DIR)/$(TARGET)/,$(basename $(SRC))))
-TARGET_MAP      = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET).map
+TARGET_ELF      = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET_ID).elf
+TARGET_EXST_ELF = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET_ID)_EXST.elf
+TARGET_UNPATCHED_BIN = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET_ID)_UNPATCHED.bin
+TARGET_LST      = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET_ID).lst
+TARGET_OBJS     = $(addsuffix .o,$(addprefix $(OBJECT_DIR)/$(TARGET_ID)/,$(basename $(SRC))))
+TARGET_DEPS     = $(addsuffix .d,$(addprefix $(OBJECT_DIR)/$(TARGET_ID)/,$(basename $(SRC))))
+TARGET_MAP      = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET_ID).map
 TARGET_DIRS     := $(sort $(dir $(TARGET_OBJS)))
-TARGET_EXST_HASH_SECTION_FILE = $(OBJECT_DIR)/$(TARGET)/exst_hash_section.bin
+TARGET_EXST_HASH_SECTION_FILE = $(OBJECT_DIR)/$(TARGET_ID)/exst_hash_section.bin
 
 CLEAN_ARTIFACTS := $(TARGET_BIN)
 CLEAN_ARTIFACTS += $(TARGET_HEX)
@@ -311,8 +335,8 @@ CLEAN_ARTIFACTS += $(TARGET_LST)
 # changes, so a same-REVISION incremental build still skips the recompile. check_revision_stamp
 # is phony so the recipe always runs when REVISION_STAMP is pulled in as a prerequisite, but only
 # then -- non-build goals like 'make help' never touch it.
-REVISION_STAMP  := $(OBJECT_DIR)/$(TARGET)/build/.revision_stamp
-$(OBJECT_DIR)/$(TARGET)/build/version.o : $(SRC) $(REVISION_STAMP)
+REVISION_STAMP  := $(OBJECT_DIR)/$(TARGET_ID)/build/.revision_stamp
+$(OBJECT_DIR)/$(TARGET_ID)/build/version.o : $(SRC) $(REVISION_STAMP)
 
 $(REVISION_STAMP): check_revision_stamp
 	$(V1) mkdir -p $(dir $@)
@@ -468,11 +492,11 @@ $(TARGET_ELF):  $(TARGET_OBJS) $(LD_SCRIPT) $(LD_SCRIPTS)
 
 # Compile
 ifeq ($(DEBUG),GDB)
-$(OBJECT_DIR)/$(TARGET)/%.o: %.c | $$(dir $$@)
+$(OBJECT_DIR)/$(TARGET_ID)/%.o: %.c | $$(dir $$@)
 	$(V1) echo "%% (debug) $(notdir $<)" "$(STDOUT)" && \
 	$(CROSS_CC) -c -o $@ $(CFLAGS) $(CC_DEBUG_OPTIMISATION) $<
 else
-$(OBJECT_DIR)/$(TARGET)/%.o: %.c | $$(dir $$@)
+$(OBJECT_DIR)/$(TARGET_ID)/%.o: %.c | $$(dir $$@)
 	$(V1) $(if $(findstring $(subst ./src/main/,,$<),$(SPEED_OPTIMISED_SRC)), \
 	echo "%% (speed optimised) $(notdir $<)" "$(STDOUT)" && \
 	$(CROSS_CC) -c -o $@ $(CFLAGS) $(CC_SPEED_OPTIMISATION) $<, \
@@ -484,11 +508,11 @@ $(OBJECT_DIR)/$(TARGET)/%.o: %.c | $$(dir $$@)
 endif
 
 # Assemble
-$(OBJECT_DIR)/$(TARGET)/%.o: %.s | $$(dir $$@)
+$(OBJECT_DIR)/$(TARGET_ID)/%.o: %.s | $$(dir $$@)
 	@echo "%% $(notdir $<)" "$(STDOUT)"
 	$(V1) $(CROSS_CC) -c -o $@ $(ASFLAGS) $<
 
-$(OBJECT_DIR)/$(TARGET)/%.o: %.S | $$(dir $$@)
+$(OBJECT_DIR)/$(TARGET_ID)/%.o: %.S | $$(dir $$@)
 	@echo "%% $(notdir $<)" "$(STDOUT)"
 	$(V1) $(CROSS_CC) -c -o $@ $(ASFLAGS) $<
 
@@ -630,13 +654,16 @@ TARGETS_CLEAN = $(addsuffix _clean,$(VALID_TARGETS) )
 clean:
 # $(origin TARGET) returns "file" when TARGET comes from the ?= default on line 19 (no command-line override)
 # → delegate to clean_all. Returns "command line" or "environment" when the user sets TARGET explicitly
-# → perform the standard per-target clean of $(CLEAN_ARTIFACTS) and $(OBJECT_DIR)/$(TARGET).
+# → perform the standard per-target clean of $(CLEAN_ARTIFACTS) and $(OBJECT_DIR)/$(TARGET_ID).
 ifeq ($(origin TARGET), file)
 	$(MAKE) clean_all
+else ifneq ($(ELRS_BUILD_ALL),)
+	$(V0) $(MAKE) clean ELRS=3
+	$(V0) $(MAKE) clean ELRS=4
 else
 	@echo "Cleaning $(TARGET)"
 	$(V0) rm -f $(CLEAN_ARTIFACTS)
-	$(V0) rm -rf $(OBJECT_DIR)/$(TARGET)
+	$(V0) rm -rf $(OBJECT_DIR)/$(TARGET_ID)
 	@echo "Cleaning $(TARGET) succeeded."
 endif
 
@@ -683,14 +710,21 @@ openocd-gdb: $(TARGET_ELF)
 	$(V0) $(OPENOCD_COMMAND) & $(CROSS_GDB) $(TARGET_ELF) -ex "target remote localhost:3333" -ex "load"
 endif
 
+## binary_hex         : build both binary and hex in one sub-make (ELF linked once; BIN+HEX via parallel objcopy)
+##                     ExpressLRS SPI targets build version 3, then version 4; ELRS=3 or ELRS=4 builds one
+ifneq ($(ELRS_BUILD_ALL),)
+binary hex binary_hex:
+	$(V0) $(MAKE) $@ ELRS=3
+	$(V0) $(MAKE) $@ ELRS=4
+else
 binary:
 	$(V0) $(MAKE) $(TARGET_BIN)
 
 hex:
 	$(V0) $(MAKE) $(TARGET_HEX)
 
-## binary_hex         : build both binary and hex in one sub-make (ELF linked once; BIN+HEX via parallel objcopy)
 binary_hex: $(TARGET_BIN) $(TARGET_HEX)
+endif
 
 unbrick_$(TARGET): $(TARGET_HEX)
 	$(V0) stty -F $(SERIAL_DEVICE) raw speed 115200 -crtscts cs8 -parenb -cstopb -ixon

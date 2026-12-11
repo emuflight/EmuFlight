@@ -38,7 +38,7 @@ MCU_EXCLUDES = \
             telemetry/srxl.c \
             io/displayport_oled.c
 
-TARGET_MAP  = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET).map
+TARGET_MAP  = $(OBJECT_DIR)/$(FORKNAME)_$(TARGET_ID).map
 
 # TODO: --no-warn-rwx-segments suppresses a host-ELF linker warning; remove once
 #       the SITL linker script assigns proper section permissions (no RWX segments).

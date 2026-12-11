@@ -1042,6 +1042,31 @@ rx_ranges_unittest_SRC := \
 		$(USER_DIR)/pg/rx.c
 
 
+rx_spi_expresslrs_unittest_SRC := \
+        $(USER_DIR)/pg/rx_spi_expresslrs.c \
+        $(USER_DIR)/rx/expresslrs_common.c \
+        $(USER_DIR)/rx/expresslrs.c \
+        $(TEST_DIR)/atomic_stubs.c \
+
+rx_spi_expresslrs_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_RX_SX1280= \
+        USE_RX_SX127X= \
+
+rx_spi_expresslrs_v4_unittest_SRC := \
+        $(USER_DIR)/pg/rx_spi_expresslrs.c \
+        $(USER_DIR)/rx/expresslrs_common.c \
+        $(USER_DIR)/rx/expresslrs.c \
+        $(TEST_DIR)/atomic_stubs.c \
+
+rx_spi_expresslrs_v4_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_RX_SX1280= \
+        USE_RX_SX127X= \
+        USE_ELRSV4= \
+
 rx_rx_unittest_SRC := \
 		$(USER_DIR)/rx/rx.c \
 		$(USER_DIR)/fc/rc_modes.c \

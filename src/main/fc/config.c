@@ -58,6 +58,7 @@
 #include "pg/pg_ids.h"
 
 #include "rx/rx.h"
+#include "rx/rx_spi.h"
 
 #include "scheduler/scheduler.h"
 
@@ -499,6 +500,9 @@ bool readEEPROM(void) {
 }
 
 void writeEEPROM(void) {
+#ifdef USE_RX_EXPRESSLRS
+    rxSpiStop(); // the receiver hardware timer must not run while the flash is written
+#endif
     validateAndFixConfig();
     suspendRxPwmPpmSignal();
     writeConfigToEEPROM();

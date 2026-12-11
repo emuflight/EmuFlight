@@ -89,5 +89,5 @@ DEVICE_FLAGS += -DARM_MATH_MATRIX_CHECK -DARM_MATH_ROUNDING -D__FPU_PRESENT=1U -
 
 # The AT32 vendor library and system file have identical branches that GCC flags.
 # Suppress -Wduplicated-branches only for those files; EF source keeps the check.
-$(OBJECT_DIR)/$(TARGET)/at32f435_437_%.o: CFLAGS += -Wno-duplicated-branches
-$(OBJECT_DIR)/$(TARGET)/startup/at32/system_at32f435_437.o: CFLAGS += -Wno-duplicated-branches
+$(OBJECT_DIR)/$(TARGET_ID)/at32f435_437_%.o: CFLAGS += -Wno-duplicated-branches
+$(OBJECT_DIR)/$(TARGET_ID)/startup/at32/system_at32f435_437.o: CFLAGS += -Wno-duplicated-branches

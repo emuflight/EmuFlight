@@ -180,10 +180,10 @@ void EXTI_IRQHandler(void) {
         unsigned idx = 31 - __builtin_clz(exti_active);
         uint32_t mask = 1 << idx;
         extiCallbackRec_t *handler = extiChannelRecs[idx].handler;
+        EXTI->PR1 = mask;  // clear before the handler: an edge raised while it runs must stay pending
         if (handler && handler->fn) {
             handler->fn(handler);
         }
-        EXTI->PR1 = mask;
         exti_active &= ~mask;
     }
 #else
@@ -191,8 +191,11 @@ void EXTI_IRQHandler(void) {
     while (exti_active) {
         unsigned idx = 31 - __builtin_clz(exti_active);
         uint32_t mask = 1 << idx;
-        extiChannelRecs[idx].handler->fn(extiChannelRecs[idx].handler);
-        EXTI->PR = mask;  // clear pending mask (by writing 1)
+        EXTI->PR = mask;  // clear before the handler: an edge raised while it runs must stay pending
+        extiCallbackRec_t *handler = extiChannelRecs[idx].handler;
+        if (handler && handler->fn) {
+            handler->fn(handler);
+        }
         exti_active &= ~mask;
     }
 #endif

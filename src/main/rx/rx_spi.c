@@ -49,6 +49,7 @@
 #include "rx/nrf24_kn.h"
 #include "rx/flysky.h"
 #include "rx/cc2500_sfhss.h"
+#include "rx/expresslrs.h"
 
 
 uint16_t rxSpiRcData[MAX_SUPPORTED_RC_CHANNEL_COUNT];
@@ -62,6 +63,17 @@ typedef void (*protocolSetRcDataFromPayloadFnPtr)(uint16_t *rcData, const uint8_
 static protocolInitFnPtr protocolInit;
 static protocolDataReceivedFnPtr protocolDataReceived;
 static protocolSetRcDataFromPayloadFnPtr protocolSetRcDataFromPayload;
+#ifdef USE_RX_EXPRESSLRS
+static rxSpiExtiConfig_t extiConfig = {
+    .ioConfig = IOCFG_IN_FLOATING,
+    .trigger = EXTI_TRIGGER_RISING,
+};
+
+static bool expressLrsInitAdapter(const rxSpiConfig_t *rxSpiConfig, rxRuntimeConfig_t *rxRuntimeConfig)
+{
+    return expressLrsSpiInit(rxSpiConfig, rxRuntimeConfig, &extiConfig);
+}
+#endif
 
 STATIC_UNIT_TESTED uint16_t rxSpiReadRawRC(const rxRuntimeConfig_t *rxRuntimeConfig, uint8_t channel) {
     STATIC_ASSERT(NRF24L01_MAX_PAYLOAD_SIZE <= RX_SPI_MAX_PAYLOAD_SIZE, NRF24L01_MAX_PAYLOAD_SIZE_larger_than_RX_SPI_MAX_PAYLOAD_SIZE);
@@ -156,6 +168,13 @@ STATIC_UNIT_TESTED bool rxSpiSetProtocol(rx_spi_protocol_e protocol) {
         protocolSetRcDataFromPayload = redpineSetRcData;
         break;
 #endif
+#ifdef USE_RX_EXPRESSLRS
+    case RX_SPI_EXPRESSLRS:
+        protocolInit = expressLrsInitAdapter;
+        protocolDataReceived = expressLrsDataReceived;
+        protocolSetRcDataFromPayload = expressLrsSetRcDataFromPayload;
+        break;
+#endif
     default:
         return false;
     }
@@ -169,7 +188,7 @@ STATIC_UNIT_TESTED bool rxSpiSetProtocol(rx_spi_protocol_e protocol) {
  */
 static uint8_t rxSpiFrameStatus(rxRuntimeConfig_t *rxRuntimeConfig) {
     UNUSED(rxRuntimeConfig);
-    if (protocolDataReceived(rxSpiPayload) == RX_SPI_RECEIVED_DATA) {
+    if (protocolDataReceived(rxSpiPayload) & RX_SPI_RECEIVED_DATA) {
         rxSpiNewPacketAvailable = true;
         return RX_FRAME_COMPLETE;
     }
@@ -189,8 +208,28 @@ bool rxSpiInit(const rxSpiConfig_t *rxSpiConfig, rxRuntimeConfig_t *rxRuntimeCon
     }
     rxSpiNewPacketAvailable = false;
     rxRuntimeConfig->rxRefreshRate = 20000;
+#ifdef USE_RX_EXPRESSLRS
+    if (ret && rxSpiExtiConfigured()) {
+        rxSpiExtiInit(extiConfig.ioConfig, extiConfig.trigger);
+        rxRuntimeConfig->rcFrameTimeUsFn = rxSpiGetLastExtiTimeUs;
+    }
+#endif
     rxRuntimeConfig->rcReadRawFn = rxSpiReadRawRC;
     rxRuntimeConfig->rcFrameStatusFn = rxSpiFrameStatus;
     return ret;
 }
+
+#ifdef USE_RX_EXPRESSLRS
+void rxSpiEnableExti(void)
+{
+    rxSpiExtiInit(extiConfig.ioConfig, extiConfig.trigger);
+}
+
+void rxSpiStop(void)
+{
+    if (rxSpiConfig()->rx_spi_protocol == RX_SPI_EXPRESSLRS) {
+        expressLrsStop();
+    }
+}
+#endif
 #endif

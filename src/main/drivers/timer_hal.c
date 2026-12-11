@@ -57,6 +57,7 @@
 typedef struct timerConfig_s {
     timerCCHandlerRec_t *edgeCallback[CC_CHANNELS_PER_TIMER];
     timerOvrHandlerRec_t *overflowCallback[CC_CHANNELS_PER_TIMER];
+    timerOvrHandlerRec_t *updateCallback; // timer update handler not tied to a channel
     timerOvrHandlerRec_t *overflowCallbackActive; // null-terminated linkded list of active overflow callbacks
     uint32_t forcedOverflowTimerValue;
 } timerConfig_t;
@@ -423,6 +424,10 @@ static void timerChConfig_UpdateOverflow(timerConfig_t *cfg, TIM_TypeDef *tim) {
     }
     timerOvrHandlerRec_t **chain = &cfg->overflowCallbackActive;
     ATOMIC_BLOCK(NVIC_PRIO_TIMER) {
+        if (cfg->updateCallback) {
+            *chain = cfg->updateCallback;
+            chain = &cfg->updateCallback->next;
+        }
         for (int i = 0; i < CC_CHANNELS_PER_TIMER; i++)
             if (cfg->overflowCallback[i]) {
                 *chain = cfg->overflowCallback[i];
@@ -435,6 +440,15 @@ static void timerChConfig_UpdateOverflow(timerConfig_t *cfg, TIM_TypeDef *tim) {
         __HAL_TIM_ENABLE_IT(&timerHandle[timerIndex].Handle, TIM_IT_UPDATE);
     else
         __HAL_TIM_DISABLE_IT(&timerHandle[timerIndex].Handle, TIM_IT_UPDATE);
+}
+
+void timerConfigUpdateCallback(const TIM_TypeDef *tim, timerOvrHandlerRec_t *updateCallback) {
+    uint8_t timerIndex = lookupTimerIndex((TIM_TypeDef *)tim);
+    if (timerIndex >= USED_TIMER_COUNT) {
+        return;
+    }
+    timerConfig[timerIndex].updateCallback = updateCallback;
+    timerChConfig_UpdateOverflow(&timerConfig[timerIndex], (TIM_TypeDef *)tim);
 }
 
 // config edge and overflow callback for channel. Try to avoid overflowCallback, it is a bit expensive
