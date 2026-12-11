@@ -59,6 +59,7 @@
 
 > [!CAUTION]
 > Do not use HD video systems (HDZero, Walksnail, or DJI) to configure EmuFlight. These systems send Betaflight-formatted MSP; EmuFlight's PID, rate, and filter structs differ significantly from Betaflight's, and MSP configuration writes are not source-gated. Sending configuration from any of these devices may silently corrupt your tune. Use **EmuConfigurator**, the **CLI**, or the **EmuFlight OSD** for all configuration.
+> Known DJI OSD menu behavior, with a per-setting table: [DJI wiki page](https://github.com/emuflight/EmuFlight/wiki/DJI).
 
 > [!TIP]
 > Stock DJI goggles do not display OSD. [WTFOS](https://github.com/fpv-wtf/wtfos) enables EmuFlight OSD passthrough on DJI hardware and is the recommended solution for DJI users.
