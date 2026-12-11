@@ -191,4 +191,4 @@ DEVICE_FLAGS += -DARM_MATH_MATRIX_CHECK -DARM_MATH_ROUNDING -D__FPU_PRESENT=1 -D
 
 # STM32F7 vendor RTC HAL has identical branches that GCC flags.
 # Suppress -Wduplicated-branches only for that file; EF source keeps the check.
-$(OBJECT_DIR)/$(TARGET)/stm32f7xx_hal_rtc.o: CFLAGS += -Wno-duplicated-branches
+$(OBJECT_DIR)/$(TARGET_ID)/stm32f7xx_hal_rtc.o: CFLAGS += -Wno-duplicated-branches
