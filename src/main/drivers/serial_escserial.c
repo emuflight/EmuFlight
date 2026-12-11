@@ -555,6 +555,13 @@ static void resetBuffers(escSerial_t *escSerial) {
     escSerial->port.txBufferHead = 0;
 }
 
+// The motor driver claimed the pin at boot; passthrough runs with motors disabled, so it takes the claim over.
+static const timerHardware_t *escTimerTakeOver(ioTag_t tag) {
+    const uint8_t resourceIndex = timerGetOwner(tag) == OWNER_MOTOR ? timerGetOwnerResourceIndex(tag) : 0;
+    timerRelease(tag, OWNER_MOTOR);
+    return timerAllocate(tag, OWNER_MOTOR, resourceIndex);
+}
+
 static serialPort_t *openEscSerial(const motorDevConfig_t *motorConfig, escSerialPortIndex_e portIndex, serialReceiveCallbackPtr callback, uint16_t output, uint32_t baud, portOptions_e options, uint8_t mode) {
     escSerial_t *escSerial = &(escSerialPorts[portIndex]);
     if (mode != PROTOCOL_KISSALL) {
@@ -562,12 +569,13 @@ static serialPort_t *openEscSerial(const motorDevConfig_t *motorConfig, escSeria
         // edge-capture timebase (RX) on the timer channel at the same time; a shared
         // channel can only run one of those, so RX's setup always destroys TX's.
         // Refuse rather than open a connection that can never actually transmit.
+        const ioTag_t tag = motorConfig->ioTags[output];
+        // A TX pin equal to the RX pin is the same shared channel, so it is refused the same way.
         if ((mode == PROTOCOL_SIMONK || mode == PROTOCOL_BLHELI || mode == PROTOCOL_CASTLE)
-            && escSerialConfig()->ioTag == IO_TAG_NONE) {
+            && (escSerialConfig()->ioTag == IO_TAG_NONE || escSerialConfig()->ioTag == tag)) {
             return NULL;
         }
-        const ioTag_t tag = motorConfig->ioTags[output];
-        const timerHardware_t *timerHardware = timerAllocate(tag, OWNER_MOTOR, 0);
+        const timerHardware_t *timerHardware = escTimerTakeOver(tag);
         if (timerHardware == NULL) {
             return NULL;
         }
@@ -575,6 +583,14 @@ static serialPort_t *openEscSerial(const motorDevConfig_t *motorConfig, escSeria
         // N-Channels can't be used as RX.
         if (escSerial->rxTimerHardware->output & TIMER_OUTPUT_N_CHANNEL) {
             return NULL;
+        }
+        const bool separateTx = escSerialConfig()->ioTag != IO_TAG_NONE && escSerialConfig()->ioTag != tag;
+        if (separateTx) {
+            // Claim TX before any RX timer change, so a refused claim leaves the motor timer untouched.
+            escSerial->txTimerHardware = escTimerTakeOver(escSerialConfig()->ioTag);
+            if (escSerial->txTimerHardware == NULL) {
+                return NULL;
+            }
         }
 #ifdef USE_HAL_DRIVER
         escSerial->rxTimerHandle = timerFindTimerHandle(escSerial->rxTimerHardware->tim);
@@ -584,11 +600,7 @@ static serialPort_t *openEscSerial(const motorDevConfig_t *motorConfig, escSeria
         timerConfigure(escSerial->rxTimerHardware, 0xffff, 1);
 
         // Allocate separate TX pin if configured, otherwise use RX pin for both TX and RX
-        if (escSerialConfig()->ioTag != IO_TAG_NONE) {
-            escSerial->txTimerHardware = timerAllocate(escSerialConfig()->ioTag, OWNER_MOTOR, 0);
-            if (escSerial->txTimerHardware == NULL) {
-                return NULL;
-            }
+        if (separateTx) {
 #ifdef USE_HAL_DRIVER
             escSerial->txTimerHandle = timerFindTimerHandle(escSerial->txTimerHardware->tim);
 #endif
@@ -642,7 +654,7 @@ static serialPort_t *openEscSerial(const motorDevConfig_t *motorConfig, escSeria
                 const ioTag_t tag = slot < MAX_SUPPORTED_MOTORS ? motorConfig->ioTags[slot] : IO_TAG_NONE;
                 // an unsaved mapping that differs from the initialized one is skipped
                 if (tag != IO_TAG_NONE && IOGetByTag(tag) == pwmMotors[i].io) {
-                    const timerHardware_t *timerHardware = timerAllocate(tag, OWNER_MOTOR, 0);
+                    const timerHardware_t *timerHardware = escTimerTakeOver(tag);
                     if (timerHardware) {
                         // Workaround to ensure that the timerHandle is configured before use, timer will be reconfigured to a different frequency below
                         // this prevents a null-pointer dereference in __HAL_TIM_CLEAR_FLAG called by timerChClearCCFlag and similar accesses of timerHandle without the Instance being configured first.
