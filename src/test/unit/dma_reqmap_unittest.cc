@@ -130,6 +130,67 @@ TEST(DmaReqmapUnittest, Tim8Ch1SameStreamDifferentChannelOptionsAreDistinguishab
     EXPECT_NE(opt0->channel, opt1->channel);
 }
 
+TEST(DmaReqmapUnittest, BurstOffAlternateOptionsMatchReferenceManualRequestMap)
+{
+    // Expected values come from the DMA request map tables in the reference manual
+    // (DMA1: TIM2_CH4 on streams 7 and 6, channel 3; DMA2: TIM1_CH1 on streams 6, 1 and 3, TIM8_CH1-3
+    // on stream 2 channel 0 and on streams 2, 3 and 4 channel 7). Targets move a pad to these options so
+    // that no two DShot motors share a stream.
+    const struct { TIM_TypeDef *tim; uint8_t channel; int opt; dmaResource_t *ref; uint32_t dmaChannel; } expected[] = {
+        { (TIM_TypeDef *)TIM1, TIM_Channel_1, 0, (dmaResource_t *)DMA2_Stream6, DMA_Channel_0 },
+        { (TIM_TypeDef *)TIM1, TIM_Channel_1, 1, (dmaResource_t *)DMA2_Stream1, DMA_Channel_6 },
+        { (TIM_TypeDef *)TIM1, TIM_Channel_1, 2, (dmaResource_t *)DMA2_Stream3, DMA_Channel_6 },
+        { (TIM_TypeDef *)TIM2, TIM_Channel_4, 0, (dmaResource_t *)DMA1_Stream7, DMA_Channel_3 },
+        { (TIM_TypeDef *)TIM2, TIM_Channel_4, 1, (dmaResource_t *)DMA1_Stream6, DMA_Channel_3 },
+        { (TIM_TypeDef *)TIM8, TIM_Channel_1, 1, (dmaResource_t *)DMA2_Stream2, DMA_Channel_7 },
+        { (TIM_TypeDef *)TIM8, TIM_Channel_2, 0, (dmaResource_t *)DMA2_Stream2, DMA_Channel_0 },
+        { (TIM_TypeDef *)TIM8, TIM_Channel_2, 1, (dmaResource_t *)DMA2_Stream3, DMA_Channel_7 },
+        { (TIM_TypeDef *)TIM8, TIM_Channel_3, 0, (dmaResource_t *)DMA2_Stream2, DMA_Channel_0 },
+        { (TIM_TypeDef *)TIM8, TIM_Channel_3, 1, (dmaResource_t *)DMA2_Stream4, DMA_Channel_7 },
+    };
+
+    for (const auto &e : expected) {
+        const dmaChannelSpec_t *spec = dmaGetChannelSpecByTimerValue(e.tim, e.channel, e.opt);
+        ASSERT_NE(spec, nullptr) << "channel " << (int)e.channel << " opt " << e.opt;
+        EXPECT_EQ(spec->ref, e.ref) << "channel " << (int)e.channel << " opt " << e.opt;
+        EXPECT_EQ(spec->channel, e.dmaChannel) << "channel " << (int)e.channel << " opt " << e.opt;
+    }
+}
+
+TEST(DmaReqmapUnittest, Tim1Channels1To3ShareStream6Channel0OnOption0)
+{
+    // RM0090 Table 44 (DMA2 request mapping), stream 6 channel 0 lists TIM1_CH1, TIM1_CH2 and TIM1_CH3:
+    // option 0 of all three channels is the same stream and channel, so a second TIM1 motor pad on option 0
+    // gets no stream and the first pad's transfer also sees the other channels' requests.
+    // Option 1 moves CH2 to stream 2 channel 6 and CH3 to stream 6 channel 6 (same stream, other channel).
+    for (uint8_t channel : { TIM_Channel_1, TIM_Channel_2, TIM_Channel_3 }) {
+        const dmaChannelSpec_t *opt0 = dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, channel, 0);
+        ASSERT_NE(opt0, nullptr) << "channel " << (int)channel;
+        EXPECT_EQ(opt0->ref, (dmaResource_t *)DMA2_Stream6) << "channel " << (int)channel;
+        EXPECT_EQ(opt0->channel, (uint32_t)DMA_Channel_0) << "channel " << (int)channel;
+    }
+
+    const dmaChannelSpec_t *ch2opt1 = dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, TIM_Channel_2, 1);
+    ASSERT_NE(ch2opt1, nullptr);
+    EXPECT_EQ(ch2opt1->ref, (dmaResource_t *)DMA2_Stream2);
+    EXPECT_EQ(ch2opt1->channel, (uint32_t)DMA_Channel_6);
+
+    const dmaChannelSpec_t *ch3opt1 = dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, TIM_Channel_3, 1);
+    ASSERT_NE(ch3opt1, nullptr);
+    EXPECT_EQ(ch3opt1->ref, (dmaResource_t *)DMA2_Stream6);
+    EXPECT_EQ(ch3opt1->channel, (uint32_t)DMA_Channel_6);
+
+    // CH4 has no channel-0 option: stream 4 channel 6 only.
+    EXPECT_EQ(dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, TIM_Channel_4, 1), nullptr);
+}
+
+TEST(DmaReqmapUnittest, Tim4Ch4HasNoDmaOption)
+{
+    // The reference manual request map has no TIM4_CH4 entry, so a motor pad on it cannot run per-channel DShot.
+    EXPECT_EQ(dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM4, TIM_Channel_4, 0), nullptr);
+    EXPECT_EQ(dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM4, TIM_Channel_4, 1), nullptr);
+}
+
 TEST(DmaReqmapUnittest, RejectsUnmappedTimerChannel)
 {
     // TIM3 is in the table, but a channel value past TIM_Channel_4 has no entry.

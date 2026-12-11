@@ -116,9 +116,10 @@
 // I2C
 // UART3 RX: DMA1_ST1
 // UART3 TX: DMA1_ST3
+// PC6 uses DMA2 Stream 2 channel 7 (option 1); channel 0 would also take TIM8 CH2 and CH3 requests with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PA2 , 1,  0) /* PPM IN  DMA1_ST1 (shared with RX1) */ \
-    TIMER_PIN_MAP( 1, PC6 , 2,  0) /* SERVO1  DMA2_ST2 */ \
+    TIMER_PIN_MAP( 1, PC6 , 2,  1) /* SERVO1  DMA2_ST2 */ \
     TIMER_PIN_MAP( 2, PC7 , 2,  1) /* SERVO2  DMA2_ST3 */ \
     TIMER_PIN_MAP( 3, PC8 , 2,  1) /* SERVO3  DMA2_ST4 */ \
     TIMER_PIN_MAP( 4, PC9 , 2,  0) /* SERVO4  DMA2_ST7 */ \

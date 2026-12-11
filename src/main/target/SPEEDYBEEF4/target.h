@@ -148,9 +148,10 @@
 // *************** activate/deactivate Bluetooth When disarmed/armed using PINIO_BOX *****************************
 #define PINIO1_PIN PB0
 
+// PC6 uses DMA2 Stream 2 channel 7 (option 1); channel 0 would also take TIM8 CH2 and CH3 requests with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PA3 , 2,  0) /* PPM */ \
-    TIMER_PIN_MAP( 1, PC6 , 2,  0) /* S1  UP(1,2) */ \
+    TIMER_PIN_MAP( 1, PC6 , 2,  1) /* S1  UP(1,2) */ \
     TIMER_PIN_MAP( 2, PC7 , 2,  1) /* S2  UP(2,1) */ \
     TIMER_PIN_MAP( 3, PC8 , 2,  1) /* S3  UP(2,1) */ \
     TIMER_PIN_MAP( 4, PC9 , 2,  0) /* S4  UP(2,1) */ \
