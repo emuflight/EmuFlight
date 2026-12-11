@@ -79,6 +79,7 @@
 #include "interface/msp.h"
 #include "interface/msp_box.h"
 #include "interface/msp_protocol.h"
+#include "interface/msp_compass.h"
 #include "interface/msp_gps.h"
 #include "interface/msp_reboot.h"
 
@@ -945,7 +946,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         break;
 #ifdef USE_MAG
     case MSP_COMPASS_CONFIG:
-        sbufWriteU16(dst, compassConfig()->mag_declination / 10);
+        sbufWriteU16(dst, mspCompassDeclinationFromStored(compassConfig()->mag_declination));
         break;
 #endif
 #if defined(USE_ESC_SENSOR)
@@ -1706,7 +1707,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
 #endif
 #ifdef USE_MAG
     case MSP_SET_COMPASS_CONFIG:
-        compassConfigMutable()->mag_declination = sbufReadU16(src) * 10;
+        compassConfigMutable()->mag_declination = mspCompassDeclinationToStored((int16_t)sbufReadU16(src));
         break;
 #endif
     case MSP_SET_MOTOR:
