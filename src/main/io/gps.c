@@ -1251,7 +1251,7 @@ typedef struct {
     int8_t elev;                // Elevation in integer degrees
     int16_t azim;               // Azimuth in integer degrees
     int16_t prRes;              // Pseudo range residual in 0.1 metres
-    uint32_t flags;             // bits 0-2: signal quality indicator
+    uint32_t flags;             // bits 0-2 quality indicator, bit 3 svUsed, bits 4-5 health
 } ubx_nav_sat_sv;
 
 typedef struct {
@@ -1570,7 +1570,7 @@ static bool UBLOX_parse_gps(void) {
         for (i = 0; i < count; i++) {
             GPS_svinfo_chn[i] = _buffer.sat.sv[i].gnssId;
             GPS_svinfo_svid[i] = _buffer.sat.sv[i].svId;
-            GPS_svinfo_quality[i] = _buffer.sat.sv[i].flags & 0x07;
+            GPS_svinfo_quality[i] = (uint8_t)_buffer.sat.sv[i].flags; // low flags byte: qualityInd bits 0-2, svUsed bit 3, health bits 4-5, as Betaflight
             GPS_svinfo_cno[i] = _buffer.sat.sv[i].cno;
         }
         for (; i < GPS_SV_MAXSATS_M8N; i++) {

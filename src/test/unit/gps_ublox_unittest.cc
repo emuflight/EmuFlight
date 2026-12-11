@@ -274,7 +274,7 @@ TEST_F(GpsUbloxTest, NavSatFillsSignalTable)
         EXPECT_EQ(6, GPS_svinfo_chn[i]);   // gnssId 6 = GLONASS
         EXPECT_EQ(5 + i, GPS_svinfo_svid[i]);
         EXPECT_EQ(20 + i, GPS_svinfo_cno[i]);
-        EXPECT_EQ(5, GPS_svinfo_quality[i]);
+        EXPECT_EQ(0x0D, GPS_svinfo_quality[i]);   // the low flags byte: qualityInd 5 and svUsed (bit 3), unmasked
     }
     for (int i = 3; i < GPS_SV_MAXSATS_M8N; i++) {   // unused entries: chn 255, the rest 0
         EXPECT_EQ(255, GPS_svinfo_chn[i]);
