@@ -58,3 +58,12 @@ TEST(MspCompassTest, EveryValidStoredValueRoundTrips)
         }
     }
 }
+
+// Stored -1 to -59 minutes (no degrees) keep their sign; the loop above only builds positive values for degree 0.
+TEST(MspCompassTest, NegativeSubDegreeValuesRoundTrip)
+{
+    for (int min = 1; min < 60; min++) {
+        EXPECT_EQ(mspCompassDeclinationToStored(mspCompassDeclinationFromStored((int16_t)-min)), -min) << min;
+        EXPECT_LT(mspCompassDeclinationFromStored((int16_t)-min), 0) << min;
+    }
+}

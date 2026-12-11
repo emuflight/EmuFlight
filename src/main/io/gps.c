@@ -1259,7 +1259,7 @@ typedef struct {
     uint8_t version;
     uint8_t numSvs;             // Number of satellites in the message
     uint16_t reserved;
-    ubx_nav_sat_sv sv[16];      // the message may carry more; only the first 16 are kept
+    ubx_nav_sat_sv sv[GPS_SV_MAXSATS_M8N]; // the message may carry more; only the first GPS_SV_MAXSATS_M8N are kept
 } ubx_nav_sat;
 
 #define UBX_NAV_SAT_HEADER_SIZE 8
