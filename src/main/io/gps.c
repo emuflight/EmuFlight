@@ -907,6 +907,35 @@ typedef struct gpsDataNmea_s {
     uint32_t date;
 } gpsDataNmea_t;
 
+// u-blox sends a second set of GSV sentences with signal ID 0 for satellites in view that are not tracked (empty
+// strength). Both sets count messages from 1, so storing the second set overwrote the tracked satellites.
+// Older receivers use signal ID 0 for all signals: skip it only while a non-zero signal ID set is arriving,
+// and only when no satellite in it has a strength (a signal ID 0 sentence with strength is tracked data).
+static bool nmeaGsvSkipUntrackedSet(uint8_t param, int satsInMessage, uint32_t lastField, const uint8_t *stageCno, uint32_t *splitSetMs, bool *splitSetSeen)
+{
+    if (param <= 4 || ((param - 4) % 4) != 1) {
+        return false; // no signal ID field in this sentence
+    }
+    if (lastField != 0) {
+        *splitSetMs = millis();
+        *splitSetSeen = true;
+        return false;
+    }
+    if (!*splitSetSeen) {
+        return false;
+    }
+    if (cmp32(millis(), *splitSetMs) > NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
+        *splitSetSeen = false; // expired: keep the signed difference from wrapping negative after about 24.9 days
+        return false;
+    }
+    for (int i = 0; i < satsInMessage; i++) {
+        if (stageCno[i] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool gpsNewFrameNMEA(char c) {
     static gpsDataNmea_t gps_Msg;
     uint8_t frameOK = 0;
@@ -1085,27 +1114,8 @@ static bool gpsNewFrameNMEA(char c) {
                 case FRAME_GSV: {
                     // param is one past the last field. Fields 4 to 3+4n hold n satellites; a field after them is the signal ID.
                     int satsInMessage = (param > 4) ? MIN((param - 4) / 4, 4) : 0;
-                    // u-blox sends a second set of GSV sentences with signal ID 0 for satellites in view that are not tracked (empty
-                    // strength). Both sets count messages from 1, so storing the second set overwrote the tracked satellites.
-                    // Older receivers use signal ID 0 for all signals: skip it only while a non-zero signal ID set is arriving,
-                    // and only when no satellite in it has a strength (a signal ID 0 sentence with strength is tracked data).
-                    if (param > 4 && ((param - 4) % 4) == 1) {
-                        if (svLastField != 0) {
-                            svSplitSetMs = millis();
-                            svSplitSetSeen = true;
-                        } else if (svSplitSetSeen) {
-                            if (cmp32(millis(), svSplitSetMs) > NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
-                                svSplitSetSeen = false; // expired: keep the signed difference from wrapping negative after about 24.9 days
-                            } else {
-                                bool tracked = false;
-                                for (int i = 0; i < satsInMessage; i++) {
-                                    tracked = tracked || (svStageCno[i] != 0);
-                                }
-                                if (!tracked) {
-                                    break;
-                                }
-                            }
-                        }
+                    if (nmeaGsvSkipUntrackedSet(param, satsInMessage, svLastField, svStageCno, &svSplitSetMs, &svSplitSetSeen)) {
+                        break;
                     }
                     for (int i = 0; i < satsInMessage; i++) {
                         int slot = 4 * ((int)svMessageNum - 1) + i;
