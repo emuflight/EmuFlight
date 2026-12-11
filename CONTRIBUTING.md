@@ -12,4 +12,4 @@ Please search for existing issues *before* creating new ones.
 
 Please open a discussion or refer to existing pull requests for development guidance.
 
-Start each new `.c` and `.h` file with the license header from `DEFAULT_LICENSE.md`. A file ported from Cleanflight or Betaflight keeps its license text, and its second line reads `This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.`
+Start each new `.c` and `.h` file with the license header from `DEFAULT_LICENSE.md`. A file ported from Cleanflight or Betaflight keeps its license text. Its second line reads `This file is part of EmuFlight. It is derived from <the projects that its license text names>.`
