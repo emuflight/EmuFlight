@@ -44,6 +44,20 @@ static inline void mspGpsWriteRaw(sbuf_t *dst, bool fix, const gpsSolutionData_t
     sbufWriteU16(dst, sol->hdop);
 }
 
+// MSP_GPSSVINFO: entry count, then chn, svid, quality, cno per entry. More than GPS_SV_MAXSATS_LEGACY entries means u-blox NAV-SAT
+// (the Betaflight rule): chn is the gnssId and unused entries have chn 255. The layout and the API version are unchanged.
+static inline void mspGpsWriteSvInfo(sbuf_t *dst)
+{
+    const uint8_t count = MIN(GPS_numCh, GPS_SV_MAXSATS_M8N);
+    sbufWriteU8(dst, count);
+    for (int i = 0; i < count; i++) {
+        sbufWriteU8(dst, GPS_svinfo_chn[i]);
+        sbufWriteU8(dst, GPS_svinfo_svid[i]);
+        sbufWriteU8(dst, GPS_svinfo_quality[i]);
+        sbufWriteU8(dst, GPS_svinfo_cno[i]);
+    }
+}
+
 // MSP_GPS_CONFIG: provider, SBAS mode, auto config, auto baud, then (API 1.55.1, Betaflight 1.43 layout)
 // set-home-point-once and u-blox Galileo.
 static inline void mspGpsWriteConfig(sbuf_t *dst, const gpsConfig_t *config)

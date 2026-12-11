@@ -31,6 +31,14 @@ extern "C" {
 
 #include "gtest/gtest.h"
 
+extern "C" {
+uint8_t GPS_numCh;
+uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS_M8N];
+uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS_M8N];
+uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS_M8N];
+uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS_M8N];
+}
+
 // Byte layouts follow Betaflight MSP_RAW_GPS (1.44 DOP slot) and MSP_GPS_CONFIG (1.43 extension), little endian.
 
 static size_t writeRaw(uint8_t *buf, bool fix, const gpsSolutionData_t &sol)
@@ -172,4 +180,44 @@ TEST(MspGpsTest, ConfigRoundTrip)
     EXPECT_EQ(a.autoBaud, c.autoBaud);
     EXPECT_EQ(a.gps_set_home_point_once, c.gps_set_home_point_once);
     EXPECT_EQ(a.gps_ublox_use_galileo, c.gps_ublox_use_galileo);
+}
+
+// MSP_GPSSVINFO keeps its layout: one count byte, then four bytes per entry. NAV-SAT reports 32 entries (129 bytes, below the 256 byte reply buffer).
+TEST(MspGpsTest, SvInfoReplyLengthFollowsTheEntryCount)
+{
+    uint8_t b[160] = {};
+    sbuf_t dst = {};
+    GPS_numCh = 0;
+    sbufInit(&dst, b, b + sizeof(b));
+    mspGpsWriteSvInfo(&dst);
+    EXPECT_EQ(1, dst.ptr - b);
+    EXPECT_EQ(0, b[0]);
+    GPS_numCh = GPS_SV_MAXSATS_LEGACY;
+    sbufInit(&dst, b, b + sizeof(b));
+    mspGpsWriteSvInfo(&dst);
+    EXPECT_EQ(1 + 4 * 16, dst.ptr - b);
+    GPS_numCh = GPS_SV_MAXSATS_M8N;
+    GPS_svinfo_chn[31] = 255;
+    GPS_svinfo_svid[31] = 0;
+    GPS_svinfo_quality[31] = 3;
+    GPS_svinfo_cno[31] = 44;
+    sbufInit(&dst, b, b + sizeof(b));
+    mspGpsWriteSvInfo(&dst);
+    ASSERT_EQ(129, dst.ptr - b);
+    EXPECT_EQ(32, b[0]);
+    EXPECT_EQ(255, b[1 + 4 * 31]);
+    EXPECT_EQ(3, b[1 + 4 * 31 + 2]);
+    EXPECT_EQ(44, b[1 + 4 * 31 + 3]);
+}
+
+// A count above the array size (a bug elsewhere) must not read past the arrays.
+TEST(MspGpsTest, SvInfoCountIsBoundedByTheArraySize)
+{
+    uint8_t b[300] = {};
+    sbuf_t dst = {};
+    GPS_numCh = 200;
+    sbufInit(&dst, b, b + sizeof(b));
+    mspGpsWriteSvInfo(&dst);
+    EXPECT_EQ(129, dst.ptr - b);
+    EXPECT_EQ(32, b[0]);
 }

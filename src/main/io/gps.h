@@ -163,14 +163,19 @@ extern navigationMode_e nav_mode;          // Navigation mode
 extern gpsData_t gpsData;
 extern gpsSolutionData_t gpsSol;
 
+// NMEA and NAV-SVINFO report at most GPS_SV_MAXSATS_LEGACY satellites and chn is a channel or an index.
+// NAV-SAT always reports GPS_SV_MAXSATS_M8N entries (unused ones have chn 255) and chn is the gnssId.
+#define GPS_SV_MAXSATS_LEGACY 16
+#define GPS_SV_MAXSATS_M8N    32
+
 extern uint8_t GPS_update;                 // it's a binary toogle to distinct a GPS position update
 extern uint32_t GPS_packetCount;
 extern uint32_t GPS_svInfoReceivedCount;
 extern uint8_t GPS_numCh;                  // Number of channels
-extern uint8_t GPS_svinfo_chn[16];         // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
-extern uint8_t GPS_svinfo_svid[16];        // Satellite ID
-extern uint8_t GPS_svinfo_quality[16];     // Bitfield Qualtity
-extern uint8_t GPS_svinfo_cno[16];         // Carrier to Noise Ratio (Signal Strength)
+extern uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS_M8N];     // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
+extern uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS_M8N];    // Satellite ID
+extern uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS_M8N]; // Bitfield Qualtity
+extern uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS_M8N];     // Carrier to Noise Ratio (Signal Strength)
 
 #define GPS_DBHZ_MIN 0
 #define GPS_DBHZ_MAX 55

@@ -180,7 +180,7 @@ TEST_F(GpsNmeaTest, GsvOnlyFromGpTalker)
     EXPECT_EQ(12, GPS_svinfo_svid[0]);
 }
 
-// MSP_GPSSVINFO reads GPS_numCh entries from arrays of GPS_SV_MAXSATS (16). A receiver can report more satellites in view.
+// MSP_GPSSVINFO reads GPS_numCh entries from the first GPS_SV_MAXSATS_LEGACY (16) entries of the arrays. A receiver can report more satellites in view.
 TEST_F(GpsNmeaTest, GsvSatelliteCountCappedAtArraySize)
 {
     GPS_numCh = 0;

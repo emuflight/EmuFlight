@@ -975,13 +975,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         sbufWriteU8(dst, GPS_update & 1);
         break;
     case MSP_GPSSVINFO:
-        sbufWriteU8(dst, GPS_numCh);
-        for (int i = 0; i < GPS_numCh; i++) {
-            sbufWriteU8(dst, GPS_svinfo_chn[i]);
-            sbufWriteU8(dst, GPS_svinfo_svid[i]);
-            sbufWriteU8(dst, GPS_svinfo_quality[i]);
-            sbufWriteU8(dst, GPS_svinfo_cno[i]);
-        }
+        mspGpsWriteSvInfo(dst);
         break;
 #ifdef USE_GPS_RESCUE
     case MSP_GPS_RESCUE:
