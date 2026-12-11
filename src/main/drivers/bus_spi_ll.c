@@ -558,6 +558,7 @@ void spiInternalStartDMA(const extDevice_t *dev)
 
     if (dmaRx) {
         dmaRx->userParam = (uintptr_t)dev;
+        dmaTx->userParam = (uintptr_t)dev;
 
         DMA_CLEAR_FLAG(dmaTx, DMA_IT_HTIF | DMA_IT_TEIF | DMA_IT_TCIF);
         DMA_CLEAR_FLAG(dmaRx, DMA_IT_HTIF | DMA_IT_TEIF | DMA_IT_TCIF);
@@ -572,6 +573,8 @@ void spiInternalStartDMA(const extDevice_t *dev)
          * which fires when Tx FIFO empties while the SPI operation is still in progress.
          */
         LL_EX_DMA_EnableIT_TC(streamRegsRx);
+        LL_EX_DMA_EnableIT_TE(streamRegsRx);
+        LL_EX_DMA_EnableIT_TE(streamRegsTx);
 
         LL_DMA_Init(dmaTx->dma, dmaTx->stream, bus->initTx);
         LL_DMA_Init(dmaRx->dma, dmaRx->stream, bus->initRx);
@@ -595,6 +598,7 @@ void spiInternalStartDMA(const extDevice_t *dev)
         DMA_CLEAR_FLAG(dmaTx, DMA_IT_HTIF | DMA_IT_TEIF | DMA_IT_TCIF);
         LL_DMA_WriteReg(streamRegsTx, CR, 0U);
         LL_EX_DMA_EnableIT_TC(streamRegsTx);
+        LL_EX_DMA_EnableIT_TE(streamRegsTx);
         LL_DMA_Init(dmaTx->dma, dmaTx->stream, bus->initTx);
 #if defined(STM32H7)
         LL_SPI_SetTransferSize(dev->bus->busType_u.spi.instance, bus->curSegment->len);
@@ -644,6 +648,52 @@ void spiInternalStopDMA(const extDevice_t *dev)
         LL_SPI_Disable(instance);
 #endif
     }
+}
+
+// Upper bound for a stream to finish its current beat after EN is cleared.
+#define SPI_DMA_STREAM_STOP_WAIT 1000
+
+static void spiInternalHaltStream(DMA_Stream_TypeDef *stream)
+{
+    // Writing CR clears EN and the stream interrupt enables in one access. Clearing EN alone
+    // does not stop a running stream at once, and the stream then sets TCIF when it stops,
+    // which would raise a completion interrupt for a transfer that was aborted.
+    LL_DMA_WriteReg(stream, CR, 0U);
+
+    for (int i = 0; i < SPI_DMA_STREAM_STOP_WAIT && (stream->CR & DMA_SxCR_EN); i++) {
+        __NOP();
+    }
+}
+
+void spiInternalAbortDMA(const extDevice_t *dev)
+{
+    busDevice_t *bus = dev->bus;
+    SPI_TypeDef *instance = bus->busType_u.spi.instance;
+
+    if (bus->dmaRx) {
+        spiInternalHaltStream((DMA_Stream_TypeDef *)bus->dmaRx->ref);
+    }
+    spiInternalHaltStream((DMA_Stream_TypeDef *)bus->dmaTx->ref);
+    // The stop below clears the Rx flags after the streams have stopped; clear the Tx flags too.
+    DMA_CLEAR_FLAG(bus->dmaTx, DMA_IT_HTIF | DMA_IT_TEIF | DMA_IT_TCIF);
+
+    spiInternalStopDMA(dev);
+
+#if defined(STM32H7)
+    LL_SPI_ClearFlag_EOT(instance);
+    LL_SPI_ClearFlag_OVR(instance);
+    LL_SPI_ClearFlag_UDR(instance);
+    LL_SPI_ClearFlag_MODF(instance);
+#else
+    while (LL_SPI_IsActiveFlag_BSY(instance));
+
+    while (LL_SPI_IsActiveFlag_RXNE(instance)) {
+        LL_SPI_ReceiveData8(instance);
+    }
+
+    // An overrun discards everything received after it until cleared.
+    LL_SPI_ClearFlag_OVR(instance);
+#endif
 }
 
 void spiSetDivisor(SPI_TypeDef *instance, uint16_t divisor) {
