@@ -109,7 +109,8 @@ void vtxUpdateActivatedChannel(void) {
             const vtxChannelActivationCondition_t *vtxChannelActivationCondition = &vtxConfig()->vtxChannelActivationConditions[index];
             if (isRangeActive(vtxChannelActivationCondition->auxChannelIndex, &vtxChannelActivationCondition->range)) {
                 if (!locked) { // once armed, do not change band or channel
-                    if (vtxChannelActivationCondition->band > 0) {
+                    // a band beyond the device band count is not applied
+                    if (vtxChannelActivationCondition->band > 0 && vtxChannelActivationCondition->band <= vtxCommonDevice()->capability.bandCount) {
                         vtxSettingsConfigMutable()->band = vtxChannelActivationCondition->band;
                     }
                     if (vtxChannelActivationCondition->channel > 0) {

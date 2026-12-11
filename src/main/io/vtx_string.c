@@ -27,9 +27,13 @@
 
 #include "build/debug.h"
 
+#include "drivers/vtx_common.h"
+
+#include "io/vtx_string.h"
+
 #if defined(USE_VTX_COMMON)
 
-#define VTX_STRING_BAND_COUNT 5
+#define VTX_STRING_BAND_COUNT VTX_SETTINGS_BAND_COUNT
 #define VTX_STRING_CHAN_COUNT 8
 
 const uint16_t vtx58frequencyTable[VTX_STRING_BAND_COUNT][VTX_STRING_CHAN_COUNT] = {
@@ -38,6 +42,7 @@ const uint16_t vtx58frequencyTable[VTX_STRING_BAND_COUNT][VTX_STRING_CHAN_COUNT]
     { 5705, 5685, 5665, 5645, 5885, 5905, 5925, 5945 }, // Boscam E
     { 5740, 5760, 5780, 5800, 5820, 5840, 5860, 5880 }, // FatShark
     { 5658, 5695, 5732, 5769, 5806, 5843, 5880, 5917 }, // RaceBand
+    { 5362, 5399, 5436, 5473, 5510, 5547, 5584, 5621 }, // LowRace
 };
 
 const char * const vtx58BandNames[] = {
@@ -47,19 +52,23 @@ const char * const vtx58BandNames[] = {
     "BOSCAM E",
     "FATSHARK",
     "RACEBAND",
+    "LOW RACE",
 };
 
-const char vtx58BandLetter[] = "-ABEFR";
+const char vtx58BandLetter[] = "-ABEFRL";
 
 const char * const vtx58ChannelNames[] = {
     "-", "1", "2", "3", "4", "5", "6", "7", "8",
 };
 
-//Converts frequency (in MHz) to band and channel values.
-bool vtx58_Freq2Bandchan(uint16_t freq, uint8_t *pBand, uint8_t *pChannel) {
+// Converts frequency (in MHz) to band and channel values, searching bands 1 to maxBand.
+bool vtx58_Freq2BandchanMax(uint16_t freq, uint8_t maxBand, uint8_t *pBand, uint8_t *pChannel) {
+    if (maxBand > VTX_STRING_BAND_COUNT) {
+        maxBand = VTX_STRING_BAND_COUNT;
+    }
     // Use reverse lookup order so that 5880Mhz
     // get Raceband 7 instead of Fatshark 8.
-    for (int band = VTX_STRING_BAND_COUNT - 1 ; band >= 0 ; band--) {
+    for (int band = maxBand - 1 ; band >= 0 ; band--) {
         for (int channel = 0 ; channel < VTX_STRING_CHAN_COUNT ; channel++) {
             if (vtx58frequencyTable[band][channel] == freq) {
                 *pBand = band + 1;
@@ -73,8 +82,13 @@ bool vtx58_Freq2Bandchan(uint16_t freq, uint8_t *pBand, uint8_t *pChannel) {
     return false;
 }
 
+//Converts frequency (in MHz) to band and channel values.
+bool vtx58_Freq2Bandchan(uint16_t freq, uint8_t *pBand, uint8_t *pChannel) {
+    return vtx58_Freq2BandchanMax(freq, VTX_STRING_BAND_COUNT, pBand, pChannel);
+}
+
 //Converts band and channel values to a frequency (in MHz) value.
-// band:  Band value (1 to 5).
+// band:  Band value (1 to VTX_SETTINGS_BAND_COUNT).
 // channel:  Channel value (1 to 8).
 // Returns frequency value (in MHz), or 0 if band/channel out of range.
 uint16_t vtx58_Bandchan2Freq(uint8_t band, uint8_t channel) {

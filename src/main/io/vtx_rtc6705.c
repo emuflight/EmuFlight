@@ -54,7 +54,7 @@ const char * const rtc6705PowerNames[] = {
 static vtxVTable_t rtc6705VTable;    // Forward
 static vtxDevice_t vtxRTC6705 = {
     .vTable = &rtc6705VTable,
-    .capability.bandCount = VTX_SETTINGS_BAND_COUNT,
+    .capability.bandCount = VTX_RTC6705_BAND_COUNT,
     .capability.channelCount = VTX_SETTINGS_CHANNEL_COUNT,
     .capability.powerCount = VTX_RTC6705_POWER_COUNT,
     .bandNames = (char **)vtx58BandNames,
@@ -123,7 +123,7 @@ static bool vtxRTC6705IsReady(const vtxDevice_t *vtxDevice) {
 
 static void vtxRTC6705SetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t channel) {
     while (!vtxRTC6705CanUpdate());
-    if (band >= 1 && band <= VTX_SETTINGS_BAND_COUNT && channel >= 1 && channel <= VTX_SETTINGS_CHANNEL_COUNT) {
+    if (band >= 1 && band <= VTX_RTC6705_BAND_COUNT && channel >= 1 && channel <= VTX_SETTINGS_CHANNEL_COUNT) {
         // Dynamic power control has no off state, so level 0 still takes a frequency.
         if (ENABLE_RTC6705_DYNAMIC_POWER_CTRL || vtxDevice->powerIndex > 0) {
             vtxDevice->band = band;
