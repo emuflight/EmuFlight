@@ -677,6 +677,12 @@ void gpsInitUblox(void) {
 #endif // USE_GPS_UBLOX
 
 void gpsInitHardware(void) {
+    // the provider can change at run time: the table of the earlier provider must not show under the new one
+    GPS_numCh = 0;
+    memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
+    memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
+    memset(GPS_svinfo_quality, 0, sizeof(GPS_svinfo_quality));
+    memset(GPS_svinfo_cno, 0, sizeof(GPS_svinfo_cno));
     switch (gpsConfig()->provider) {
     case GPS_NMEA:
 #ifdef USE_GPS_NMEA
@@ -1006,9 +1012,15 @@ static bool gpsNewFrameNMEA(char c) {
             // Sentence ID is a two-letter talker (GP, GN, GL, GA, BD ...) plus a three-letter type.
             // A leading 'P' marks a proprietary sentence (for example PGRMC), not a talker.
             if (offset == 5 && string[0] >= 'A' && string[0] <= 'Z' && string[0] != 'P' && string[1] >= 'A' && string[1] <= 'Z') {
-                if (strcmp(&string[2], "GGA") == 0)
+                if (strcmp(&string[2], "GGA") == 0) {
                     gps_frame = FRAME_GGA;
-                else if (strcmp(&string[2], "RMC") == 0)
+                    // a sentence that ends before a field must not publish the value an earlier, cut sentence staged
+                    gps_Msg.latitude = 0;
+                    gps_Msg.longitude = 0;
+                    gps_Msg.numSat = 0;
+                    gps_Msg.altitude = 0;
+                    gps_Msg.hdop = 0;
+                } else if (strcmp(&string[2], "RMC") == 0)
                     gps_frame = FRAME_RMC;
                 else if (strcmp(&string[2], "GSA") == 0) {
                     gps_frame = FRAME_GSA;
@@ -1190,6 +1202,13 @@ static bool gpsNewFrameNMEA(char c) {
                         GPS_svinfo_quality[slot] = 0; // only used by ublox
                     }
                     GPS_numCh = svStageNumCh;
+                    // entries beyond the satellite count are stale: consumers read the arrays directly
+                    for (int slot = GPS_numCh; slot < GPS_SV_MAXSATS_M8N; slot++) {
+                        GPS_svinfo_chn[slot] = 0;
+                        GPS_svinfo_svid[slot] = 0;
+                        GPS_svinfo_quality[slot] = 0;
+                        GPS_svinfo_cno[slot] = 0;
+                    }
                     GPS_svInfoReceivedCount++;
                     break;
                 }
@@ -1339,6 +1358,12 @@ typedef struct {
     uint32_t speed_accuracy;
     uint32_t heading_accuracy;
 } ubx_nav_velned;
+
+// The NAV messages below are fixed size. A checksum-valid shorter frame would leave the rest of the buffer from an earlier message.
+STATIC_ASSERT(sizeof(ubx_nav_posllh) == 28, ubx_nav_posllh_size_must_match_payload);
+STATIC_ASSERT(sizeof(ubx_nav_status) == 16, ubx_nav_status_size_must_match_payload);
+STATIC_ASSERT(sizeof(ubx_nav_solution) == 52, ubx_nav_solution_size_must_match_payload);
+STATIC_ASSERT(sizeof(ubx_nav_velned) == 36, ubx_nav_velned_size_must_match_payload);
 
 typedef struct {
     uint8_t chn;                // Channel number, 255 for SVx not assigned to channel
@@ -1581,7 +1606,7 @@ static bool UBLOX_parse_gps(void) {
     }
     switch (_msg_id) {
     case MSG_POSLLH:
-        if (ubloxPositionFromPvt()) {
+        if (ubloxPositionFromPvt() || _payload_length < sizeof(ubx_nav_posllh)) {
             break;
         }
         *gpsPacketLogChar = LOG_UBLOX_POSLLH;
@@ -1597,7 +1622,7 @@ static bool UBLOX_parse_gps(void) {
         _new_position = true;
         break;
     case MSG_STATUS:
-        if (ubloxPositionFromPvt()) {
+        if (ubloxPositionFromPvt() || _payload_length < sizeof(ubx_nav_status)) {
             break;
         }
         *gpsPacketLogChar = LOG_UBLOX_STATUS;
@@ -1606,12 +1631,14 @@ static bool UBLOX_parse_gps(void) {
             DISABLE_STATE(GPS_FIX);
         break;
     case MSG_SOL:
+        if (_payload_length < sizeof(ubx_nav_solution)) {
+            break;
+        }
         *gpsPacketLogChar = LOG_UBLOX_SOL;
         next_fix = (_buffer.solution.fix_status & NAV_STATUS_FIX_VALID) && (_buffer.solution.fix_type == FIX_3D);
         if (!next_fix)
             DISABLE_STATE(GPS_FIX);
         gpsSol.numSat = _buffer.solution.satellites;
-        gpsSol.hdop = _buffer.solution.position_DOP;
         gpsSol.pdop = _buffer.solution.position_DOP;
 #ifdef USE_RTC_TIME
         //set clock, when gps time is available
@@ -1629,7 +1656,6 @@ static bool UBLOX_parse_gps(void) {
         }
         *gpsPacketLogChar = LOG_UBLOX_SOL;
         gpsSol.numSat = _buffer.pvt.satellites;
-        gpsSol.hdop = _buffer.pvt.position_DOP;
         gpsSol.pdop = _buffer.pvt.position_DOP;
 #ifdef USE_RTC_TIME
         // NAV-SOL (which sets the clock) is off on M9 and later; set it from the fully resolved UTC time here.
@@ -1679,7 +1705,7 @@ static bool UBLOX_parse_gps(void) {
         }
         break;
     case MSG_VELNED:
-        if (ubloxPositionFromPvt()) {
+        if (ubloxPositionFromPvt() || _payload_length < sizeof(ubx_nav_velned)) {
             break;
         }
         *gpsPacketLogChar = LOG_UBLOX_VELNED;
