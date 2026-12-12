@@ -1470,6 +1470,34 @@ TEST_F(GpsUbloxGalileoTest, StateChangeDuringThePollCancelsTheWriteBack)
     EXPECT_TRUE(tx.empty());
 }
 
+// The setting is switched to ON while the OFF path waits for the poll answer: the fixed frame must start at its first byte.
+TEST_F(GpsUbloxGalileoTest, SwitchToOnDuringThePollStartsTheFixedFrameAtByteZero)
+{
+    gpsConfigMutable()->gps_ublox_use_galileo = false;
+    for (int i = 0; i < 4000 && gpsData.state == 3; i++) {
+        gpsInitUblox();
+        bool polled = false;
+        for (const auto &f : gnssFrames()) {
+            polled = polled || f.second == 0;
+        }
+        if (polled) {
+            break;
+        }
+        testMillis += 300;
+    }
+    ASSERT_EQ(1u, gnssFrames().size());
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    const size_t before = tx.size();
+    for (int i = 0; i < 4000 && gpsData.state == 3; i++) {
+        gpsInitUblox();
+        testMillis += 300;
+    }
+    const auto frames = gnssFrames();
+    ASSERT_EQ(2u, frames.size());
+    EXPECT_GE(frames[1].first, before);
+    EXPECT_EQ(0x3Cu, frames[1].second);   // a full fixed 60-byte block that starts with its sync bytes
+}
+
 class GpsUbloxAckTest : public GpsUbloxConfigTest {
 protected:
     // run until the call that enters the message phase; that call sends the first frame, the clock stays at its time

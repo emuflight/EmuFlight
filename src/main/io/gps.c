@@ -336,6 +336,7 @@ static uint32_t ubloxAckSentMs;
 #define UBLOX_CFG_GNSS_HEADER_LENGTH 4
 #define UBLOX_CFG_GNSS_BLOCK_LENGTH 8
 static bool ubloxGnssPollPending;
+static bool ubloxGnssPollActive; // the OFF path owns state_position from the poll until the state is left
 
 // Receiver generation the message set was chosen for; a late MON-VER reply does not change it.
 static ubloxVersion_e ubloxConfigVersion = UBX_VERSION_UNDEF;
@@ -428,6 +429,7 @@ static void gpsSetState(gpsState_e state) {
     ubloxSatInfoOffCount = 0;
     ubloxAckWaiting = false;
     ubloxGnssPollPending = false;
+    ubloxGnssPollActive = false;
 #endif
 }
 
@@ -637,6 +639,13 @@ void gpsInitUblox(void) {
         }
         if (gpsData.messageState == GPS_MESSAGE_STATE_GALILEO) {
             if (gpsConfig()->gps_ublox_use_galileo) {
+                if (ubloxGnssPollActive) {
+                    // the setting was switched to ON while the OFF path owned state_position: drop the poll and start the frame at byte 0
+                    ubloxGnssPollActive = false;
+                    ubloxGnssPollPending = false;
+                    ubloxAckWaiting = false;
+                    gpsData.state_position = 0;
+                }
                 if (gpsData.state_position < sizeof(ubloxGalileoInit)) {
                     serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
                     gpsData.state_position++;
@@ -645,12 +654,14 @@ void gpsInitUblox(void) {
                     gpsData.messageState++;
                 }
             } else if (gpsData.state_position == 0) {
+                ubloxGnssPollActive = true;
                 ubloxGnssPollPending = true;
                 ubloxWriteFrame(0x06, 0x3E, NULL, 0); // CFG-GNSS poll
                 gpsData.state_position = 1;
             } else if (ubloxAckWaiting && millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
                 break; // the receiver has not answered the poll, or the write-back, yet
             } else {
+                ubloxGnssPollActive = false;
                 ubloxGnssPollPending = false;
                 ubloxAckWaiting = false;
                 gpsData.state_position = 0;
