@@ -692,3 +692,18 @@ TEST_F(GpsNmeaTest, GsvClearsEntriesBeyondTheSatelliteCount)
     EXPECT_EQ(0, GPS_svinfo_cno[10]);
     EXPECT_EQ(5, GPS_svinfo_cno[6]);   // inside the count: left for the sentences that fill it
 }
+
+// A three-sentence GSV cycle with 10 satellites in view: every slot of the cycle stays filled, the slots after it are cleared.
+TEST_F(GpsNmeaTest, GsvCycleKeepsEverySlotInsideTheCount)
+{
+    GPS_svinfo_svid[12] = 99;   // stale entry beyond the count
+    testGpsNmeaFeed(frame("GPGSV,3,1,10,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33").c_str());
+    testGpsNmeaFeed(frame("GPGSV,3,2,10,05,10,100,34,06,10,100,35,07,10,100,36,08,10,100,37").c_str());
+    testGpsNmeaFeed(frame("GPGSV,3,3,10,09,10,100,38,10,10,100,39").c_str());
+    EXPECT_EQ(10, GPS_numCh);
+    for (int slot = 0; slot < 10; slot++) {
+        EXPECT_EQ(slot + 1, GPS_svinfo_svid[slot]) << slot;
+        EXPECT_EQ(30 + slot, GPS_svinfo_cno[slot]) << slot;
+    }
+    EXPECT_EQ(0, GPS_svinfo_svid[12]);
+}

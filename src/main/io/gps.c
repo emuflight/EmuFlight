@@ -677,7 +677,9 @@ void gpsInitUblox(void) {
 #endif // USE_GPS_UBLOX
 
 void gpsInitHardware(void) {
-    // the provider can change at run time: the table of the earlier provider must not show under the new one
+    // the provider can change at run time: the DOP values and the table of the earlier provider must not show under the new one
+    gpsSol.hdop = 0;
+    gpsSol.pdop = 0;
     GPS_numCh = 0;
     memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
     memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
