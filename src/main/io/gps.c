@@ -121,16 +121,17 @@ typedef struct gpsInitData_s {
     uint8_t baudrateIndex; // see baudRate_e
     const char *ubx;
     const char *mtk;
+    const char *ubxNmea; // PUBX,41 with the UBX and NMEA output protocols both on, for NMEA mode
 } gpsInitData_t;
 
 // NMEA will cycle through these until valid data is received
 static const gpsInitData_t gpsInitData[] = {
-    { GPS_BAUDRATE_115200,  BAUD_115200, "$PUBX,41,1,0003,0001,115200,0*1E\r\n", "$PMTK251,115200*1F\r\n" },
-    { GPS_BAUDRATE_57600,    BAUD_57600, "$PUBX,41,1,0003,0001,57600,0*2D\r\n", "$PMTK251,57600*2C\r\n" },
-    { GPS_BAUDRATE_38400,    BAUD_38400, "$PUBX,41,1,0003,0001,38400,0*26\r\n", "$PMTK251,38400*27\r\n" },
-    { GPS_BAUDRATE_19200,    BAUD_19200, "$PUBX,41,1,0003,0001,19200,0*23\r\n", "$PMTK251,19200*22\r\n" },
+    { GPS_BAUDRATE_115200,  BAUD_115200, "$PUBX,41,1,0003,0001,115200,0*1E\r\n", "$PMTK251,115200*1F\r\n" , "$PUBX,41,1,0003,0003,115200,0*1C\r\n" },
+    { GPS_BAUDRATE_57600,    BAUD_57600, "$PUBX,41,1,0003,0001,57600,0*2D\r\n", "$PMTK251,57600*2C\r\n" , "$PUBX,41,1,0003,0003,57600,0*2F\r\n" },
+    { GPS_BAUDRATE_38400,    BAUD_38400, "$PUBX,41,1,0003,0001,38400,0*26\r\n", "$PMTK251,38400*27\r\n" , "$PUBX,41,1,0003,0003,38400,0*24\r\n" },
+    { GPS_BAUDRATE_19200,    BAUD_19200, "$PUBX,41,1,0003,0001,19200,0*23\r\n", "$PMTK251,19200*22\r\n" , "$PUBX,41,1,0003,0003,19200,0*21\r\n" },
     // 9600 is not enough for 5Hz updates - leave for compatibility to dumb NMEA that only runs at this speed
-    { GPS_BAUDRATE_9600,      BAUD_9600, "$PUBX,41,1,0003,0001,9600,0*16\r\n", "" }
+    { GPS_BAUDRATE_9600,      BAUD_9600, "$PUBX,41,1,0003,0001,9600,0*16\r\n", "", "$PUBX,41,1,0003,0003,9600,0*14\r\n" }
 };
 
 #define GPS_INIT_DATA_ENTRY_COUNT (sizeof(gpsInitData) / sizeof(gpsInitData[0]))
@@ -308,10 +309,12 @@ static const uint32_t ubloxNmeaOffKeys[] = {
     0x209100b1, // VTG
 };
 
-// A receiver that ran in UBX mode has the sentences above switched off in its RAM layer. The RAM layer is lost only on a
+// A receiver that ran in UBX mode has two things changed in its RAM layer: the UART output protocol is UBX only (the
+// PUBX,41 string of gpsInitData, outProto 0001) and the sentences above are switched off. The RAM layer is lost only on a
 // power cycle, a hardware reset or a complete controlled software reset (u-blox M10 SPG 5.10 interface description,
-// "Configuration"), so NMEA mode turns the sentences the parser reads back on: CFG-VALSET for M9 and later (rate 1, the
-// default) and the legacy CFG-MSG for M8 and earlier. A receiver ignores the frame it does not know.
+// "Configuration"), so NMEA mode first sends PUBX,41 with outProto 0003 (UBX and NMEA; documented for M8 and M10), then turns
+// the sentences the parser reads back on: CFG-VALSET for M9 and later (rate 1, the default) and the legacy CFG-MSG for M8
+// and earlier. A receiver ignores the string or frame it does not know.
 static const uint32_t ubloxNmeaOnKeys[] = {
     0x209100bb, // GGA
     0x209100c0, // GSA
@@ -319,7 +322,7 @@ static const uint32_t ubloxNmeaOnKeys[] = {
     0x209100ac, // RMC
 };
 static const uint8_t ubloxNmeaOnMsgIds[] = { 0x00, 0x02, 0x03, 0x04 }; // NMEA message ids of the same sentences, class 0xF0
-#define UBLOX_NMEA_ON_FRAME_COUNT (ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds))
+#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) // the PUBX,41 string, then the frames
 
 #define UBLOX_CLASS_NAV 0x01
 #define UBLOX_CLASS_MON 0x0A
@@ -512,13 +515,16 @@ void gpsInitNmea(void) {
     case GPS_CHANGE_BAUD:
 #if !defined(GPS_NMEA_TX_ONLY)
 #ifdef USE_GPS_UBLOX
-        // turn the NMEA sentences back on for a u-blox receiver that ran in UBX mode: one frame per call, no delay
-        if (gpsData.state_position >= 2 && gpsData.state_position < 2 + UBLOX_NMEA_ON_FRAME_COUNT) {
+        // turn NMEA output back on for a u-blox receiver that ran in UBX mode: one step per call, no delay
+        if (gpsData.state_position >= 2 && gpsData.state_position < 2 + UBLOX_NMEA_ON_STEP_COUNT) {
             if (gpsConfig()->autoConfig != GPS_AUTOCONFIG_ON) {
-                gpsData.state_position = 2 + UBLOX_NMEA_ON_FRAME_COUNT;
+                gpsData.state_position = 2 + UBLOX_NMEA_ON_STEP_COUNT;
             } else if (isSerialTransmitBufferEmpty(gpsPort)) {
-                const size_t frame = gpsData.state_position - 2;
-                if (frame < ARRAYLEN(ubloxNmeaOnKeys)) {
+                const size_t step = gpsData.state_position - 2;
+                const size_t frame = step ? step - 1 : 0;
+                if (step == 0) {
+                    serialPrint(gpsPort, gpsInitData[gpsData.baudrateIndex].ubxNmea); // outProto 0003: UBX and NMEA on UART1
+                } else if (frame < ARRAYLEN(ubloxNmeaOnKeys)) {
                     const uint32_t key = ubloxNmeaOnKeys[frame];
                     const uint8_t payload[UBLOX_CFG_VALSET_PAYLOAD_LENGTH] = {
                         0x00, 0x01, 0x00, 0x00, // version 0, layer RAM

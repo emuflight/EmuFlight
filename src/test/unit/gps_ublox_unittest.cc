@@ -257,6 +257,7 @@ extern "C" {
     baudRate_e lookupBaudRateIndex(uint32_t) { return BAUD_AUTO; }
     void serialPassthrough(serialPort_t *, serialPort_t *, serialConsumer *, serialConsumer *) {}
     std::vector<uint8_t> *testTx = NULL;
+    std::string testPrinted;   // text written with serialPrint
     void serialWrite(serialPort_t *, uint8_t c) { if (testTx) testTx->push_back(c); }
     uint32_t serialRxBytesWaiting(const serialPort_t *) { return 0; }
     uint8_t serialRead(serialPort_t *) { return 0; }
@@ -266,7 +267,7 @@ extern "C" {
     int tfp_sprintf(char *, const char *, ...) { return 0; }
     bool testTxBusy = false;
     bool isSerialTransmitBufferEmpty(const serialPort_t *) { return !testTxBusy; }
-    void serialPrint(serialPort_t *, const char *) {}
+    void serialPrint(serialPort_t *, const char *text) { testPrinted += text; }
     uint32_t serialGetBaudRate(serialPort_t *) { return 0; }
 }
 
@@ -608,6 +609,7 @@ protected:
     void SetUp() override {
         GpsUbloxTest::SetUp();
         tx.clear();
+        testPrinted.clear();
         testTx = &tx;
         testMillis = 0;
         gpsConfigMutable()->autoConfig = GPS_AUTOCONFIG_ON;
@@ -785,6 +787,8 @@ TEST_F(GpsUbloxConfigTest, NmeaModeTurnsTheParsedSentencesBackOn)
 {
     runNmeaInit();
     EXPECT_EQ(4, gpsData.state);                  // GPS_RECEIVING_DATA
+    // the UART output protocol was left at UBX only by the UBX mode string: outProto 0003 puts NMEA back (checksum 1C)
+    EXPECT_EQ("$PUBX,41,1,0003,0003,115200,0*1C\r\n", testPrinted);
     for (uint32_t key : {0x209100bb, 0x209100c0, 0x209100c5, 0x209100ac}) {   // GGA, GSA, GSV, RMC
         EXPECT_EQ(1, valsetRateOf(key)) << std::hex << key;
     }
@@ -805,6 +809,7 @@ TEST_F(GpsUbloxConfigTest, NmeaModeSendsNothingWithAutoConfigOff)
     runNmeaInit();
     EXPECT_EQ(4, gpsData.state);
     EXPECT_TRUE(tx.empty());
+    EXPECT_TRUE(testPrinted.empty());
 }
 
 TEST_F(GpsUbloxConfigTest, NmeaModeWaitsForTheTransmitBuffer)
@@ -814,6 +819,7 @@ TEST_F(GpsUbloxConfigTest, NmeaModeWaitsForTheTransmitBuffer)
     gpsData.state_position = 2;
     for (int i = 0; i < 20; i++) { gpsInitNmea(); testMillis += 300; }
     EXPECT_TRUE(tx.empty());
+    EXPECT_TRUE(testPrinted.empty());
     EXPECT_EQ(2, gpsData.state);
     testTxBusy = false;
     runNmeaInit();
