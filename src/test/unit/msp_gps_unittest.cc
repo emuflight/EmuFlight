@@ -182,8 +182,20 @@ TEST(MspGpsTest, ConfigRoundTrip)
     EXPECT_EQ(a.gps_ublox_use_galileo, c.gps_ublox_use_galileo);
 }
 
+// The satellite count and the four arrays are globals; each test of the satellite reply starts from cleared state.
+class MspGpsSvInfoTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        GPS_numCh = 0;
+        memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
+        memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
+        memset(GPS_svinfo_quality, 0, sizeof(GPS_svinfo_quality));
+        memset(GPS_svinfo_cno, 0, sizeof(GPS_svinfo_cno));
+    }
+};
+
 // MSP_GPSSVINFO keeps its layout: one count byte, then four bytes per entry. NAV-SAT reports 32 entries (129 bytes, below the 256 byte reply buffer).
-TEST(MspGpsTest, SvInfoReplyLengthFollowsTheEntryCount)
+TEST_F(MspGpsSvInfoTest, SvInfoReplyLengthFollowsTheEntryCount)
 {
     uint8_t b[160] = {};
     sbuf_t dst = {};
@@ -211,7 +223,7 @@ TEST(MspGpsTest, SvInfoReplyLengthFollowsTheEntryCount)
 }
 
 // A count above the array size (a bug elsewhere) must not read past the arrays.
-TEST(MspGpsTest, SvInfoCountIsBoundedByTheArraySize)
+TEST_F(MspGpsSvInfoTest, SvInfoCountIsBoundedByTheArraySize)
 {
     uint8_t b[300] = {};
     sbuf_t dst = {};
