@@ -660,6 +660,18 @@ protected:
         }
         return -1;
     }
+    // number of CFG-VALSET frames (RAM layer, one key) for the key
+    int valsetFrameCount(uint32_t key) const {
+        int n = 0;
+        for (size_t i = 0; i + 17 <= tx.size(); i++) {
+            if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A &&
+                tx[i + 4] == 0x09 && tx[i + 5] == 0x00 && tx[i + 6] == 0x00 && tx[i + 7] == 0x01) {
+                const uint32_t k = tx[i + 10] | (tx[i + 11] << 8) | (tx[i + 12] << 16) | ((uint32_t)tx[i + 13] << 24);
+                if (k == key) n++;
+            }
+        }
+        return n;
+    }
     // number of UBX-CFG-PMS frames with a valid checksum, 8 byte payload and powerSetupValue 0 (full power)
     int pmsFrames() const {
         int n = 0;
@@ -784,6 +796,7 @@ TEST_F(GpsUbloxConfigTest, M10AndM9SendFullPowerWithValset)
         gpsData.platformVersion = UBX_VERSION_UNDEF;
         run(hw);
         EXPECT_EQ(0, valsetRateOf(0x20d00001)) << hw;
+        EXPECT_EQ(1, valsetFrameCount(0x20d00001)) << hw;   // once per configure pass
         EXPECT_EQ(0, pmsFrames()) << hw;
     }
 }
