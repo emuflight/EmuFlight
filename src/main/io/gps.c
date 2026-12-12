@@ -777,6 +777,7 @@ bool gpsNewFrame(uint8_t c) {
 // GGA fix quality alone also reports a 2D fix. GSA field 2 tells 2D from 3D; a receiver that sends no GSA
 // for this long is judged by the GGA quality alone.
 #define NMEA_FIX_MODE_TIMEOUT_MS 2000
+#define NMEA_GSV_SPLIT_SET_TIMEOUT_MS 2000 // a signal ID 0 set is skipped for this long after a non-zero signal ID set
 enum {
     NMEA_FIX_MODE_UNKNOWN = 0,
     NMEA_FIX_MODE_NONE,
@@ -906,15 +907,46 @@ typedef struct gpsDataNmea_s {
     uint32_t date;
 } gpsDataNmea_t;
 
+// u-blox sends a second set of GSV sentences with signal ID 0 for satellites in view that are not tracked (empty
+// strength). Both sets count messages from 1, so storing the second set overwrote the tracked satellites.
+// Older receivers use signal ID 0 for all signals: skip it only while a non-zero signal ID set is arriving,
+// and only when no satellite in it has a strength (a signal ID 0 sentence with strength is tracked data).
+static bool nmeaGsvSkipUntrackedSet(uint8_t param, int satsInMessage, uint32_t lastField, const uint8_t *stageCno, uint32_t *splitSetMs, bool *splitSetSeen)
+{
+    if (param <= 4 || ((param - 4) % 4) != 1) {
+        return false; // no signal ID field in this sentence
+    }
+    if (lastField != 0) {
+        *splitSetMs = millis();
+        *splitSetSeen = true;
+        return false;
+    }
+    if (!*splitSetSeen) {
+        return false;
+    }
+    if ((uint32_t)(millis() - *splitSetMs) > NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
+        *splitSetSeen = false; // expired; the unsigned difference stays valid across a millis() wrap
+        return false;
+    }
+    for (int i = 0; i < satsInMessage; i++) {
+        if (stageCno[i] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool gpsNewFrameNMEA(char c) {
     static gpsDataNmea_t gps_Msg;
     uint8_t frameOK = 0;
     static uint8_t param = 0, offset = 0, parity = 0;
     static char string[16];
     static uint8_t checksum_param, gps_frame = NO_FRAME;
-    static uint8_t svMessageNum = 0;
+    static uint8_t svMessageNum = 0, svStageNumCh = 0;
+    static uint32_t svLastField = 0, svSplitSetMs = 0;
+    static bool svSplitSetSeen = false;
+    static uint8_t svStageSvid[4], svStageCno[4];
     uint8_t svPacketIdx = 0, svSatParam = 0;
-    int svSatNum = 0;
     switch (c) {
     case '$':
         param = 0;
@@ -942,6 +974,11 @@ static bool gpsNewFrameNMEA(char c) {
             // A sentence that ends before its fix field must not reuse the last sentence's value.
             gps_Msg.fixReported = false;
             gps_Msg.fixMode = NMEA_FIX_MODE_UNKNOWN;
+            svMessageNum = 0;
+            svStageNumCh = 0;
+            svLastField = 0;
+            memset(svStageSvid, 0, sizeof(svStageSvid));
+            memset(svStageCno, 0, sizeof(svStageCno));
         }
         switch (gps_frame) {
         case FRAME_GGA:        //************* GPGGA FRAME parsing
@@ -1000,6 +1037,7 @@ static bool gpsNewFrameNMEA(char c) {
             }
             break;
         case FRAME_GSV:
+            // Values are staged and stored only after the checksum passes (see the checksum switch below).
             switch (param) {
             /*case 1:
                   // Total number of messages of this type in this cycle
@@ -1010,21 +1048,20 @@ static bool gpsNewFrameNMEA(char c) {
                 break;
             case 3:
                 // Total number of SVs visible
-                GPS_numCh = MIN(grab_fields(string, 0), (uint32_t)GPS_SV_MAXSATS); // MSP_GPSSVINFO reads GPS_numCh array entries
+                svStageNumCh = MIN(grab_fields(string, 0), (uint32_t)GPS_SV_MAXSATS); // MSP_GPSSVINFO reads GPS_numCh array entries
                 break;
             }
             if (param < 4)
                 break;
+            svLastField = grab_fields(string, 0); // the last field of the sentence may be the NMEA 4.10 signal ID
             svPacketIdx = (param - 4) / 4 + 1; // satellite number in packet, 1-4
-            svSatNum    = svPacketIdx + (4 * (svMessageNum - 1)); // global satellite number
+            if (svPacketIdx > 4)
+                break; // NMEA 4.10 and later: signal ID after the satellites, not a satellite field
             svSatParam  = param - 3 - (4 * (svPacketIdx - 1)); // parameter number for satellite
-            if (svSatNum < 1 || svSatNum > GPS_SV_MAXSATS)
-                break;
             switch (svSatParam) {
             case 1:
                 // SV PRN number
-                GPS_svinfo_chn[svSatNum - 1]  = svSatNum;
-                GPS_svinfo_svid[svSatNum - 1] = grab_fields(string, 0);
+                svStageSvid[svPacketIdx - 1] = grab_fields(string, 0);
                 break;
             /*case 2:
                   // Elevation, in degrees, 90 maximum
@@ -1034,11 +1071,9 @@ static bool gpsNewFrameNMEA(char c) {
                   break; */
             case 4:
                 // SNR, 00 through 99 dB (null when not tracking)
-                GPS_svinfo_cno[svSatNum - 1] = grab_fields(string, 0);
-                GPS_svinfo_quality[svSatNum - 1] = 0; // only used by ublox
+                svStageCno[svPacketIdx - 1] = grab_fields(string, 0);
                 break;
             }
-            GPS_svInfoReceivedCount++;
             break;
         }
         param++;
@@ -1076,6 +1111,25 @@ static bool gpsNewFrameNMEA(char c) {
                         gpsSol.hdop = gps_Msg.hdop;
                     }
                     break;
+                case FRAME_GSV: {
+                    // param is one past the last field. Fields 4 to 3+4n hold n satellites; a field after them is the signal ID.
+                    int satsInMessage = (param > 4) ? MIN((param - 4) / 4, 4) : 0;
+                    if (nmeaGsvSkipUntrackedSet(param, satsInMessage, svLastField, svStageCno, &svSplitSetMs, &svSplitSetSeen)) {
+                        break;
+                    }
+                    for (int i = 0; i < satsInMessage; i++) {
+                        int slot = 4 * ((int)svMessageNum - 1) + i;
+                        if (svMessageNum < 1 || slot >= GPS_SV_MAXSATS)
+                            break;
+                        GPS_svinfo_chn[slot] = slot + 1;
+                        GPS_svinfo_svid[slot] = svStageSvid[i];
+                        GPS_svinfo_cno[slot] = svStageCno[i];
+                        GPS_svinfo_quality[slot] = 0; // only used by ublox
+                    }
+                    GPS_numCh = svStageNumCh;
+                    GPS_svInfoReceivedCount++;
+                    break;
+                }
                 case FRAME_GSA:
                     nmeaFixMode = gps_Msg.fixMode;
                     nmeaFixModeTimeMs = millis();
