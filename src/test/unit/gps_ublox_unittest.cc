@@ -660,6 +660,22 @@ protected:
         }
         return -1;
     }
+    // number of UBX-CFG-PMS frames with a valid checksum, 8 byte payload and powerSetupValue 0 (full power)
+    int pmsFrames() const {
+        int n = 0;
+        for (size_t i = 0; i + 16 <= tx.size(); i++) {
+            if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x86 && tx[i + 4] == 0x08 && tx[i + 5] == 0x00) {
+                uint8_t a = 0, b = 0;
+                for (size_t k = 2; k < 14; k++) { a += tx[i + k]; b += a; }
+                EXPECT_EQ(a, tx[i + 14]);
+                EXPECT_EQ(b, tx[i + 15]);
+                EXPECT_EQ(0, tx[i + 6]);   // version
+                EXPECT_EQ(0, tx[i + 7]);   // powerSetupValue: full power
+                n++;
+            }
+        }
+        return n;
+    }
     int pollCount() const {
         static const uint8_t poll[] = {0xB5, 0x62, 0x0A, 0x04, 0x00, 0x00, 0x0E, 0x34};
         int n = 0;
@@ -715,7 +731,7 @@ TEST_F(GpsUbloxConfigTest, ValsetFramesHaveVersionZeroRamLayerAndZeroReservedByt
             EXPECT_EQ(0x00, tx[i + 9]);   // reserved
         }
     }
-    EXPECT_EQ(5 + 6, frames);   // five NAV rates and six NMEA sentences
+    EXPECT_EQ(5 + 6 + 1, frames);   // five NAV rates, six NMEA sentences and the power mode
 }
 
 // NMEA sentences off on M9 and later: CFG-VALSET, RAM layer, value 0; keys per the u-blox interface description
@@ -752,6 +768,45 @@ TEST_F(GpsUbloxConfigTest, M8AndEarlierSendNoNmeaValset)
         for (uint32_t key : {0x209100bb, 0x209100ca, 0x209100c0, 0x209100c5, 0x209100ac, 0x209100b1}) {
             EXPECT_EQ(-1, valsetRateOf(key)) << (hw ? hw : "silent") << " " << std::hex << key;
         }
+    }
+}
+
+// Full power after configuration: CFG-VALSET CFG-PM-OPERATEMODE (key 0x20d00001, E1, 0 = full) on M9 and later,
+// UBX-CFG-PMS (powerSetupValue 0 = full) on M8, nothing on M7 and earlier or an unidentified receiver.
+TEST_F(GpsUbloxConfigTest, M10AndM9SendFullPowerWithValset)
+{
+    for (const char *hw : {"000A0000", "00190000"}) {
+        tx.clear();
+        gpsInit();
+        gpsData.state = 3;
+        gpsData.state_position = 0;
+        gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
+        gpsData.platformVersion = UBX_VERSION_UNDEF;
+        run(hw);
+        EXPECT_EQ(0, valsetRateOf(0x20d00001)) << hw;
+        EXPECT_EQ(0, pmsFrames()) << hw;
+    }
+}
+
+TEST_F(GpsUbloxConfigTest, M8SendsFullPowerWithCfgPms)
+{
+    run("00080000");
+    EXPECT_EQ(1, pmsFrames());
+    EXPECT_EQ(-1, valsetRateOf(0x20d00001));
+}
+
+TEST_F(GpsUbloxConfigTest, M7AndEarlierAndUnidentifiedReceiversGetNoPowerMode)
+{
+    for (const char *hw : {"00070000", "00040007", "00040005", (const char *)NULL}) {
+        tx.clear();
+        gpsInit();
+        gpsData.state = 3;
+        gpsData.state_position = 0;
+        gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
+        gpsData.platformVersion = UBX_VERSION_UNDEF;
+        run(hw);
+        EXPECT_EQ(-1, valsetRateOf(0x20d00001)) << (hw ? hw : "silent");
+        EXPECT_EQ(0, pmsFrames()) << (hw ? hw : "silent");
     }
 }
 
