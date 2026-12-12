@@ -989,6 +989,12 @@ static bool gpsNewFrameNMEA(char c) {
         break;
     case ',':
     case '*':
+        if (checksum_param) {
+            // a delimiter after the checksum star: the sentence is malformed, drop its frame type
+            gps_frame = NO_FRAME;
+            offset = 0;
+            break;
+        }
         string[offset] = 0;
         if (param == 0) {       //frame identification
             gps_frame = NO_FRAME;

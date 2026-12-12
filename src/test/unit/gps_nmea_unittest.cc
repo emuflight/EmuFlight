@@ -367,6 +367,16 @@ TEST_F(GpsNmeaTest, MissingChecksumDigitsAreRejected)
     EXPECT_EQ(0, gpsSol.pdop);
 }
 
+// A second star or a comma after the checksum star must not restart the digit count: "**10" ends with digits that
+// equal the parity.
+TEST_F(GpsNmeaTest, DelimiterAfterTheChecksumStarRejectsTheSentence)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10**10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*,10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
 // The next complete sentence after an interrupted one is accepted.
 TEST_F(GpsNmeaTest, SentenceAfterAnInterruptedOneIsAccepted)
 {
