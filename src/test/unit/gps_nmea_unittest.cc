@@ -261,12 +261,13 @@ TEST_F(GpsNmeaTest, GsvSignalIdIsNotASatellite)
     EXPECT_EQ(0, GPS_svinfo_svid[4]);
     EXPECT_EQ(0, GPS_svinfo_chn[4]);
     // Two satellites then signal ID 1: the ID sits where satellite 3 would start.
-    testGpsNmeaFeed(frame("GPGSV,3,3,09,21,10,100,20,22,10,100,21,1").c_str());
+    // 10 satellites in view: message 3 holds the 9th and 10th (slots 8 and 9).
+    testGpsNmeaFeed(frame("GPGSV,3,3,10,21,10,100,20,22,10,100,21,1").c_str());
     EXPECT_EQ(21, GPS_svinfo_svid[8]);
     EXPECT_EQ(22, GPS_svinfo_svid[9]);
     EXPECT_EQ(21, GPS_svinfo_cno[9]);
     EXPECT_EQ(0, GPS_svinfo_svid[10]);
-    EXPECT_EQ(9, GPS_numCh);
+    EXPECT_EQ(10, GPS_numCh);
 }
 
 // u-blox sends two GSV sets per epoch: signal ID 1 (tracked, with strength) and signal ID 0 (in view, not tracked, empty strength).
@@ -663,4 +664,31 @@ TEST_F(GpsNmeaTest, TruncatedGgaDoesNotKeepEarlierQuality)
     ASSERT_TRUE(testGpsNmeaFix());
     testGpsNmeaFeed(frame("GPGGA,123519,4807.038,N,01131.000,E").c_str());
     EXPECT_FALSE(testGpsNmeaFix());
+}
+
+// A GGA cut inside a field, then a complete GGA that ends before the satellite, HDOP and altitude fields: the second
+// sentence must not publish what the cut one staged.
+TEST_F(GpsNmeaTest, ShortGgaAfterCutGgaDoesNotPublishStagedFields)
+{
+    testGpsNmeaFeed("$GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4");   // no checksum, no line end
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1").c_str());
+    ASSERT_TRUE(testGpsNmeaFix());
+    EXPECT_EQ(0, gpsSol.numSat);
+    EXPECT_EQ(0, gpsSol.hdop);
+    EXPECT_EQ(0, gpsSol.llh.alt);
+}
+
+// Entries beyond the satellite count of the latest GSV are stale: the OLED dashboard reads the arrays directly.
+TEST_F(GpsNmeaTest, GsvClearsEntriesBeyondTheSatelliteCount)
+{
+    GPS_svinfo_chn[10] = 11;
+    GPS_svinfo_svid[10] = 9;
+    GPS_svinfo_cno[10] = 40;
+    GPS_svinfo_cno[6] = 5;
+    testGpsNmeaFeed(frame("GPGSV,1,1,07,12,10,100,30").c_str());
+    EXPECT_EQ(7, GPS_numCh);
+    EXPECT_EQ(0, GPS_svinfo_chn[10]);
+    EXPECT_EQ(0, GPS_svinfo_svid[10]);
+    EXPECT_EQ(0, GPS_svinfo_cno[10]);
+    EXPECT_EQ(5, GPS_svinfo_cno[6]);   // inside the count: left for the sentences that fill it
 }

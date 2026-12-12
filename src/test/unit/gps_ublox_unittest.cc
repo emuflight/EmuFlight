@@ -157,11 +157,12 @@ protected:
     }
 };
 
-TEST_F(GpsUbloxTest, NavPvtSetsSatelliteCountAndDop)
+TEST_F(GpsUbloxTest, NavPvtSetsSatelliteCountAndPositionDop)
 {
+    gpsSol.hdop = 99;         // u-blox carries the position DOP only: the horizontal DOP stays as it was
     feed(ubxFrame(0x01, 0x07, navPvtPayload(14, 123)));
     EXPECT_EQ(14, gpsSol.numSat);
-    EXPECT_EQ(123, gpsSol.hdop);
+    EXPECT_EQ(99, gpsSol.hdop);
     EXPECT_EQ(123, gpsSol.pdop);
 }
 
@@ -205,7 +206,6 @@ TEST_F(GpsUbloxTest, NavPvt84ByteU7VariantIsAccepted)
     p.resize(84);             // u-blox 7 NAV-PVT length per its protocol spec
     feed(ubxFrame(0x01, 0x07, p));
     EXPECT_EQ(9, gpsSol.numSat);
-    EXPECT_EQ(77, gpsSol.hdop);
     EXPECT_EQ(77, gpsSol.pdop);
 }
 
@@ -229,10 +229,22 @@ TEST_F(GpsUbloxTest, MessageId7InOtherClassIsIgnored)
 
 TEST_F(GpsUbloxTest, NavSolStillSetsSatelliteCount)
 {
+    gpsSol.hdop = 99;
     feed(ubxFrame(0x01, 0x06, navSolPayload(8, 150)));
     EXPECT_EQ(8, gpsSol.numSat);
-    EXPECT_EQ(150, gpsSol.hdop);
+    EXPECT_EQ(99, gpsSol.hdop);
     EXPECT_EQ(150, gpsSol.pdop);
+}
+
+TEST_F(GpsUbloxTest, NavSolOneByteShortIsRejected)
+{
+    std::vector<uint8_t> p = navSolPayload(8, 150);
+    p.resize(51);             // the NAV-SOL payload is 52 bytes: a shorter frame would leave stale bytes in numSV and pDOP
+    gpsSol.numSat = 3;
+    gpsSol.pdop = 7;
+    feed(ubxFrame(0x01, 0x06, p));
+    EXPECT_EQ(3, gpsSol.numSat);
+    EXPECT_EQ(7, gpsSol.pdop);
 }
 
 // Stubs
@@ -1106,7 +1118,7 @@ TEST_F(GpsUbloxPvtPositionTest, NavPvtSetsPositionVelocityAndFix)
     EXPECT_EQ(567, gpsSol.groundSpeed);        // mm/s to cm/s
     EXPECT_EQ(1234, gpsSol.groundCourse);      // 123.45678 deg to deg * 10
     EXPECT_EQ(12, gpsSol.numSat);
-    EXPECT_EQ(150, gpsSol.hdop);
+    EXPECT_EQ(150, gpsSol.pdop);
     EXPECT_TRUE(stateFlags & GPS_FIX);
 }
 

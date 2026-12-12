@@ -134,6 +134,36 @@ TEST(MspGpsTest, SetConfigWithFourBytesLeavesTheLaterSettingsAlone)
     EXPECT_EQ(1, cfg.gps_ublox_use_galileo);
 }
 
+TEST(MspGpsTest, SetConfigShorterThanFourBytesChangesNothing)
+{
+    gpsConfig_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    cfg.provider = GPS_UBLOX;
+    cfg.sbasMode = SBAS_WAAS;
+    cfg.autoConfig = GPS_AUTOCONFIG_ON;
+    cfg.autoBaud = GPS_AUTOBAUD_ON;
+    for (size_t length = 0; length < 4; length++) {
+        uint8_t in[4] = {GPS_NMEA, SBAS_AUTO, GPS_AUTOCONFIG_OFF, GPS_AUTOBAUD_OFF};
+        sbuf_t src = {};
+        sbufInit(&src, in, in + length);
+        EXPECT_FALSE(mspGpsReadConfig(&src, &cfg));
+        EXPECT_EQ(GPS_UBLOX, cfg.provider);
+        EXPECT_EQ(SBAS_WAAS, cfg.sbasMode);
+        EXPECT_EQ(GPS_AUTOCONFIG_ON, cfg.autoConfig);
+        EXPECT_EQ(GPS_AUTOBAUD_ON, cfg.autoBaud);
+    }
+}
+
+TEST(MspGpsTest, SetConfigOfFourBytesOrMoreReportsSuccess)
+{
+    gpsConfig_t cfg;
+    memset(&cfg, 0, sizeof(cfg));
+    uint8_t in[4] = {GPS_UBLOX, SBAS_WAAS, GPS_AUTOCONFIG_OFF, GPS_AUTOBAUD_OFF};
+    sbuf_t src = {};
+    sbufInit(&src, in, in + sizeof(in));
+    EXPECT_TRUE(mspGpsReadConfig(&src, &cfg));
+}
+
 TEST(MspGpsTest, SetConfigWithOneExtensionByteIgnoresIt)
 {
     gpsConfig_t cfg;
