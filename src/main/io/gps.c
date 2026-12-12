@@ -308,6 +308,19 @@ static const uint32_t ubloxNmeaOffKeys[] = {
     0x209100b1, // VTG
 };
 
+// A receiver that ran in UBX mode has the sentences above switched off in its RAM layer. The RAM layer is lost only on a
+// power cycle, a hardware reset or a complete controlled software reset (u-blox M10 SPG 5.10 interface description,
+// "Configuration"), so NMEA mode turns the sentences the parser reads back on: CFG-VALSET for M9 and later (rate 1, the
+// default) and the legacy CFG-MSG for M8 and earlier. A receiver ignores the frame it does not know.
+static const uint32_t ubloxNmeaOnKeys[] = {
+    0x209100bb, // GGA
+    0x209100c0, // GSA
+    0x209100c5, // GSV
+    0x209100ac, // RMC
+};
+static const uint8_t ubloxNmeaOnMsgIds[] = { 0x00, 0x02, 0x03, 0x04 }; // NMEA message ids of the same sentences, class 0xF0
+#define UBLOX_NMEA_ON_FRAME_COUNT (ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds))
+
 #define UBLOX_CLASS_NAV 0x01
 #define UBLOX_CLASS_MON 0x0A
 #define UBLOX_MSG_MON_VER 0x04
@@ -498,6 +511,30 @@ void gpsInitNmea(void) {
 #endif
     case GPS_CHANGE_BAUD:
 #if !defined(GPS_NMEA_TX_ONLY)
+#ifdef USE_GPS_UBLOX
+        // turn the NMEA sentences back on for a u-blox receiver that ran in UBX mode: one frame per call, no delay
+        if (gpsData.state_position >= 2 && gpsData.state_position < 2 + UBLOX_NMEA_ON_FRAME_COUNT) {
+            if (gpsConfig()->autoConfig != GPS_AUTOCONFIG_ON) {
+                gpsData.state_position = 2 + UBLOX_NMEA_ON_FRAME_COUNT;
+            } else if (isSerialTransmitBufferEmpty(gpsPort)) {
+                const size_t frame = gpsData.state_position - 2;
+                if (frame < ARRAYLEN(ubloxNmeaOnKeys)) {
+                    const uint32_t key = ubloxNmeaOnKeys[frame];
+                    const uint8_t payload[UBLOX_CFG_VALSET_PAYLOAD_LENGTH] = {
+                        0x00, 0x01, 0x00, 0x00, // version 0, layer RAM
+                        (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24), 1 // 1 = sentence on
+                    };
+                    ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload)); // UBX-CFG-VALSET
+                } else {
+                    const uint8_t payload[UBLOX_CFG_MSG_PAYLOAD_LENGTH] = { 0xF0, ubloxNmeaOnMsgIds[frame - ARRAYLEN(ubloxNmeaOnKeys)], 1 };
+                    ubloxWriteFrame(0x06, 0x01, payload, sizeof(payload)); // UBX-CFG-MSG
+                }
+                ubloxAckWaiting = false; // NMEA mode does not read the acknowledgements
+                gpsData.state_position++;
+            }
+            break;
+        }
+#endif
         now = millis();
         if (now - gpsData.state_ts < 1000) {
             return;

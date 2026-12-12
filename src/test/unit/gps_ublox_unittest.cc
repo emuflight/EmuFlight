@@ -36,6 +36,7 @@ extern "C" {
 
     extern bool gpsNewFrame(uint8_t c);
     extern void gpsInitUblox(void);
+    extern void gpsInitNmea(void);
     extern bool testTxBusy;
     extern uint32_t testMillis;
 }
@@ -660,6 +661,29 @@ protected:
         }
         return -1;
     }
+    // rate of a legacy CFG-MSG frame for an NMEA sentence (class 0xF0, message id), or -1 when none was sent
+    int nmeaLegacyRateOf(uint8_t msgId) const {
+        for (size_t i = 0; i + 11 <= tx.size(); i++) {
+            if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x01 &&
+                tx[i + 4] == 0x03 && tx[i + 5] == 0x00 && tx[i + 6] == 0xF0 && tx[i + 7] == msgId) {
+                uint8_t a = 0, b = 0;
+                for (size_t k = 2; k < 9; k++) { a += tx[i + k]; b += a; }
+                EXPECT_EQ(a, tx[i + 9]);
+                EXPECT_EQ(b, tx[i + 10]);
+                return tx[i + 8];
+            }
+        }
+        return -1;
+    }
+    // drive the NMEA init from the baud change state, as after the first two steps, until it receives data
+    void runNmeaInit() {
+        gpsData.state = 2;                        // GPS_CHANGE_BAUD
+        gpsData.state_position = 2;
+        for (int i = 0; i < 100 && gpsData.state == 2; i++) {
+            gpsInitNmea();
+            testMillis += 300;
+        }
+    }
     int pollCount() const {
         static const uint8_t poll[] = {0xB5, 0x62, 0x0A, 0x04, 0x00, 0x00, 0x0E, 0x34};
         int n = 0;
@@ -753,6 +777,47 @@ TEST_F(GpsUbloxConfigTest, M8AndEarlierSendNoNmeaValset)
             EXPECT_EQ(-1, valsetRateOf(key)) << (hw ? hw : "silent") << " " << std::hex << key;
         }
     }
+}
+
+// A receiver that ran in UBX mode keeps its NMEA sentences off in the RAM layer until it loses power. NMEA mode turns the
+// four sentences the parser reads back on (rate 1, the receiver default): CFG-VALSET for M9 and later, CFG-MSG for M8 and earlier.
+TEST_F(GpsUbloxConfigTest, NmeaModeTurnsTheParsedSentencesBackOn)
+{
+    runNmeaInit();
+    EXPECT_EQ(4, gpsData.state);                  // GPS_RECEIVING_DATA
+    for (uint32_t key : {0x209100bb, 0x209100c0, 0x209100c5, 0x209100ac}) {   // GGA, GSA, GSV, RMC
+        EXPECT_EQ(1, valsetRateOf(key)) << std::hex << key;
+    }
+    for (uint32_t key : {0x209100ca, 0x209100b1}) {                           // GLL and VTG stay off
+        EXPECT_EQ(-1, valsetRateOf(key)) << std::hex << key;
+    }
+    for (uint8_t id : {0x00, 0x02, 0x03, 0x04}) {                             // GGA, GSA, GSV, RMC
+        EXPECT_EQ(1, nmeaLegacyRateOf(id)) << (int)id;
+    }
+    for (uint8_t id : {0x01, 0x05}) {                                         // GLL and VTG
+        EXPECT_EQ(-1, nmeaLegacyRateOf(id)) << (int)id;
+    }
+}
+
+TEST_F(GpsUbloxConfigTest, NmeaModeSendsNothingWithAutoConfigOff)
+{
+    gpsConfigMutable()->autoConfig = GPS_AUTOCONFIG_OFF;
+    runNmeaInit();
+    EXPECT_EQ(4, gpsData.state);
+    EXPECT_TRUE(tx.empty());
+}
+
+TEST_F(GpsUbloxConfigTest, NmeaModeWaitsForTheTransmitBuffer)
+{
+    testTxBusy = true;
+    gpsData.state = 2;
+    gpsData.state_position = 2;
+    for (int i = 0; i < 20; i++) { gpsInitNmea(); testMillis += 300; }
+    EXPECT_TRUE(tx.empty());
+    EXPECT_EQ(2, gpsData.state);
+    testTxBusy = false;
+    runNmeaInit();
+    EXPECT_EQ(1, valsetRateOf(0x209100bb));
 }
 
 TEST_F(GpsUbloxConfigTest, LegacyNmeaOffFramesRemainForOlderReceivers)
