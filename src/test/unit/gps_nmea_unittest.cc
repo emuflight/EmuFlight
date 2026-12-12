@@ -386,6 +386,15 @@ TEST_F(GpsNmeaTest, LineEndBeforeTheChecksumStarRejectsTheSentence)
     EXPECT_EQ(0, gpsSol.pdop);
 }
 
+// A line end inside the identification field, or bytes with no leading "$", must not form a sentence.
+TEST_F(GpsNmeaTest, LineEndInsideTheIdentificationAndSentencesWithoutDollarAreIgnored)
+{
+    testGpsNmeaFeed("$GPGSA\r,A,3,28,05,,,,,,,,,,,9.9,1.3,10*10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,28,05,,,,,,,,,,,2.5,1.3,2.1").substr(1).c_str());   // a valid sentence without its "$"
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
 // The next complete sentence after an interrupted one is accepted.
 TEST_F(GpsNmeaTest, SentenceAfterAnInterruptedOneIsAccepted)
 {

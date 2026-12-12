@@ -974,13 +974,18 @@ static bool gpsNewFrameNMEA(char c) {
     static uint8_t param = 0, offset = 0, parity = 0;
     static char string[16];
     static uint8_t checksum_param, gps_frame = NO_FRAME;
+    static bool inSentence = false; // set by '$', cleared at a line end: bytes outside a sentence are ignored
     static uint8_t svMessageNum = 0, svStageNumCh = 0;
     static uint32_t svLastField = 0, svSplitSetMs = 0;
     static bool svSplitSetSeen = false;
     static uint8_t svStageSvid[4], svStageCno[4];
     uint8_t svPacketIdx = 0, svSatParam = 0;
+    if (!inSentence && c != '$') {
+        return false;
+    }
     switch (c) {
     case '$':
+        inSentence = true;
         param = 0;
         offset = 0;
         parity = 0;
@@ -1218,7 +1223,8 @@ static bool gpsNewFrameNMEA(char c) {
             }
         }
         checksum_param = 0;
-        gps_frame = NO_FRAME; // a line end finishes the sentence: a later "*HH" must not complete it
+        gps_frame = NO_FRAME; // a line end finishes the sentence: nothing after it may complete it
+        inSentence = false;
         break;
     default:
         if (offset < 15)
