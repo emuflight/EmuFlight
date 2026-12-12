@@ -330,6 +330,14 @@ static uint8_t ubloxAckClass;
 static uint8_t ubloxAckId;
 static uint32_t ubloxAckSentMs;
 
+// With gps_ublox_use_galileo OFF the receiver's GNSS configuration is read (CFG-GNSS poll) and written back with the
+// Galileo enable flag cleared, as BF 4.5 and master do. The reply is acted on only while this poll is outstanding.
+#define UBLOX_GNSS_ID_GALILEO 2
+#define UBLOX_CFG_GNSS_HEADER_LENGTH 4
+#define UBLOX_CFG_GNSS_BLOCK_LENGTH 8
+static bool ubloxGnssPollPending;
+static bool ubloxGnssPollActive; // the OFF path owns state_position from the poll until the state is left
+
 // Receiver generation the message set was chosen for; a late MON-VER reply does not change it.
 static ubloxVersion_e ubloxConfigVersion = UBX_VERSION_UNDEF;
 
@@ -420,6 +428,8 @@ static void gpsSetState(gpsState_e state) {
 #ifdef USE_GPS_UBLOX
     ubloxSatInfoOffCount = 0;
     ubloxAckWaiting = false;
+    ubloxGnssPollPending = false;
+    ubloxGnssPollActive = false;
 #endif
 }
 
@@ -628,10 +638,32 @@ void gpsInitUblox(void) {
             }
         }
         if (gpsData.messageState == GPS_MESSAGE_STATE_GALILEO) {
-            if ((gpsConfig()->gps_ublox_use_galileo) && (gpsData.state_position < sizeof(ubloxGalileoInit))) {
-                serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
-                gpsData.state_position++;
+            if (gpsConfig()->gps_ublox_use_galileo) {
+                if (ubloxGnssPollActive) {
+                    // the setting was switched to ON while the OFF path owned state_position: drop the poll and start the frame at byte 0
+                    ubloxGnssPollActive = false;
+                    ubloxGnssPollPending = false;
+                    ubloxAckWaiting = false;
+                    gpsData.state_position = 0;
+                }
+                if (gpsData.state_position < sizeof(ubloxGalileoInit)) {
+                    serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
+                    gpsData.state_position++;
+                } else {
+                    gpsData.state_position = 0;
+                    gpsData.messageState++;
+                }
+            } else if (gpsData.state_position == 0) {
+                ubloxGnssPollActive = true;
+                ubloxGnssPollPending = true;
+                ubloxWriteFrame(0x06, 0x3E, NULL, 0); // CFG-GNSS poll
+                gpsData.state_position = 1;
+            } else if (ubloxAckWaiting && millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
+                break; // the receiver has not answered the poll, or the write-back, yet
             } else {
+                ubloxGnssPollActive = false;
+                ubloxGnssPollPending = false;
+                ubloxAckWaiting = false;
                 gpsData.state_position = 0;
                 gpsData.messageState++;
             }
@@ -1352,6 +1384,7 @@ enum {
     MSG_SVINFO = 0x30,
     MSG_SAT = 0x35,
     MSG_CFG_PRT = 0x00,
+    MSG_CFG_GNSS = 0x3E,
     MSG_CFG_RATE = 0x08,
     MSG_CFG_SET_RATE = 0x01,
     MSG_CFG_NAV_SETTINGS = 0x24
@@ -1458,6 +1491,33 @@ static void ubloxWriteFrame(uint8_t cls, uint8_t id, const uint8_t *payload, uin
 }
 
 
+// Answer to the CFG-GNSS poll: clear the Galileo enable flag and send the block back. Every other byte is returned
+// unchanged. Nothing is sent when the layout is not as documented or when Galileo is already off.
+static void ubloxClearGalileoInReply(void) {
+    if (!ubloxGnssPollPending) {
+        return;
+    }
+    ubloxGnssPollPending = false;
+    ubloxAckWaiting = false; // the poll is answered; the write-back sets the wait again
+    const uint16_t length = _payload_length;
+    if (length < UBLOX_CFG_GNSS_HEADER_LENGTH || length > UBLOX_PAYLOAD_SIZE ||
+        (length - UBLOX_CFG_GNSS_HEADER_LENGTH) % UBLOX_CFG_GNSS_BLOCK_LENGTH != 0 ||
+        _buffer.bytes[3] != (length - UBLOX_CFG_GNSS_HEADER_LENGTH) / UBLOX_CFG_GNSS_BLOCK_LENGTH) {
+        return;
+    }
+    bool changed = false;
+    for (uint16_t offset = UBLOX_CFG_GNSS_HEADER_LENGTH; offset < length; offset += UBLOX_CFG_GNSS_BLOCK_LENGTH) {
+        // block: gnssId, resTrkCh, maxTrkCh, reserved, flags (U32 little endian; bit 0 = enable)
+        if (_buffer.bytes[offset] == UBLOX_GNSS_ID_GALILEO && (_buffer.bytes[offset + 4] & 0x01)) {
+            _buffer.bytes[offset + 4] &= ~0x01;
+            changed = true;
+        }
+    }
+    if (changed && length <= UINT8_MAX) {
+        ubloxWriteFrame(CLASS_CFG, MSG_CFG_GNSS, _buffer.bytes, (uint8_t)length);
+    }
+}
+
 static bool UBLOX_parse_gps(void) {
     uint32_t i;
     *gpsPacketLogChar = LOG_IGNORED;
@@ -1477,6 +1537,12 @@ static bool UBLOX_parse_gps(void) {
         if (_payload_length == 2 && ubloxAckWaiting && _buffer.bytes[0] == ubloxAckClass && _buffer.bytes[1] == ubloxAckId &&
             (_msg_id == MSG_ACK_ACK || _msg_id == MSG_ACK_NACK)) {
             ubloxAckWaiting = false;
+        }
+        return false;
+    }
+    if (_class == CLASS_CFG) {
+        if (_msg_id == MSG_CFG_GNSS) {
+            ubloxClearGalileoInReply();
         }
         return false;
     }
