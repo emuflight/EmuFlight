@@ -377,6 +377,15 @@ TEST_F(GpsNmeaTest, DelimiterAfterTheChecksumStarRejectsTheSentence)
     EXPECT_EQ(0, gpsSol.pdop);
 }
 
+// A line ending before the star ends the sentence: a later "*10" line must not complete it (the body parity is 0x10).
+TEST_F(GpsNmeaTest, LineEndBeforeTheChecksumStarRejectsTheSentence)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10\r*10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10\n*10\n");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
 // The next complete sentence after an interrupted one is accepted.
 TEST_F(GpsNmeaTest, SentenceAfterAnInterruptedOneIsAccepted)
 {

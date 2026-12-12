@@ -1218,6 +1218,7 @@ static bool gpsNewFrameNMEA(char c) {
             }
         }
         checksum_param = 0;
+        gps_frame = NO_FRAME; // a line end finishes the sentence: a later "*HH" must not complete it
         break;
     default:
         if (offset < 15)
