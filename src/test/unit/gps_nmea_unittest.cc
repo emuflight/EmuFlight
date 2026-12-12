@@ -180,7 +180,7 @@ TEST_F(GpsNmeaTest, GsvOnlyFromGpTalker)
     EXPECT_EQ(12, GPS_svinfo_svid[0]);
 }
 
-// MSP_GPSSVINFO reads GPS_numCh entries from arrays of GPS_SV_MAXSATS (16). A receiver can report more satellites in view.
+// MSP_GPSSVINFO reads GPS_numCh entries from the first GPS_SV_MAXSATS_LEGACY (16) entries of the arrays. A receiver can report more satellites in view.
 TEST_F(GpsNmeaTest, GsvSatelliteCountCappedAtArraySize)
 {
     GPS_numCh = 0;
@@ -350,6 +350,59 @@ TEST_F(GpsNmeaTest, GsvSkipStateExpiresAfterLongTimeJump)
     EXPECT_EQ(13, GPS_svinfo_svid[0]);
 }
 
+// A GSA sentence cut after '*' followed by "$00" and a line end must not pass the checksum with the old frame type:
+// the staged PDOP stays unpublished.
+TEST_F(GpsNmeaTest, InterruptedGsaDoesNotPublishItsValues)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,04,05,,,,,,,,,,,9.9,1.3,2.1*$00\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A sentence cut right after '*' must not read its last field as the checksum digits: "10" here equals the parity.
+TEST_F(GpsNmeaTest, MissingChecksumDigitsAreRejected)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*1\r");   // one digit
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A second star or a comma after the checksum star must not restart the digit count: "**10" ends with digits that
+// equal the parity.
+TEST_F(GpsNmeaTest, DelimiterAfterTheChecksumStarRejectsTheSentence)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10**10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*,10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A line ending before the star ends the sentence: a later "*10" line must not complete it (the body parity is 0x10).
+TEST_F(GpsNmeaTest, LineEndBeforeTheChecksumStarRejectsTheSentence)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10\r*10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10\n*10\n");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A line end inside the identification field, or bytes with no leading "$", must not form a sentence.
+TEST_F(GpsNmeaTest, LineEndInsideTheIdentificationAndSentencesWithoutDollarAreIgnored)
+{
+    testGpsNmeaFeed("$GPGSA\r,A,3,28,05,,,,,,,,,,,9.9,1.3,10*10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,28,05,,,,,,,,,,,2.5,1.3,2.1").substr(1).c_str());   // a valid sentence without its "$"
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// The next complete sentence after an interrupted one is accepted.
+TEST_F(GpsNmeaTest, SentenceAfterAnInterruptedOneIsAccepted)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,04,05,,,,,,,,,,,9.9,1.3,2.1*");
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);
+}
+
 // An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
 TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
 {
@@ -432,6 +485,43 @@ static std::string gsa(const char *talker, const char *mode)
 static std::string gga(const char *talker)
 {
     return frame(std::string(talker) + "GGA" + GGA_FIELDS);
+}
+
+// GSA data that stops arriving while GGA sentences continue: the PDOP expires with the GSA fix mode (2 s).
+TEST_F(GpsNmeaTest, GsaPdopExpiresWhenGsaStops)
+{
+    testGpsNmeaSetMillis(10000);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaSetMillis(11000);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);   // inside the 2 s window
+    testGpsNmeaSetMillis(13500);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// MSP_RAW_GPS sends the position DOP: on NMEA it is the PDOP of the GSA sentence (field 15), in hundredths.
+TEST_F(GpsNmeaTest, GsaPdopIsStoredInHundredths)
+{
+    // twelve satellite slots (fields 3 to 14), then 2.5 (PDOP, field 15), 1.3 (HDOP), 2.1 (VDOP)
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,1.5,1.0,1.1").c_str());
+    EXPECT_EQ(150, gpsSol.pdop);
+}
+
+// A GSA sentence without the PDOP field must not keep the value of the sentence before it.
+TEST_F(GpsNmeaTest, GsaWithoutPdopClearsTheValue)
+{
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05").c_str());
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A").c_str());   // never reaches field 2
+    EXPECT_EQ(0, gpsSol.pdop);
 }
 
 TEST_F(GpsNmeaTest, GgaQualityWithGsa2dIsNoFix)

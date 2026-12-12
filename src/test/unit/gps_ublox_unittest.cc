@@ -162,6 +162,7 @@ TEST_F(GpsUbloxTest, NavPvtSetsSatelliteCountAndDop)
     feed(ubxFrame(0x01, 0x07, navPvtPayload(14, 123)));
     EXPECT_EQ(14, gpsSol.numSat);
     EXPECT_EQ(123, gpsSol.hdop);
+    EXPECT_EQ(123, gpsSol.pdop);
 }
 
 TEST_F(GpsUbloxTest, NavPvtZeroSatellitesOverwritesPreviousCount)
@@ -205,6 +206,7 @@ TEST_F(GpsUbloxTest, NavPvt84ByteU7VariantIsAccepted)
     feed(ubxFrame(0x01, 0x07, p));
     EXPECT_EQ(9, gpsSol.numSat);
     EXPECT_EQ(77, gpsSol.hdop);
+    EXPECT_EQ(77, gpsSol.pdop);
 }
 
 TEST_F(GpsUbloxTest, NavPvtOneByteTooShortForPdopIsRejected)
@@ -230,6 +232,7 @@ TEST_F(GpsUbloxTest, NavSolStillSetsSatelliteCount)
     feed(ubxFrame(0x01, 0x06, navSolPayload(8, 150)));
     EXPECT_EQ(8, gpsSol.numSat);
     EXPECT_EQ(150, gpsSol.hdop);
+    EXPECT_EQ(150, gpsSol.pdop);
 }
 
 // Stubs
@@ -269,30 +272,67 @@ extern "C" {
 TEST_F(GpsUbloxTest, NavSatFillsSignalTable)
 {
     feed(ubxFrame(0x01, 0x35, navSatPayload(3, 3, 5, 6)));
-    EXPECT_EQ(3, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);   // more than 16 entries: chn is the gnssId
     for (int i = 0; i < 3; i++) {
         EXPECT_EQ(6, GPS_svinfo_chn[i]);   // gnssId 6 = GLONASS
         EXPECT_EQ(5 + i, GPS_svinfo_svid[i]);
         EXPECT_EQ(20 + i, GPS_svinfo_cno[i]);
-        EXPECT_EQ(5, GPS_svinfo_quality[i]);
+        EXPECT_EQ(0x0D, GPS_svinfo_quality[i]);   // the low flags byte: qualityInd 5 and svUsed (bit 3), unmasked
+    }
+    for (int i = 3; i < GPS_SV_MAXSATS_M8N; i++) {   // unused entries: chn 255, the rest 0
+        EXPECT_EQ(255, GPS_svinfo_chn[i]);
+        EXPECT_EQ(0, GPS_svinfo_svid[i]);
+        EXPECT_EQ(0, GPS_svinfo_quality[i]);
+        EXPECT_EQ(0, GPS_svinfo_cno[i]);
     }
 }
 
-TEST_F(GpsUbloxTest, NavSatLongerThanReceiveBufferKeepsFirst16)
+TEST_F(GpsUbloxTest, NavSatWithNoSatellitesPadsAllEntries)
 {
-    // 40 satellites = 488-byte payload, above the 344-byte receive buffer
+    feed(ubxFrame(0x01, 0x35, navSatPayload(0, 0, 1)));
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    for (int i = 0; i < GPS_SV_MAXSATS_M8N; i++) {
+        EXPECT_EQ(255, GPS_svinfo_chn[i]);
+        EXPECT_EQ(0, GPS_svinfo_svid[i]);
+    }
+}
+
+TEST_F(GpsUbloxTest, NavSatWithFiveSatellites)
+{
+    feed(ubxFrame(0x01, 0x35, navSatPayload(5, 5, 1, 2)));
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    EXPECT_EQ(2, GPS_svinfo_chn[4]);
+    EXPECT_EQ(5, GPS_svinfo_svid[4]);
+    EXPECT_EQ(255, GPS_svinfo_chn[5]);
+}
+
+TEST_F(GpsUbloxTest, NavSatWithExactly32SatellitesFillsTheTable)
+{
+    // 32 satellites = 392-byte payload, exactly the receive buffer
+    feed(ubxFrame(0x01, 0x35, navSatPayload(32, 32, 1, 3)));
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    EXPECT_EQ(3, GPS_svinfo_chn[31]);
+    EXPECT_EQ(32, GPS_svinfo_svid[31]);
+    EXPECT_EQ(20 + 31, GPS_svinfo_cno[31]);
+}
+
+TEST_F(GpsUbloxTest, NavSatLongerThanReceiveBufferKeepsFirst32)
+{
+    // 40 satellites = 488-byte payload, above the 392-byte receive buffer
     feed(ubxFrame(0x01, 0x35, navSatPayload(40, 40, 1)));
-    EXPECT_EQ(16, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
     EXPECT_EQ(1, GPS_svinfo_svid[0]);
-    EXPECT_EQ(16, GPS_svinfo_svid[15]);
-    EXPECT_EQ(35, GPS_svinfo_cno[15]);
+    EXPECT_EQ(32, GPS_svinfo_svid[31]);
+    EXPECT_EQ(51, GPS_svinfo_cno[31]);
 }
 
 TEST_F(GpsUbloxTest, NavSatCountFieldLargerThanPayloadIsClamped)
 {
     // header claims 10 satellites, payload holds 2
     feed(ubxFrame(0x01, 0x35, navSatPayload(10, 2, 7)));
-    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    EXPECT_EQ(8, GPS_svinfo_svid[1]);
+    EXPECT_EQ(255, GPS_svinfo_chn[2]);   // entries the payload does not carry are padding
 }
 
 TEST_F(GpsUbloxTest, NavSatBadChecksumOnLongFrameIsRejected)
@@ -304,7 +344,8 @@ TEST_F(GpsUbloxTest, NavSatBadChecksumOnLongFrameIsRejected)
     EXPECT_EQ(4, GPS_numCh);
     // Parser must resync on the next good frame.
     feed(ubxFrame(0x01, 0x35, navSatPayload(2, 2, 9)));
-    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    EXPECT_EQ(9, GPS_svinfo_svid[0]);
 }
 
 TEST_F(GpsUbloxTest, NavSatShorterThanHeaderIsIgnored)
@@ -334,16 +375,17 @@ TEST_F(GpsUbloxTest, OversizedNonSatMessageIsStillSkipped)
 TEST_F(GpsUbloxTest, NavSatShorterMessageClearsEntriesOfEarlierOne)
 {
     feed(ubxFrame(0x01, 0x35, navSatPayload(16, 16, 1, 6)));   // full table, nonzero gnssId: a tail entry that is not cleared stays visibly nonzero
-    EXPECT_EQ(16, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
     EXPECT_EQ(6, GPS_svinfo_chn[3]);
     EXPECT_EQ(6, GPS_svinfo_chn[15]);
+    EXPECT_EQ(255, GPS_svinfo_chn[16]);
     feed(ubxFrame(0x01, 0x35, navSatPayload(3, 3, 50)));
-    EXPECT_EQ(3, GPS_numCh);
-    for (int i = 3; i < 16; i++) {
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    for (int i = 3; i < GPS_SV_MAXSATS_M8N; i++) {
         EXPECT_EQ(0, GPS_svinfo_svid[i]);
         EXPECT_EQ(0, GPS_svinfo_cno[i]);
         EXPECT_EQ(0, GPS_svinfo_quality[i]);
-        EXPECT_EQ(0, GPS_svinfo_chn[i]);
+        EXPECT_EQ(255, GPS_svinfo_chn[i]);
     }
 }
 
@@ -430,42 +472,46 @@ TEST_F(GpsUbloxTest, NavSvinfoCountAboveTableSizeIsCappedAtSixteen)
     EXPECT_EQ(16, GPS_svinfo_svid[15]);
 }
 
-TEST_F(GpsUbloxTest, NavSatSixteenAndSeventeenEntriesAreCappedAtSixteen)
+TEST_F(GpsUbloxTest, NavSatThirtyTwoAndThirtyThreeEntriesAreCappedAtThirtyTwo)
 {
-    feed(ubxFrame(0x01, 0x35, navSatPayload(16, 16, 1)));
-    EXPECT_EQ(16, GPS_numCh);
-    EXPECT_EQ(16, GPS_svinfo_svid[15]);
+    feed(ubxFrame(0x01, 0x35, navSatPayload(32, 32, 1)));
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    EXPECT_EQ(32, GPS_svinfo_svid[31]);
     // distinct svIds: the table must come from this frame, not the previous one
-    feed(ubxFrame(0x01, 0x35, navSatPayload(17, 17, 101)));
-    EXPECT_EQ(16, GPS_numCh);
+    feed(ubxFrame(0x01, 0x35, navSatPayload(33, 33, 101)));
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
     EXPECT_EQ(101, GPS_svinfo_svid[0]);
-    EXPECT_EQ(116, GPS_svinfo_svid[15]);
+    EXPECT_EQ(132, GPS_svinfo_svid[31]);
 }
 
 TEST_F(GpsUbloxTest, NavSatPayloadsOfExactlyAndJustOverBufferSize)
 {
-    feed(ubxFrame(0x01, 0x35, navSatPayload(28, 28, 1)));   // 8 + 28*12 = 344 bytes
-    EXPECT_EQ(16, GPS_numCh);
+    feed(ubxFrame(0x01, 0x35, navSatPayload(32, 32, 1)));   // 8 + 32*12 = 392 bytes
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
     EXPECT_EQ(1, GPS_svinfo_svid[0]);
-    feed(ubxFrame(0x01, 0x35, navSatPayload(29, 29, 101)));   // 356 bytes, distinct svIds
-    EXPECT_EQ(16, GPS_numCh);
+    feed(ubxFrame(0x01, 0x35, navSatPayload(33, 33, 101)));   // 404 bytes, distinct svIds
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
     EXPECT_EQ(101, GPS_svinfo_svid[0]);
-    EXPECT_EQ(116, GPS_svinfo_svid[15]);
+    EXPECT_EQ(132, GPS_svinfo_svid[31]);
     // a valid frame right after the long one must still parse
     feed(ubxFrame(0x01, 0x35, navSatPayload(2, 2, 9)));
-    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
     EXPECT_EQ(9, GPS_svinfo_svid[0]);
+    EXPECT_EQ(255, GPS_svinfo_chn[2]);
 }
 
 TEST_F(GpsUbloxTest, NavSatZeroEntriesAndPartialLastEntry)
 {
     feed(ubxFrame(0x01, 0x35, navSatPayload(5, 5, 1)));
     feed(ubxFrame(0x01, 0x35, navSatPayload(0, 0, 1)));
-    EXPECT_EQ(0, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    EXPECT_EQ(255, GPS_svinfo_chn[0]);
     std::vector<uint8_t> p = navSatPayload(3, 2, 20);
     p.insert(p.end(), 5, 0);                                // 5 bytes of a third entry
     feed(ubxFrame(0x01, 0x35, p));
-    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
+    EXPECT_EQ(21, GPS_svinfo_svid[1]);
+    EXPECT_EQ(255, GPS_svinfo_chn[2]);                      // the partial third entry is not stored
 }
 
 // Mixed constellations: svId repeats per constellation, so the pair (gnssId, svId) is what tells satellites apart.
@@ -475,7 +521,7 @@ TEST_F(GpsUbloxTest, NavSatKeepsGnssIdPerEntry)
     p[8 + 0] = 0;  p[8 + 1] = 4;    // GPS 4
     p[8 + 12] = 6; p[8 + 13] = 4;   // GLONASS 4
     feed(ubxFrame(0x01, 0x35, p));
-    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(GPS_SV_MAXSATS_M8N, GPS_numCh);
     EXPECT_EQ(0, GPS_svinfo_chn[0]);
     EXPECT_EQ(6, GPS_svinfo_chn[1]);
     EXPECT_EQ(4, GPS_svinfo_svid[0]);
@@ -1587,4 +1633,18 @@ TEST_F(GpsUbloxAckTest, ChangeOfGpsStateEndsTheWait)
     gpsData.state_position = 0;
     gpsData.messageState = GPS_MESSAGE_STATE_MESSAGES;
     EXPECT_EQ(11u, grow(1));                  // 11 ms after the old frame, well below the 150 ms limit
+}
+
+TEST_F(GpsUbloxTest, NavSvinfoAfterNavSatDropsBackToLegacyTable)
+{
+    feed(ubxFrame(0x01, 0x35, navSatPayload(32, 32, 1, 3)));
+    feed(ubxFrame(0x01, 0x30, navSvinfoPayload(3, 3, 7)));
+    EXPECT_EQ(3, GPS_numCh);
+    for (int i = 3; i < GPS_SV_MAXSATS_M8N; i++) {   // entries of the longer NAV-SAT table are cleared, no stale 255
+        EXPECT_EQ(0, GPS_svinfo_chn[i]);
+        EXPECT_EQ(0, GPS_svinfo_svid[i]);
+        EXPECT_EQ(0, GPS_svinfo_cno[i]);
+    }
+    feed(ubxFrame(0x01, 0x30, navSvinfoPayload(24, 24, 1)));   // NAV-SVINFO never reports more than 16
+    EXPECT_EQ(GPS_SV_MAXSATS_LEGACY, GPS_numCh);
 }

@@ -73,6 +73,7 @@ typedef struct gpsConfig_s {
     gpsAutoConfig_e autoConfig;
     gpsAutoBaud_e autoBaud;
     uint8_t gps_ublox_use_galileo;
+    uint8_t gps_set_home_point_once;
 } gpsConfig_t;
 
 PG_DECLARE(gpsConfig_t, gpsConfig);
@@ -93,7 +94,8 @@ typedef struct gpsSolutionData_s {
     gpsLocation_t llh;
     uint16_t groundSpeed;           // speed in 0.1m/s
     uint16_t groundCourse;          // degrees * 10
-    uint16_t hdop;                  // generic HDOP value (*100)
+    uint16_t hdop;                  // HDOP (*100) on NMEA; the position DOP (NAV-SOL/NAV-PVT pDOP) on u-blox
+    uint16_t pdop;                  // position DOP (*100): NAV-SOL/NAV-PVT pDOP on u-blox, GSA PDOP on NMEA
     uint8_t numSat;
 } gpsSolutionData_t;
 
@@ -162,14 +164,19 @@ extern navigationMode_e nav_mode;          // Navigation mode
 extern gpsData_t gpsData;
 extern gpsSolutionData_t gpsSol;
 
+// NMEA and NAV-SVINFO report at most GPS_SV_MAXSATS_LEGACY satellites and chn is a channel or an index.
+// NAV-SAT always reports GPS_SV_MAXSATS_M8N entries (unused ones have chn 255) and chn is the gnssId.
+#define GPS_SV_MAXSATS_LEGACY 16
+#define GPS_SV_MAXSATS_M8N    32
+
 extern uint8_t GPS_update;                 // it's a binary toogle to distinct a GPS position update
 extern uint32_t GPS_packetCount;
 extern uint32_t GPS_svInfoReceivedCount;
 extern uint8_t GPS_numCh;                  // Number of channels
-extern uint8_t GPS_svinfo_chn[16];         // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
-extern uint8_t GPS_svinfo_svid[16];        // Satellite ID
-extern uint8_t GPS_svinfo_quality[16];     // Bitfield Qualtity
-extern uint8_t GPS_svinfo_cno[16];         // Carrier to Noise Ratio (Signal Strength)
+extern uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS_M8N];     // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
+extern uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS_M8N];    // Satellite ID
+extern uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS_M8N]; // Bitfield Qualtity
+extern uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS_M8N];     // Carrier to Noise Ratio (Signal Strength)
 
 #define GPS_DBHZ_MIN 0
 #define GPS_DBHZ_MAX 55

@@ -79,6 +79,8 @@
 #include "interface/msp.h"
 #include "interface/msp_box.h"
 #include "interface/msp_protocol.h"
+#include "interface/msp_compass.h"
+#include "interface/msp_gps.h"
 #include "interface/msp_reboot.h"
 
 #include "io/asyncfatfs/asyncfatfs.h"
@@ -944,7 +946,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         break;
 #ifdef USE_MAG
     case MSP_COMPASS_CONFIG:
-        sbufWriteU16(dst, compassConfig()->mag_declination / 10);
+        sbufWriteU16(dst, mspCompassDeclinationFromStored(compassConfig()->mag_declination));
         break;
 #endif
 #if defined(USE_ESC_SENSOR)
@@ -963,19 +965,10 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
 #endif
 #ifdef USE_GPS
     case MSP_GPS_CONFIG:
-        sbufWriteU8(dst, gpsConfig()->provider);
-        sbufWriteU8(dst, gpsConfig()->sbasMode);
-        sbufWriteU8(dst, gpsConfig()->autoConfig);
-        sbufWriteU8(dst, gpsConfig()->autoBaud);
+        mspGpsWriteConfig(dst, gpsConfig());
         break;
     case MSP_RAW_GPS:
-        sbufWriteU8(dst, STATE(GPS_FIX));
-        sbufWriteU8(dst, gpsSol.numSat);
-        sbufWriteU32(dst, gpsSol.llh.lat);
-        sbufWriteU32(dst, gpsSol.llh.lon);
-        sbufWriteU16(dst, (uint16_t)constrain(gpsSol.llh.alt / 100, 0, UINT16_MAX)); // alt changed from 1m to 0.01m per lsb since MSP API 1.39 by RTH. To maintain backwards compatibility compensate to 1m per lsb in MSP again.
-        sbufWriteU16(dst, gpsSol.groundSpeed);
-        sbufWriteU16(dst, gpsSol.groundCourse);
+        mspGpsWriteRaw(dst, STATE(GPS_FIX), &gpsSol);
         break;
     case MSP_COMP_GPS:
         sbufWriteU16(dst, GPS_distanceToHome);
@@ -983,13 +976,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         sbufWriteU8(dst, GPS_update & 1);
         break;
     case MSP_GPSSVINFO:
-        sbufWriteU8(dst, GPS_numCh);
-        for (int i = 0; i < GPS_numCh; i++) {
-            sbufWriteU8(dst, GPS_svinfo_chn[i]);
-            sbufWriteU8(dst, GPS_svinfo_svid[i]);
-            sbufWriteU8(dst, GPS_svinfo_quality[i]);
-            sbufWriteU8(dst, GPS_svinfo_cno[i]);
-        }
+        mspGpsWriteSvInfo(dst);
         break;
 #ifdef USE_GPS_RESCUE
     case MSP_GPS_RESCUE:
@@ -1693,10 +1680,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         break;
 #ifdef USE_GPS
     case MSP_SET_GPS_CONFIG:
-        gpsConfigMutable()->provider = sbufReadU8(src);
-        gpsConfigMutable()->sbasMode = sbufReadU8(src);
-        gpsConfigMutable()->autoConfig = sbufReadU8(src);
-        gpsConfigMutable()->autoBaud = sbufReadU8(src);
+        mspGpsReadConfig(src, gpsConfigMutable());
         break;
 #ifdef USE_GPS_RESCUE
     case MSP_SET_GPS_RESCUE:
@@ -1723,7 +1707,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
 #endif
 #ifdef USE_MAG
     case MSP_SET_COMPASS_CONFIG:
-        compassConfigMutable()->mag_declination = sbufReadU16(src) * 10;
+        compassConfigMutable()->mag_declination = mspCompassDeclinationToStored((int16_t)sbufReadU16(src));
         break;
 #endif
     case MSP_SET_MOTOR:
