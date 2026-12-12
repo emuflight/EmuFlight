@@ -49,9 +49,11 @@ typedef struct mag_s {
 
 extern mag_t mag;
 
+#define MAG_DECLINATION_MAX 1800 // degrees * 10
+
 typedef struct compassConfig_s {
     int16_t mag_declination;                // Get your magnetic decliniation from here : http://magnetic-declination.com/
-    // For example, -6deg 37min, = -637 Japan, format is [sign]dddmm (degreesminutes) default is zero.
+    // Degrees * 10, for example -6.6 degrees = -66 (Japan), range +-MAG_DECLINATION_MAX, default is zero.
     sensor_align_e mag_align;               // mag alignment
     uint8_t mag_hardware;                   // Which mag hardware to use on boards with more than one device
     uint8_t mag_bustype;
