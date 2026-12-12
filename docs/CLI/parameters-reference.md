@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-11-26 | Commit: `399216701` | Firmware: `0.5.0` | MSP: `0.1.55`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-08 | Commit: `622e66fb7` | Firmware: `0.5.0` | MSP: `0.1.55`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -486,11 +486,14 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 |-----------|------|-------|----------------|----------|
 | `pid_process_denom` | uint8 | master | `1` – `MAX_PID_PROCESS_DENOM` |  |
 | `runaway_takeoff_prevention` | uint8 | master | `OFF`, `ON` | `USE_RUNAWAY_TAKEOFF` |
+| `runaway_takeoff_deactivate_delay` | uint16 | master | `100` – `1000` | `USE_RUNAWAY_TAKEOFF` |
+| `runaway_takeoff_deactivate_throttle_percent` | uint8 | master | `0` – `100` | `USE_RUNAWAY_TAKEOFF` |
 
 ## PID Profile
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
+| `dterm_dyn_notch_enable` | uint8 | profile | `OFF`, `ON` | `USE_GYRO_DATA_ANALYSE` |
 | `dterm_dyn_notch_q` | uint16 | profile | `1` – `1000` | `USE_GYRO_DATA_ANALYSE` |
 | `dterm_abg_alpha` | uint16 | profile | `0` – `1000` |  |
 | `dterm_abg_boost` | uint16 | profile | `0` – `2000` |  |

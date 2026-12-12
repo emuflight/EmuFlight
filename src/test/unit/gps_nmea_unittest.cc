@@ -237,6 +237,129 @@ TEST_F(GpsNmeaTest, GsvMessageNumberOutOfRangeStaysInBounds)
     }
 }
 
+// A GSV sentence that fails its checksum must not change the satellite arrays (values were stored field by field before).
+TEST_F(GpsNmeaTest, GsvBadChecksumStoresNothing)
+{
+    std::string good = frame("GPGSV,1,1,04,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33");
+    testGpsNmeaFeed(good.c_str());
+    EXPECT_EQ(33, GPS_svinfo_cno[3]);
+    std::string bad = frame("GPGSV,1,1,06,11,10,100,40,12,10,100,41,13,10,100,42,14,10,100,43");
+    bad[bad.size() - 4] = (bad[bad.size() - 4] == '0') ? '1' : '0'; // corrupt the checksum
+    testGpsNmeaFeed(bad.c_str());
+    EXPECT_EQ(4, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(30, GPS_svinfo_cno[0]);
+    EXPECT_EQ(33, GPS_svinfo_cno[3]);
+}
+
+// NMEA 4.10 and later add a signal ID after the satellites. It must not land in the next satellite slot.
+TEST_F(GpsNmeaTest, GsvSignalIdIsNotASatellite)
+{
+    // Four satellites then signal ID 1: the ID sits where satellite 5 would start.
+    testGpsNmeaFeed(frame("GPGSV,3,1,09,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33,1").c_str());
+    EXPECT_EQ(4, GPS_svinfo_svid[3]);
+    EXPECT_EQ(0, GPS_svinfo_svid[4]);
+    EXPECT_EQ(0, GPS_svinfo_chn[4]);
+    // Two satellites then signal ID 1: the ID sits where satellite 3 would start.
+    testGpsNmeaFeed(frame("GPGSV,3,3,09,21,10,100,20,22,10,100,21,1").c_str());
+    EXPECT_EQ(21, GPS_svinfo_svid[8]);
+    EXPECT_EQ(22, GPS_svinfo_svid[9]);
+    EXPECT_EQ(21, GPS_svinfo_cno[9]);
+    EXPECT_EQ(0, GPS_svinfo_svid[10]);
+    EXPECT_EQ(9, GPS_numCh);
+}
+
+// u-blox sends two GSV sets per epoch: signal ID 1 (tracked, with strength) and signal ID 0 (in view, not tracked, empty strength).
+// Both count messages from 1; the second set must not overwrite the tracked satellites or change the count.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroSetDoesNotOverwriteTrackedSatellites)
+{
+    testGpsNmeaFeed(frame("GPGSV,2,1,08,03,10,100,17,04,10,100,14,16,10,100,18,26,10,100,07,1").c_str());
+    testGpsNmeaFeed(frame("GPGSV,2,2,08,28,10,100,17,29,10,100,11,31,10,100,20,32,10,100,33,1").c_str());
+    EXPECT_EQ(8, GPS_numCh);
+    EXPECT_EQ(3, GPS_svinfo_svid[0]);
+    EXPECT_EQ(17, GPS_svinfo_cno[0]);
+    EXPECT_EQ(32, GPS_svinfo_svid[7]);
+    // untracked set: satellites 1 and 27, empty strength, signal ID 0
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,,,,27,,,,0").c_str());
+    EXPECT_EQ(8, GPS_numCh);
+    EXPECT_EQ(3, GPS_svinfo_svid[0]);
+    EXPECT_EQ(17, GPS_svinfo_cno[0]);
+    EXPECT_EQ(4, GPS_svinfo_svid[1]);
+    EXPECT_EQ(14, GPS_svinfo_cno[1]);
+    // the same layout with signal ID 1 is stored
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,10,100,22,27,10,100,23,1").c_str());
+    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(27, GPS_svinfo_svid[1]);
+    // a sentence without a signal ID field (NMEA before 4.10) is stored
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25").c_str());
+    EXPECT_EQ(5, GPS_svinfo_svid[0]);
+}
+
+// A receiver that uses signal ID 0 for all signals (no non-zero set arrives) must still be stored.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroIsStoredWhenNoOtherSetArrives)
+{
+    testGpsNmeaSetMillis(100000);   // earlier tests may have seen a non-zero signal ID
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,10,100,30,02,10,100,31,0").c_str());
+    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(31, GPS_svinfo_cno[1]);
+    // a non-zero set starts the skip; once it stops for more than 2 s the zero set is stored again
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(5, GPS_svinfo_svid[0]);
+    testGpsNmeaSetMillis(103000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(9, GPS_svinfo_svid[0]);
+}
+
+// A signal ID 0 sentence that carries a strength is tracked data: it is stored even right after a non-zero set.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroWithStrengthIsStored)
+{
+    testGpsNmeaSetMillis(200000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(200500);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,11,45,100,40,0").c_str());
+    EXPECT_EQ(11, GPS_svinfo_svid[0]);
+    EXPECT_EQ(40, GPS_svinfo_cno[0]);
+    // a signal ID 0 sentence with all strengths empty is still skipped in the same window
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(11, GPS_svinfo_svid[0]);
+}
+
+// The skip state must not come back after the millis() difference wraps (about 24.9 days of uptime).
+TEST_F(GpsNmeaTest, GsvSkipStateExpiresAcrossMillisWrap)
+{
+    testGpsNmeaSetMillis(300000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(303000);   // more than 2 s later: the empty signal ID 0 sentence is stored and the skip state is cleared
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(9, GPS_svinfo_svid[0]);
+    testGpsNmeaSetMillis(303000u + 0x80000000u);   // signed difference to the old timestamp is now negative
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,12,10,100,,0").c_str());
+    EXPECT_EQ(12, GPS_svinfo_svid[0]);
+}
+
+// The skip state is still set when the time jumps by more than 24.9 days: an unsigned difference expires it.
+TEST_F(GpsNmeaTest, GsvSkipStateExpiresAfterLongTimeJump)
+{
+    testGpsNmeaSetMillis(400000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(400000u + 0x80000000u);   // the flag was never cleared; a signed difference is negative here
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,13,10,100,,0").c_str());
+    EXPECT_EQ(13, GPS_svinfo_svid[0]);
+}
+
+// An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
+TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
+{
+    testGpsNmeaFeed(frame("GPGSV,1,1,03,01,10,100,30,02,10,100,,03,10,100,32").c_str());
+    EXPECT_EQ(30, GPS_svinfo_cno[0]);
+    EXPECT_EQ(0, GPS_svinfo_cno[1]);
+    EXPECT_EQ(2, GPS_svinfo_svid[1]);
+    EXPECT_EQ(32, GPS_svinfo_cno[2]);
+}
+
 TEST_F(GpsNmeaTest, RmcTimeFractionDigits)
 {
     const struct { const char *text; uint16_t millis; } cases[] = {
