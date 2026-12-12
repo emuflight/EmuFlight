@@ -984,6 +984,8 @@ static bool gpsNewFrameNMEA(char c) {
         param = 0;
         offset = 0;
         parity = 0;
+        checksum_param = 0; // a sentence cut after '*' must not carry its checksum phase or frame type into the next one
+        gps_frame = NO_FRAME;
         break;
     case ',':
     case '*':

@@ -232,6 +232,7 @@ TEST_F(GpsUbloxTest, NavSolStillSetsSatelliteCount)
     feed(ubxFrame(0x01, 0x06, navSolPayload(8, 150)));
     EXPECT_EQ(8, gpsSol.numSat);
     EXPECT_EQ(150, gpsSol.hdop);
+    EXPECT_EQ(150, gpsSol.pdop);
 }
 
 // Stubs

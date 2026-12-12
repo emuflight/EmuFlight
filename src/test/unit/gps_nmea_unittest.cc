@@ -350,6 +350,22 @@ TEST_F(GpsNmeaTest, GsvSkipStateExpiresAfterLongTimeJump)
     EXPECT_EQ(13, GPS_svinfo_svid[0]);
 }
 
+// A GSA sentence cut after '*' followed by "$00" and a line end must not pass the checksum with the old frame type:
+// the staged PDOP stays unpublished.
+TEST_F(GpsNmeaTest, InterruptedGsaDoesNotPublishItsValues)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,04,05,,,,,,,,,,,9.9,1.3,2.1*$00\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// The next complete sentence after an interrupted one is accepted.
+TEST_F(GpsNmeaTest, SentenceAfterAnInterruptedOneIsAccepted)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,04,05,,,,,,,,,,,9.9,1.3,2.1*");
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);
+}
+
 // An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
 TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
 {
