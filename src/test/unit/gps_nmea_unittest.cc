@@ -450,6 +450,20 @@ static std::string gga(const char *talker)
     return frame(std::string(talker) + "GGA" + GGA_FIELDS);
 }
 
+// GSA data that stops arriving while GGA sentences continue: the PDOP expires with the GSA fix mode (2 s).
+TEST_F(GpsNmeaTest, GsaPdopExpiresWhenGsaStops)
+{
+    testGpsNmeaSetMillis(10000);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaSetMillis(11000);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);   // inside the 2 s window
+    testGpsNmeaSetMillis(13500);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
 // MSP_RAW_GPS sends the position DOP: on NMEA it is the PDOP of the GSA sentence (field 15), in hundredths.
 TEST_F(GpsNmeaTest, GsaPdopIsStoredInHundredths)
 {

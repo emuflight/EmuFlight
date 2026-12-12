@@ -1135,6 +1135,7 @@ static bool gpsNewFrameNMEA(char c) {
                     frameOK = 1;
                     if (cmp32(millis(), nmeaFixModeTimeMs) > NMEA_FIX_MODE_TIMEOUT_MS) {
                         nmeaFixMode = NMEA_FIX_MODE_UNKNOWN;
+                        gpsSol.pdop = 0; // GSA data is stale: stop reporting its PDOP
                     }
                     if (gps_Msg.fixReported && (nmeaFixMode == NMEA_FIX_MODE_UNKNOWN || nmeaFixMode == NMEA_FIX_MODE_3D)) {
                         ENABLE_STATE(GPS_FIX);
