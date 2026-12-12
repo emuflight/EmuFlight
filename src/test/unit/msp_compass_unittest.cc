@@ -26,44 +26,43 @@ extern "C" {
 
 #include "gtest/gtest.h"
 
-// Spec: stored is [sign]dddmm (compass.h); MSP is decimal degrees * 100.
-TEST(MspCompassTest, StoredDegreesMinutesBecomeHundredths)
+static const int kLimit = 1800;   // the CLI range, degrees * 10 (MAG_DECLINATION_MAX in compass.h)
+
+// Spec: stored is degrees * 10 (compass.h); MSP is decimal degrees * 100.
+TEST(MspCompassTest, StoredTenthsBecomeHundredths)
 {
     EXPECT_EQ(mspCompassDeclinationFromStored(0), 0);
-    EXPECT_EQ(mspCompassDeclinationFromStored(-637), -662);     // -6 deg 37 min = -6.617
-    EXPECT_EQ(mspCompassDeclinationFromStored(637), 662);
-    EXPECT_EQ(mspCompassDeclinationFromStored(-11000), -11000); // -110 deg 00 min
-    EXPECT_EQ(mspCompassDeclinationFromStored(-30), -50);       // -0 deg 30 min = -0.5
-    EXPECT_EQ(mspCompassDeclinationFromStored(18000), 18000);
-    EXPECT_EQ(mspCompassDeclinationFromStored(-18000), -18000);
+    EXPECT_EQ(mspCompassDeclinationFromStored(-66), -660);      // -6.6 degrees
+    EXPECT_EQ(mspCompassDeclinationFromStored(66), 660);
+    EXPECT_EQ(mspCompassDeclinationFromStored(-11), -110);      // -1.1 degrees
+    EXPECT_EQ(mspCompassDeclinationFromStored(1800), 18000);
+    EXPECT_EQ(mspCompassDeclinationFromStored(-1800), -18000);
 }
 
-TEST(MspCompassTest, MspHundredthsBecomeDegreesMinutes)
+TEST(MspCompassTest, MspHundredthsRoundToTheNearestTenth)
 {
-    EXPECT_EQ(mspCompassDeclinationToStored(0), 0);
-    EXPECT_EQ(mspCompassDeclinationToStored(-662), -637);
-    EXPECT_EQ(mspCompassDeclinationToStored(-11000), -11000);
-    EXPECT_EQ(mspCompassDeclinationToStored(-50), -30);
-    EXPECT_EQ(mspCompassDeclinationToStored(99), 59);           // 0.99 deg = 59.4 min, never 60
-    EXPECT_EQ(mspCompassDeclinationToStored(18000), 18000);
+    EXPECT_EQ(mspCompassDeclinationToStored(0, kLimit), 0);
+    EXPECT_EQ(mspCompassDeclinationToStored(-112, kLimit), -11);        // -1.12 degrees (the Configurator value)
+    EXPECT_EQ(mspCompassDeclinationToStored(-115, kLimit), -12);        // halves round away from zero
+    EXPECT_EQ(mspCompassDeclinationToStored(115, kLimit), 12);
+    EXPECT_EQ(mspCompassDeclinationToStored(-4, kLimit), 0);            // below 0.05 degrees
+    EXPECT_EQ(mspCompassDeclinationToStored(-5, kLimit), -1);
+    EXPECT_EQ(mspCompassDeclinationToStored(18000, kLimit), 1800);
 }
 
-TEST(MspCompassTest, EveryValidStoredValueRoundTrips)
+// A client value outside the CLI range is held to it (the CLI has the same limit).
+TEST(MspCompassTest, MspValuesOutsideTheRangeAreClamped)
 {
-    for (int deg = -180; deg <= 180; deg++) {
-        for (int min = 0; min < 60; min++) {
-            const int stored = (deg < 0 ? -1 : 1) * (abs(deg) * 100 + min);
-            if (abs(stored) > 18000) continue;
-            EXPECT_EQ(mspCompassDeclinationToStored(mspCompassDeclinationFromStored((int16_t)stored)), stored) << stored;
-        }
-    }
+    EXPECT_EQ(mspCompassDeclinationToStored(18001, kLimit), 1800);
+    EXPECT_EQ(mspCompassDeclinationToStored(32767, kLimit), 1800);
+    EXPECT_EQ(mspCompassDeclinationToStored(-18001, kLimit), -1800);
+    EXPECT_EQ(mspCompassDeclinationToStored(-32768, kLimit), -1800);
 }
 
-// Stored -1 to -59 minutes (no degrees) keep their sign; the loop above only builds positive values for degree 0.
-TEST(MspCompassTest, NegativeSubDegreeValuesRoundTrip)
+// Every stored value survives stored -> MSP -> stored.
+TEST(MspCompassTest, EveryStoredValueRoundTrips)
 {
-    for (int min = 1; min < 60; min++) {
-        EXPECT_EQ(mspCompassDeclinationToStored(mspCompassDeclinationFromStored((int16_t)-min)), -min) << min;
-        EXPECT_LT(mspCompassDeclinationFromStored((int16_t)-min), 0) << min;
+    for (int stored = -kLimit; stored <= kLimit; stored++) {
+        EXPECT_EQ(mspCompassDeclinationToStored(mspCompassDeclinationFromStored((int16_t)stored), kLimit), stored) << stored;
     }
 }

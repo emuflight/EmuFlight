@@ -21,20 +21,22 @@
 
 #include <stdint.h>
 
-// Compass declination over MSP. The stored value (compassConfig()->mag_declination) is [sign]dddmm: degrees and minutes.
-// The MSP value is decimal degrees * 100 (EmuConfigurator divides by 100). Minutes round to the nearest 0.01 degree.
+// Compass declination over MSP. The stored value (compassConfig()->mag_declination) is degrees * 10.
+// The MSP value is degrees * 100 (EmuConfigurator divides by 100). A value from the client rounds to the nearest 0.1 degree
+// and is held to the CLI range.
 
 static inline int16_t mspCompassDeclinationFromStored(int16_t stored)
 {
-    const int deg = stored / 100;
-    const int min = stored % 100; // same sign as stored
-    return (int16_t)(deg * 100 + (min * 100 + (min >= 0 ? 30 : -30)) / 60);
+    return (int16_t)(stored * 10);
 }
 
-static inline int16_t mspCompassDeclinationToStored(int16_t msp)
+static inline int16_t mspCompassDeclinationToStored(int16_t msp, int limit)
 {
-    const int deg = msp / 100;
-    const int frac = msp % 100; // same sign as msp
-    const int min = (frac * 60 + (frac >= 0 ? 50 : -50)) / 100;
-    return (int16_t)(deg * 100 + min);
+    int stored = (msp + (msp >= 0 ? 5 : -5)) / 10;
+    if (stored > limit) {
+        stored = limit;
+    } else if (stored < -limit) {
+        stored = -limit;
+    }
+    return (int16_t)stored;
 }

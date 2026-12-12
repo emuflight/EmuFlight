@@ -1707,7 +1707,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
 #endif
 #ifdef USE_MAG
     case MSP_SET_COMPASS_CONFIG:
-        compassConfigMutable()->mag_declination = mspCompassDeclinationToStored((int16_t)sbufReadU16(src));
+        compassConfigMutable()->mag_declination = mspCompassDeclinationToStored((int16_t)sbufReadU16(src), MAG_DECLINATION_MAX);
         break;
 #endif
     case MSP_SET_MOTOR:
