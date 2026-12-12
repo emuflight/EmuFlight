@@ -308,6 +308,13 @@ static const uint32_t ubloxNmeaOffKeys[] = {
     0x209100b1, // VTG
 };
 
+// Power mode, sent last in the message set so a receiver left in a power-save mode by another tool returns to full power.
+// M9 and later: CFG-VALSET key CFG-PM-OPERATEMODE (E1, 0 = full power). M8: UBX-CFG-PMS with powerSetupValue 0 (full power).
+// M7 and earlier have neither and stay as they are.
+#define UBLOX_CFG_PM_OPERATEMODE_KEY 0x20d00001
+#define UBLOX_POWER_MODE_FULL 0
+#define UBLOX_CFG_PMS_PAYLOAD_LENGTH 8 // version, powerSetupValue, period (U2), onTime (U2), 2 reserved
+
 #define UBLOX_CLASS_NAV 0x01
 #define UBLOX_CLASS_MON 0x0A
 #define UBLOX_MSG_MON_VER 0x04
@@ -618,6 +625,20 @@ void gpsInitUblox(void) {
                     (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24), 0 // 0 = sentence off
                 };
                 ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload));
+                gpsData.state_position++;
+            } else if (ubloxConfigVersion >= UBX_VERSION_M8 &&
+                       gpsData.state_position == ARRAYLEN(ubloxNavMessages) + (ubloxConfigVersion >= UBX_VERSION_M9 ? ARRAYLEN(ubloxNmeaOffKeys) : 0)) {
+                if (ubloxConfigVersion >= UBX_VERSION_M9) {
+                    const uint32_t key = UBLOX_CFG_PM_OPERATEMODE_KEY;
+                    const uint8_t payload[UBLOX_CFG_VALSET_PAYLOAD_LENGTH] = {
+                        0x00, 0x01, 0x00, 0x00, // version 0, layer RAM
+                        (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24), UBLOX_POWER_MODE_FULL
+                    };
+                    ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload));
+                } else {
+                    const uint8_t payload[UBLOX_CFG_PMS_PAYLOAD_LENGTH] = { 0x00, UBLOX_POWER_MODE_FULL, 0, 0, 0, 0, 0, 0 };
+                    ubloxWriteFrame(0x06, 0x86, payload, sizeof(payload));
+                }
                 gpsData.state_position++;
             } else {
                 gpsData.state_position = 0;
