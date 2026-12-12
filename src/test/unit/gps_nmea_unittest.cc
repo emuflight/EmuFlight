@@ -358,6 +358,15 @@ TEST_F(GpsNmeaTest, InterruptedGsaDoesNotPublishItsValues)
     EXPECT_EQ(0, gpsSol.pdop);
 }
 
+// A sentence cut right after '*' must not read its last field as the checksum digits: "10" here equals the parity.
+TEST_F(GpsNmeaTest, MissingChecksumDigitsAreRejected)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*1\r");   // one digit
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
 // The next complete sentence after an interrupted one is accepted.
 TEST_F(GpsNmeaTest, SentenceAfterAnInterruptedOneIsAccepted)
 {

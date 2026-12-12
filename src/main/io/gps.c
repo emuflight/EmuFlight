@@ -1125,8 +1125,21 @@ static bool gpsNewFrameNMEA(char c) {
     case '\n':
         if (checksum_param) {   //parity checksum
             shiftPacketLog();
-            uint8_t checksum = 16 * ((string[0] >= 'A') ? string[0] - 'A' + 10 : string[0] - '0') + ((string[1] >= 'A') ? string[1] - 'A' + 10 : string[1] - '0');
-            if (checksum == parity) {
+            // exactly two hex digits must follow the '*': a sentence cut after it would otherwise read the last field as the checksum
+            uint8_t checksum = 0;
+            bool checksumDigits = offset == 2;
+            for (uint8_t digit = 0; digit < 2; digit++) {
+                const char d = string[digit];
+                checksum <<= 4;
+                if (d >= '0' && d <= '9') {
+                    checksum |= d - '0';
+                } else if (d >= 'A' && d <= 'F') {
+                    checksum |= d - 'A' + 10;
+                } else {
+                    checksumDigits = false;
+                }
+            }
+            if (checksumDigits && checksum == parity) {
                 *gpsPacketLogChar = LOG_IGNORED;
                 GPS_packetCount++;
                 switch (gps_frame) {
