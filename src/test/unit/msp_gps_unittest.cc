@@ -59,7 +59,8 @@ TEST(MspGpsTest, RawGpsHasDopAsTheLastTwoBytes)
     sol.llh.alt = 123456;                      // cm
     sol.groundSpeed = 0x0506;
     sol.groundCourse = 0x0708;
-    sol.hdop = 0x01F4;                         // 500
+    sol.pdop = 0x01F4;                         // 500
+    sol.hdop = 0x0111;                         // not sent: the slot holds the position DOP
     uint8_t b[64] = {};
     ASSERT_EQ(18u, writeRaw(b, true, sol));
     EXPECT_EQ(1, b[0]);

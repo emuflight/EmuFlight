@@ -434,6 +434,25 @@ static std::string gga(const char *talker)
     return frame(std::string(talker) + "GGA" + GGA_FIELDS);
 }
 
+// MSP_RAW_GPS sends the position DOP: on NMEA it is the PDOP of the GSA sentence (field 15), in hundredths.
+TEST_F(GpsNmeaTest, GsaPdopIsStoredInHundredths)
+{
+    // twelve satellite slots (fields 3 to 14), then 2.5 (PDOP, field 15), 1.3 (HDOP), 2.1 (VDOP)
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,1.5,1.0,1.1").c_str());
+    EXPECT_EQ(150, gpsSol.pdop);
+}
+
+// A GSA sentence without the PDOP field must not keep the value of the sentence before it.
+TEST_F(GpsNmeaTest, GsaWithoutPdopClearsTheValue)
+{
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05").c_str());
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
 TEST_F(GpsNmeaTest, GgaQualityWithGsa2dIsNoFix)
 {
     testGpsNmeaFeed(gsa("GP", "2").c_str());

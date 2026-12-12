@@ -162,6 +162,7 @@ TEST_F(GpsUbloxTest, NavPvtSetsSatelliteCountAndDop)
     feed(ubxFrame(0x01, 0x07, navPvtPayload(14, 123)));
     EXPECT_EQ(14, gpsSol.numSat);
     EXPECT_EQ(123, gpsSol.hdop);
+    EXPECT_EQ(123, gpsSol.pdop);
 }
 
 TEST_F(GpsUbloxTest, NavPvtZeroSatellitesOverwritesPreviousCount)
@@ -205,6 +206,7 @@ TEST_F(GpsUbloxTest, NavPvt84ByteU7VariantIsAccepted)
     feed(ubxFrame(0x01, 0x07, p));
     EXPECT_EQ(9, gpsSol.numSat);
     EXPECT_EQ(77, gpsSol.hdop);
+    EXPECT_EQ(77, gpsSol.pdop);
 }
 
 TEST_F(GpsUbloxTest, NavPvtOneByteTooShortForPdopIsRejected)

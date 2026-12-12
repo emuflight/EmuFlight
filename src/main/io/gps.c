@@ -933,6 +933,7 @@ typedef struct gpsDataNmea_s {
     int32_t altitude;
     uint16_t speed;
     uint16_t hdop;
+    uint16_t pdop;
     uint16_t ground_course;
     uint32_t time;
     uint32_t date;
@@ -1065,6 +1066,9 @@ static bool gpsNewFrameNMEA(char c) {
                 // One digit 1 to 3; anything else leaves the mode unknown.
                 bool valid = string[0] >= '1' && string[0] <= '3' && string[1] == 0;
                 gps_Msg.fixMode = valid ? string[0] - '0' : NMEA_FIX_MODE_UNKNOWN;
+                gps_Msg.pdop = 0; // a short sentence must not keep the value of an earlier one
+            } else if (param == 15) {
+                gps_Msg.pdop = grab_fields(string, 2); // PDOP in hundredths
             }
             break;
         case FRAME_GSV:
@@ -1164,6 +1168,7 @@ static bool gpsNewFrameNMEA(char c) {
                 case FRAME_GSA:
                     nmeaFixMode = gps_Msg.fixMode;
                     nmeaFixModeTimeMs = millis();
+                    gpsSol.pdop = gps_Msg.pdop;
                     break;
                 case FRAME_RMC:
                     *gpsPacketLogChar = LOG_NMEA_RMC;
@@ -1577,6 +1582,7 @@ static bool UBLOX_parse_gps(void) {
             DISABLE_STATE(GPS_FIX);
         gpsSol.numSat = _buffer.solution.satellites;
         gpsSol.hdop = _buffer.solution.position_DOP;
+        gpsSol.pdop = _buffer.solution.position_DOP;
 #ifdef USE_RTC_TIME
         //set clock, when gps time is available
         if(!rtcHasTime() && (_buffer.solution.fix_status & NAV_STATUS_TIME_SECOND_VALID) && (_buffer.solution.fix_status & NAV_STATUS_TIME_WEEK_VALID)) {
@@ -1594,6 +1600,7 @@ static bool UBLOX_parse_gps(void) {
         *gpsPacketLogChar = LOG_UBLOX_SOL;
         gpsSol.numSat = _buffer.pvt.satellites;
         gpsSol.hdop = _buffer.pvt.position_DOP;
+        gpsSol.pdop = _buffer.pvt.position_DOP;
 #ifdef USE_RTC_TIME
         // NAV-SOL (which sets the clock) is off on M9 and later; set it from the fully resolved UTC time here.
         // valid: bit 0 validDate, bit 1 validTime, bit 2 fullyResolved

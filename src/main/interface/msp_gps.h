@@ -30,7 +30,7 @@
 #ifdef USE_GPS
 
 // MSP_RAW_GPS: fix, satellites, latitude, longitude, altitude (m), speed, course, then (API 1.55.1, Betaflight 1.44 slot) DOP.
-// The DOP value is gpsSol.hdop: the receiver position DOP (*100) on u-blox, the GGA HDOP (*100) on NMEA.
+// The DOP value is gpsSol.pdop, as Betaflight sends it: the receiver pDOP (*100) on u-blox, the GSA PDOP (*100) on NMEA.
 static inline void mspGpsWriteRaw(sbuf_t *dst, bool fix, const gpsSolutionData_t *sol)
 {
     sbufWriteU8(dst, fix);
@@ -41,7 +41,7 @@ static inline void mspGpsWriteRaw(sbuf_t *dst, bool fix, const gpsSolutionData_t
     sbufWriteU16(dst, (uint16_t)constrain(sol->llh.alt / 100, 0, UINT16_MAX));
     sbufWriteU16(dst, sol->groundSpeed);
     sbufWriteU16(dst, sol->groundCourse);
-    sbufWriteU16(dst, sol->hdop);
+    sbufWriteU16(dst, sol->pdop);
 }
 
 // MSP_GPSSVINFO: entry count, then chn, svid, quality, cno per entry. More than GPS_SV_MAXSATS_LEGACY entries means u-blox NAV-SAT
