@@ -94,7 +94,7 @@ typedef struct gpsSolutionData_s {
     gpsLocation_t llh;
     uint16_t groundSpeed;           // speed in 0.1m/s
     uint16_t groundCourse;          // degrees * 10
-    uint16_t hdop;                  // generic HDOP value (*100)
+    uint16_t hdop;                  // HDOP (*100) on NMEA; the position DOP (NAV-SOL/NAV-PVT pDOP) on u-blox
     uint16_t pdop;                  // position DOP (*100): NAV-SOL/NAV-PVT pDOP on u-blox, GSA PDOP on NMEA
     uint8_t numSat;
 } gpsSolutionData_t;

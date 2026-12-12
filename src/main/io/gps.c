@@ -997,8 +997,10 @@ static bool gpsNewFrameNMEA(char c) {
                     gps_frame = FRAME_GGA;
                 else if (strcmp(&string[2], "RMC") == 0)
                     gps_frame = FRAME_RMC;
-                else if (strcmp(&string[2], "GSA") == 0)
+                else if (strcmp(&string[2], "GSA") == 0) {
                     gps_frame = FRAME_GSA;
+                    gps_Msg.pdop = 0; // a sentence without the PDOP field must not publish the value of an earlier one
+                }
                 // GSV stays GP only: the satellite arrays hold one constellation.
                 else if (strcmp(&string[2], "GSV") == 0 && string[0] == 'G' && string[1] == 'P')
                     gps_frame = FRAME_GSV;
@@ -1066,7 +1068,6 @@ static bool gpsNewFrameNMEA(char c) {
                 // One digit 1 to 3; anything else leaves the mode unknown.
                 bool valid = string[0] >= '1' && string[0] <= '3' && string[1] == 0;
                 gps_Msg.fixMode = valid ? string[0] - '0' : NMEA_FIX_MODE_UNKNOWN;
-                gps_Msg.pdop = 0; // a short sentence must not keep the value of an earlier one
             } else if (param == 15) {
                 gps_Msg.pdop = grab_fields(string, 2); // PDOP in hundredths
             }

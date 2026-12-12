@@ -451,6 +451,10 @@ TEST_F(GpsNmeaTest, GsaWithoutPdopClearsTheValue)
     ASSERT_EQ(250, gpsSol.pdop);
     testGpsNmeaFeed(frame("GPGSA,A,3,04,05").c_str());
     EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A").c_str());   // never reaches field 2
+    EXPECT_EQ(0, gpsSol.pdop);
 }
 
 TEST_F(GpsNmeaTest, GgaQualityWithGsa2dIsNoFix)
