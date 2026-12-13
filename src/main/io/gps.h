@@ -189,6 +189,7 @@ extern uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS_M8N];     // Carrier to Noise Ratio
 #define GPS_DBHZ_MAX 55
 
 void gpsInit(void);
+void gpsClearProviderData(void);
 void gpsUpdate(timeUs_t currentTimeUs);
 bool gpsNewFrame(uint8_t c);
 struct serialPort_s;

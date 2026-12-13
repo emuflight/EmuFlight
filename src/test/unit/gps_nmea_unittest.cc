@@ -670,7 +670,7 @@ TEST_F(GpsNmeaTest, TruncatedGgaDoesNotKeepEarlierQuality)
 // sentence must not publish what the cut one staged.
 TEST_F(GpsNmeaTest, ShortGgaAfterCutGgaDoesNotPublishStagedFields)
 {
-    testGpsNmeaFeed("$GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4");   // no checksum, no line end
+    testGpsNmeaFeed("$GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4,");   // altitude field complete; no checksum, no line end
     testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1").c_str());
     ASSERT_TRUE(testGpsNmeaFix());
     EXPECT_EQ(0, gpsSol.numSat);
@@ -706,4 +706,31 @@ TEST_F(GpsNmeaTest, GsvCycleKeepsEverySlotInsideTheCount)
         EXPECT_EQ(30 + slot, GPS_svinfo_cno[slot]) << slot;
     }
     EXPECT_EQ(0, GPS_svinfo_svid[12]);
+}
+
+// A GGA that ends before the altitude field leaves the altitude as it was: it does not publish 0 as a measurement.
+TEST_F(GpsNmeaTest, GgaWithoutAltitudeKeepsThePreviousAltitude)
+{
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4,M,46.9,M,,").c_str());
+    const int32_t altitude = gpsSol.llh.alt;
+    ASSERT_NE(0, altitude);
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1,09,1.3").c_str());
+    EXPECT_EQ(9, gpsSol.numSat);
+    EXPECT_EQ(130, gpsSol.hdop);
+    EXPECT_EQ(altitude, gpsSol.llh.alt);
+}
+
+TEST_F(GpsNmeaTest, ClearProviderDataClearsTheDopValuesAndTheSatelliteTable)
+{
+    gpsSol.hdop = 90;
+    gpsSol.pdop = 120;
+    GPS_numCh = 12;
+    GPS_svinfo_svid[3] = 7;
+    GPS_svinfo_cno[11] = 30;
+    gpsClearProviderData();
+    EXPECT_EQ(0, gpsSol.hdop);
+    EXPECT_EQ(0, gpsSol.pdop);
+    EXPECT_EQ(0, GPS_numCh);
+    EXPECT_EQ(0, GPS_svinfo_svid[3]);
+    EXPECT_EQ(0, GPS_svinfo_cno[11]);
 }

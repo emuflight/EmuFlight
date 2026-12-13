@@ -417,6 +417,18 @@ static bool gpsNewFrameNMEA(char c);
 static bool gpsNewFrameUBLOX(uint8_t data);
 #endif
 
+// The DOP values and the satellite table belong to the provider that filled them: clear them when the connection is
+// (re)initialised and when the provider changes at run time (MSP or CLI), so they do not show under the other provider.
+void gpsClearProviderData(void) {
+    gpsSol.hdop = 0;
+    gpsSol.pdop = 0;
+    GPS_numCh = 0;
+    memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
+    memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
+    memset(GPS_svinfo_quality, 0, sizeof(GPS_svinfo_quality));
+    memset(GPS_svinfo_cno, 0, sizeof(GPS_svinfo_cno));
+}
+
 static void gpsSetState(gpsState_e state) {
     // every state gets a full receive timeout of its own, as in BF (gpsSetState); the configure phase can take longer than GPS_TIMEOUT
     gpsData.lastMessage = millis();
@@ -425,15 +437,7 @@ static void gpsSetState(gpsState_e state) {
     gpsData.state_ts = millis();
     gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
     if (state == GPS_INITIALIZING) {
-        // (re)initialisation, also after a provider change: the DOP values and the satellite table of the earlier
-        // connection must not show under the new one
-        gpsSol.hdop = 0;
-        gpsSol.pdop = 0;
-        GPS_numCh = 0;
-        memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
-        memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
-        memset(GPS_svinfo_quality, 0, sizeof(GPS_svinfo_quality));
-        memset(GPS_svinfo_cno, 0, sizeof(GPS_svinfo_cno));
+        gpsClearProviderData();
     }
 #ifdef USE_GPS_UBLOX
     ubloxSatInfoOffCount = 0;
@@ -711,6 +715,13 @@ static void updateGpsIndicator(timeUs_t currentTimeUs) {
 }
 
 void gpsUpdate(timeUs_t currentTimeUs) {
+    static bool providerKnown = false;
+    static gpsProvider_e providerInUse;
+    if (providerKnown && providerInUse != gpsConfig()->provider) {
+        gpsClearProviderData(); // changed at run time by MSP or the CLI
+    }
+    providerInUse = gpsConfig()->provider;
+    providerKnown = true;
     // read out available GPS bytes
     if (gpsPort) {
         while (serialRxBytesWaiting(gpsPort))
@@ -935,6 +946,12 @@ static uint32_t grab_time(const char *src) {
     return whole * 1000 + millis;
 }
 
+#define GGA_FIELD_LAT  (1 << 0)
+#define GGA_FIELD_LON  (1 << 1)
+#define GGA_FIELD_SATS (1 << 2)
+#define GGA_FIELD_HDOP (1 << 3)
+#define GGA_FIELD_ALT  (1 << 4)
+
 typedef struct gpsDataNmea_s {
     int32_t latitude;
     int32_t longitude;
@@ -945,6 +962,7 @@ typedef struct gpsDataNmea_s {
     uint16_t speed;
     uint16_t hdop;
     uint16_t pdop;
+    uint8_t ggaFields; // GGA fields received in the current sentence (GGA_FIELD_*): only these are published
     uint16_t ground_course;
     uint32_t time;
     uint32_t date;
@@ -1019,12 +1037,9 @@ static bool gpsNewFrameNMEA(char c) {
             if (offset == 5 && string[0] >= 'A' && string[0] <= 'Z' && string[0] != 'P' && string[1] >= 'A' && string[1] <= 'Z') {
                 if (strcmp(&string[2], "GGA") == 0) {
                     gps_frame = FRAME_GGA;
-                    // a sentence that ends before a field must not publish the value an earlier, cut sentence staged
-                    gps_Msg.latitude = 0;
-                    gps_Msg.longitude = 0;
-                    gps_Msg.numSat = 0;
-                    gps_Msg.altitude = 0;
-                    gps_Msg.hdop = 0;
+                    // a sentence that ends before a field publishes only the fields it carried: not the value an earlier,
+                    // cut sentence staged, and not a 0 for a field it did not send
+                    gps_Msg.ggaFields = 0;
                 } else if (strcmp(&string[2], "RMC") == 0)
                     gps_frame = FRAME_RMC;
                 else if (strcmp(&string[2], "GSA") == 0) {
@@ -1051,6 +1066,7 @@ static bool gpsNewFrameNMEA(char c) {
             //              break;
             case 2:
                 gps_Msg.latitude = GPS_coord_to_degrees(string);
+                gps_Msg.ggaFields |= GGA_FIELD_LAT;
                 break;
             case 3:
                 if (string[0] == 'S')
@@ -1058,6 +1074,7 @@ static bool gpsNewFrameNMEA(char c) {
                 break;
             case 4:
                 gps_Msg.longitude = GPS_coord_to_degrees(string);
+                gps_Msg.ggaFields |= GGA_FIELD_LON;
                 break;
             case 5:
                 if (string[0] == 'W')
@@ -1068,12 +1085,15 @@ static bool gpsNewFrameNMEA(char c) {
                 break;
             case 7:
                 gps_Msg.numSat = grab_fields(string, 0);
+                gps_Msg.ggaFields |= GGA_FIELD_SATS;
                 break;
             case 8:
                 gps_Msg.hdop = grab_fields(string, 2);          // hdop in hundredths
+                gps_Msg.ggaFields |= GGA_FIELD_HDOP;
                 break;
             case 9:
                 gps_Msg.altitude = grab_fields(string, 1) * 10;     // altitude in centimeters. Note: NMEA delivers altitude with 1 or 3 decimals. It's safer to cut at 0.1m and multiply by 10
+                gps_Msg.ggaFields |= GGA_FIELD_ALT;
                 break;
             }
             break;
@@ -1184,11 +1204,11 @@ static bool gpsNewFrameNMEA(char c) {
                         DISABLE_STATE(GPS_FIX);
                     }
                     if (STATE(GPS_FIX)) {
-                        gpsSol.llh.lat = gps_Msg.latitude;
-                        gpsSol.llh.lon = gps_Msg.longitude;
-                        gpsSol.numSat = gps_Msg.numSat;
-                        gpsSol.llh.alt = gps_Msg.altitude;
-                        gpsSol.hdop = gps_Msg.hdop;
+                        if (gps_Msg.ggaFields & GGA_FIELD_LAT) gpsSol.llh.lat = gps_Msg.latitude;
+                        if (gps_Msg.ggaFields & GGA_FIELD_LON) gpsSol.llh.lon = gps_Msg.longitude;
+                        if (gps_Msg.ggaFields & GGA_FIELD_SATS) gpsSol.numSat = gps_Msg.numSat;
+                        if (gps_Msg.ggaFields & GGA_FIELD_ALT) gpsSol.llh.alt = gps_Msg.altitude;
+                        if (gps_Msg.ggaFields & GGA_FIELD_HDOP) gpsSol.hdop = gps_Msg.hdop;
                     }
                     break;
                 case FRAME_GSV: {
