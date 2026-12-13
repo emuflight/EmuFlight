@@ -158,11 +158,12 @@ protected:
     }
 };
 
-TEST_F(GpsUbloxTest, NavPvtSetsSatelliteCountAndDop)
+TEST_F(GpsUbloxTest, NavPvtSetsSatelliteCountAndPositionDop)
 {
+    gpsSol.hdop = 99;         // u-blox carries the position DOP only: the horizontal DOP stays as it was
     feed(ubxFrame(0x01, 0x07, navPvtPayload(14, 123)));
     EXPECT_EQ(14, gpsSol.numSat);
-    EXPECT_EQ(123, gpsSol.hdop);
+    EXPECT_EQ(99, gpsSol.hdop);
     EXPECT_EQ(123, gpsSol.pdop);
 }
 
@@ -206,7 +207,6 @@ TEST_F(GpsUbloxTest, NavPvt84ByteU7VariantIsAccepted)
     p.resize(84);             // u-blox 7 NAV-PVT length per its protocol spec
     feed(ubxFrame(0x01, 0x07, p));
     EXPECT_EQ(9, gpsSol.numSat);
-    EXPECT_EQ(77, gpsSol.hdop);
     EXPECT_EQ(77, gpsSol.pdop);
 }
 
@@ -230,10 +230,22 @@ TEST_F(GpsUbloxTest, MessageId7InOtherClassIsIgnored)
 
 TEST_F(GpsUbloxTest, NavSolStillSetsSatelliteCount)
 {
+    gpsSol.hdop = 99;
     feed(ubxFrame(0x01, 0x06, navSolPayload(8, 150)));
     EXPECT_EQ(8, gpsSol.numSat);
-    EXPECT_EQ(150, gpsSol.hdop);
+    EXPECT_EQ(99, gpsSol.hdop);
     EXPECT_EQ(150, gpsSol.pdop);
+}
+
+TEST_F(GpsUbloxTest, NavSolOneByteShortIsRejected)
+{
+    std::vector<uint8_t> p = navSolPayload(8, 150);
+    p.resize(51);             // the NAV-SOL payload is 52 bytes: a shorter frame would leave stale bytes in numSV and pDOP
+    gpsSol.numSat = 3;
+    gpsSol.pdop = 7;
+    feed(ubxFrame(0x01, 0x06, p));
+    EXPECT_EQ(3, gpsSol.numSat);
+    EXPECT_EQ(7, gpsSol.pdop);
 }
 
 // Stubs
@@ -686,6 +698,34 @@ protected:
             testMillis += 300;
         }
     }
+    // number of CFG-VALSET frames (RAM layer, one key) for the key
+    int valsetFrameCount(uint32_t key) const {
+        int n = 0;
+        for (size_t i = 0; i + 17 <= tx.size(); i++) {
+            if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A &&
+                tx[i + 4] == 0x09 && tx[i + 5] == 0x00 && tx[i + 6] == 0x00 && tx[i + 7] == 0x01) {
+                const uint32_t k = tx[i + 10] | (tx[i + 11] << 8) | (tx[i + 12] << 16) | ((uint32_t)tx[i + 13] << 24);
+                if (k == key) n++;
+            }
+        }
+        return n;
+    }
+    // number of UBX-CFG-PMS frames with a valid checksum, 8 byte payload and powerSetupValue 0 (full power)
+    int pmsFrames() const {
+        int n = 0;
+        for (size_t i = 0; i + 16 <= tx.size(); i++) {
+            if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x86 && tx[i + 4] == 0x08 && tx[i + 5] == 0x00) {
+                uint8_t a = 0, b = 0;
+                for (size_t k = 2; k < 14; k++) { a += tx[i + k]; b += a; }
+                EXPECT_EQ(a, tx[i + 14]);
+                EXPECT_EQ(b, tx[i + 15]);
+                EXPECT_EQ(0, tx[i + 6]);   // version
+                EXPECT_EQ(0, tx[i + 7]);   // powerSetupValue: full power
+                n++;
+            }
+        }
+        return n;
+    }
     int pollCount() const {
         static const uint8_t poll[] = {0xB5, 0x62, 0x0A, 0x04, 0x00, 0x00, 0x0E, 0x34};
         int n = 0;
@@ -741,7 +781,7 @@ TEST_F(GpsUbloxConfigTest, ValsetFramesHaveVersionZeroRamLayerAndZeroReservedByt
             EXPECT_EQ(0x00, tx[i + 9]);   // reserved
         }
     }
-    EXPECT_EQ(5 + 6, frames);   // five NAV rates and six NMEA sentences
+    EXPECT_EQ(5 + 6 + 1, frames);   // five NAV rates, six NMEA sentences and the power mode
 }
 
 // NMEA sentences off on M9 and later: CFG-VALSET, RAM layer, value 0; keys per the u-blox interface description
@@ -833,6 +873,46 @@ TEST_F(GpsUbloxConfigTest, NmeaModeWaitsForTheTransmitBuffer)
     testTxBusy = false;
     runNmeaInit();
     EXPECT_EQ(1, valsetRateOf(0x209100bb));
+}
+
+// Full power after configuration: CFG-VALSET CFG-PM-OPERATEMODE (key 0x20d00001, E1, 0 = full) on M9 and later,
+// UBX-CFG-PMS (powerSetupValue 0 = full) on M8, nothing on M7 and earlier or an unidentified receiver.
+TEST_F(GpsUbloxConfigTest, M10AndM9SendFullPowerWithValset)
+{
+    for (const char *hw : {"000A0000", "00190000"}) {
+        tx.clear();
+        gpsInit();
+        gpsData.state = 3;
+        gpsData.state_position = 0;
+        gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
+        gpsData.platformVersion = UBX_VERSION_UNDEF;
+        run(hw);
+        EXPECT_EQ(0, valsetRateOf(0x20d00001)) << hw;
+        EXPECT_EQ(1, valsetFrameCount(0x20d00001)) << hw;   // once per configure pass
+        EXPECT_EQ(0, pmsFrames()) << hw;
+    }
+}
+
+TEST_F(GpsUbloxConfigTest, M8SendsFullPowerWithCfgPms)
+{
+    run("00080000");
+    EXPECT_EQ(1, pmsFrames());
+    EXPECT_EQ(-1, valsetRateOf(0x20d00001));
+}
+
+TEST_F(GpsUbloxConfigTest, M7AndEarlierAndUnidentifiedReceiversGetNoPowerMode)
+{
+    for (const char *hw : {"00070000", "00040007", "00040005", (const char *)NULL}) {
+        tx.clear();
+        gpsInit();
+        gpsData.state = 3;
+        gpsData.state_position = 0;
+        gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
+        gpsData.platformVersion = UBX_VERSION_UNDEF;
+        run(hw);
+        EXPECT_EQ(-1, valsetRateOf(0x20d00001)) << (hw ? hw : "silent");
+        EXPECT_EQ(0, pmsFrames()) << (hw ? hw : "silent");
+    }
 }
 
 TEST_F(GpsUbloxConfigTest, LegacyNmeaOffFramesRemainForOlderReceivers)
@@ -1186,7 +1266,7 @@ TEST_F(GpsUbloxPvtPositionTest, NavPvtSetsPositionVelocityAndFix)
     EXPECT_EQ(567, gpsSol.groundSpeed);        // mm/s to cm/s
     EXPECT_EQ(1234, gpsSol.groundCourse);      // 123.45678 deg to deg * 10
     EXPECT_EQ(12, gpsSol.numSat);
-    EXPECT_EQ(150, gpsSol.hdop);
+    EXPECT_EQ(150, gpsSol.pdop);
     EXPECT_TRUE(stateFlags & GPS_FIX);
 }
 

@@ -71,8 +71,12 @@ static inline void mspGpsWriteConfig(sbuf_t *dst, const gpsConfig_t *config)
 }
 
 // MSP_SET_GPS_CONFIG: a client that sends only the first four bytes leaves the two later settings as they are.
-static inline void mspGpsReadConfig(sbuf_t *src, gpsConfig_t *config)
+// A request shorter than four bytes changes nothing and returns false (the caller answers with an MSP error).
+static inline bool mspGpsReadConfig(sbuf_t *src, gpsConfig_t *config)
 {
+    if (sbufBytesRemaining(src) < 4) {
+        return false;
+    }
     config->provider = (gpsProvider_e)sbufReadU8(src);
     config->sbasMode = (sbasMode_e)sbufReadU8(src);
     config->autoConfig = (gpsAutoConfig_e)sbufReadU8(src);
@@ -81,6 +85,7 @@ static inline void mspGpsReadConfig(sbuf_t *src, gpsConfig_t *config)
         config->gps_set_home_point_once = !!sbufReadU8(src);
         config->gps_ublox_use_galileo = !!sbufReadU8(src);
     }
+    return true;
 }
 
 #endif // USE_GPS
