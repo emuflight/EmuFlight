@@ -1680,7 +1680,9 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         break;
 #ifdef USE_GPS
     case MSP_SET_GPS_CONFIG:
-        mspGpsReadConfig(src, gpsConfigMutable());
+        if (!mspGpsReadConfig(src, gpsConfigMutable())) {
+            return MSP_RESULT_ERROR;
+        }
         break;
 #ifdef USE_GPS_RESCUE
     case MSP_SET_GPS_RESCUE:
