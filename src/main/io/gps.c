@@ -333,7 +333,11 @@ static const uint8_t ubloxNmeaOnMsgIds[] = { 0x00, 0x02, 0x03, 0x04 }; // NMEA m
 // baud link at 5 Hz, so NMEA mode returns the rate to the receiver default of 1 Hz (legacy UBX-CFG-RATE, which M10 maps to
 // CFG-RATE-MEAS; the same frame family that ubloxInit uses for 5 Hz).
 static const uint8_t ubloxNmeaRatePayload[] = { 0xE8, 0x03, 0x01, 0x00, 0x01, 0x00 }; // measRate 1000 ms, navRate 1, timeRef GPS
-#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 1) // PUBX,41 string, sentence frames, rate
+// M10 SPG 5.10 has no UBX-CFG-RATE (its legacy-field table maps measRate and navRate to these two keys), so the rate also goes by VALSET.
+#define UBLOX_CFG_RATE_MEAS_KEY 0x30210001
+#define UBLOX_CFG_RATE_NAV_KEY 0x30210002
+#define UBLOX_CFG_VALSET_U2_PAYLOAD_LENGTH 10 // version, layers, 2 reserved, key (U4), value (U2)
+#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 3) // PUBX,41 string, sentence frames, legacy rate, two rate keys
 
 #define UBLOX_CLASS_NAV 0x01
 #define UBLOX_CLASS_MON 0x0A
@@ -559,6 +563,15 @@ void gpsInitNmea(void) {
                     ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload)); // UBX-CFG-VALSET
                 } else if (frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
                     ubloxWriteFrame(0x06, 0x08, ubloxNmeaRatePayload, sizeof(ubloxNmeaRatePayload)); // UBX-CFG-RATE
+                } else if (frame > ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
+                    const bool nav = frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 2;
+                    const uint32_t key = nav ? UBLOX_CFG_RATE_NAV_KEY : UBLOX_CFG_RATE_MEAS_KEY;
+                    const uint8_t payload[UBLOX_CFG_VALSET_U2_PAYLOAD_LENGTH] = {
+                        0x00, 0x01, 0x00, 0x00, // version 0, layer RAM
+                        (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24),
+                        nav ? 1 : 0xE8, nav ? 0 : 0x03 // navRate 1, measRate 1000 ms
+                    };
+                    ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload)); // UBX-CFG-VALSET
                 } else {
                     const uint8_t payload[UBLOX_CFG_MSG_PAYLOAD_LENGTH] = { 0xF0, ubloxNmeaOnMsgIds[frame - ARRAYLEN(ubloxNmeaOnKeys)], 1 };
                     ubloxWriteFrame(0x06, 0x01, payload, sizeof(payload)); // UBX-CFG-MSG

@@ -846,6 +846,11 @@ TEST_F(GpsUbloxConfigTest, NmeaModeTurnsTheParsedSentencesBackOn)
     uint8_t a = 0, b = 0;
     for (size_t k = 2; k < 12; k++) { a += rate[k]; b += a; }
     EXPECT_NE(tx.end(), std::search(tx.begin(), tx.end(), rate, rate + 12)) << "no CFG-RATE 1 Hz frame";
+    // M10 SPG 5.10 has no UBX-CFG-RATE: the same rate by VALSET, CFG-RATE-MEAS 1000 ms and CFG-RATE-NAV 1 (RAM layer)
+    const uint8_t rateMeas[] = {0xB5, 0x62, 0x06, 0x8A, 0x0A, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x21, 0x30, 0xE8, 0x03, 0xD8, 0xC4};
+    const uint8_t rateNav[] = {0xB5, 0x62, 0x06, 0x8A, 0x0A, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x00, 0x21, 0x30, 0x01, 0x00, 0xEF, 0xF9};
+    EXPECT_NE(tx.end(), std::search(tx.begin(), tx.end(), rateMeas, rateMeas + sizeof(rateMeas))) << "no CFG-RATE-MEAS frame";
+    EXPECT_NE(tx.end(), std::search(tx.begin(), tx.end(), rateNav, rateNav + sizeof(rateNav))) << "no CFG-RATE-NAV frame";
     const auto it = std::search(tx.begin(), tx.end(), rate, rate + 12);
     ASSERT_NE(tx.end(), it);
     EXPECT_EQ(a, *(it + 12));
