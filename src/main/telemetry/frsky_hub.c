@@ -262,8 +262,8 @@ static void sendGpsAltitude(void) {
 
 static void sendSatalliteSignalQualityAsTemperature2(uint8_t cycleNum) {
     uint16_t satellite = gpsSol.numSat;
-    if (gpsSol.pdop > GPS_BAD_QUALITY && ( (cycleNum % 16 ) < 8)) { // Every 1s
-        satellite = constrain(gpsSol.pdop, 0, GPS_MAX_DOP_VAL);
+    if (gpsDopForTrust() > GPS_BAD_QUALITY && ( (cycleNum % 16 ) < 8)) { // Every 1s
+        satellite = constrain(gpsDopForTrust(), 0, GPS_MAX_DOP_VAL);
     }
     int16_t data;
     if (telemetryConfig()->frsky_unit == FRSKY_UNIT_METRICS) {

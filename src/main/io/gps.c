@@ -424,6 +424,17 @@ static void gpsSetState(gpsState_e state) {
     gpsData.state_position = 0;
     gpsData.state_ts = millis();
     gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
+    if (state == GPS_INITIALIZING) {
+        // (re)initialisation, also after a provider change: the DOP values and the satellite table of the earlier
+        // connection must not show under the new one
+        gpsSol.hdop = 0;
+        gpsSol.pdop = 0;
+        GPS_numCh = 0;
+        memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
+        memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
+        memset(GPS_svinfo_quality, 0, sizeof(GPS_svinfo_quality));
+        memset(GPS_svinfo_cno, 0, sizeof(GPS_svinfo_cno));
+    }
 #ifdef USE_GPS_UBLOX
     ubloxSatInfoOffCount = 0;
     ubloxAckWaiting = false;
@@ -677,14 +688,6 @@ void gpsInitUblox(void) {
 #endif // USE_GPS_UBLOX
 
 void gpsInitHardware(void) {
-    // the provider can change at run time: the DOP values and the table of the earlier provider must not show under the new one
-    gpsSol.hdop = 0;
-    gpsSol.pdop = 0;
-    GPS_numCh = 0;
-    memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
-    memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
-    memset(GPS_svinfo_quality, 0, sizeof(GPS_svinfo_quality));
-    memset(GPS_svinfo_cno, 0, sizeof(GPS_svinfo_cno));
     switch (gpsConfig()->provider) {
     case GPS_NMEA:
 #ifdef USE_GPS_NMEA

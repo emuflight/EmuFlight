@@ -88,8 +88,8 @@ void calculateEstimatedAltitude(timeUs_t currentTimeUs) {
     if (sensors(SENSOR_GPS) && STATE(GPS_FIX)) {
         gpsAlt = gpsSol.llh.alt;
         haveGpsAlt = true;
-        if (gpsSol.pdop != 0) {
-            gpsTrust = 100.0 / gpsSol.pdop;
+        if (gpsDopForTrust() != 0) {
+            gpsTrust = 100.0 / gpsDopForTrust();
         }
         // always use at least 10% of other sources besides gps if available
         gpsTrust = MIN(gpsTrust, 0.9f);

@@ -33,6 +33,7 @@ extern "C" {
 
 extern "C" {
 uint8_t GPS_numCh;
+gpsSolutionData_t gpsSol;
 uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS_M8N];
 uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS_M8N];
 uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS_M8N];
@@ -132,6 +133,16 @@ TEST(MspGpsTest, SetConfigWithFourBytesLeavesTheLaterSettingsAlone)
     EXPECT_EQ(SBAS_WAAS, cfg.sbasMode);
     EXPECT_EQ(1, cfg.gps_set_home_point_once);
     EXPECT_EQ(1, cfg.gps_ublox_use_galileo);
+}
+
+TEST(MspGpsTest, DopForTrustPrefersThePositionDopAndFallsBackToTheGgaHdop)
+{
+    gpsSol.pdop = 250; gpsSol.hdop = 90;
+    EXPECT_EQ(250, gpsDopForTrust());
+    gpsSol.pdop = 0;                       // an NMEA receiver that sends no GSA sentence
+    EXPECT_EQ(90, gpsDopForTrust());
+    gpsSol.hdop = 0;
+    EXPECT_EQ(0, gpsDopForTrust());
 }
 
 TEST(MspGpsTest, SetConfigShorterThanFourBytesChangesNothing)

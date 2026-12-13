@@ -164,6 +164,13 @@ extern navigationMode_e nav_mode;          // Navigation mode
 extern gpsData_t gpsData;
 extern gpsSolutionData_t gpsSol;
 
+// The dilution of precision that flight code and telemetry use: the position DOP (u-blox pDOP, NMEA GSA PDOP), which is
+// what MSP_RAW_GPS sends; the NMEA GGA horizontal DOP when a receiver sends no GSA sentence; 0 when neither is known.
+static inline uint16_t gpsDopForTrust(void)
+{
+    return gpsSol.pdop ? gpsSol.pdop : gpsSol.hdop;
+}
+
 // NMEA and NAV-SVINFO report at most GPS_SV_MAXSATS_LEGACY satellites and chn is a channel or an index.
 // NAV-SAT always reports GPS_SV_MAXSATS_M8N entries (unused ones have chn 255) and chn is the gnssId.
 #define GPS_SV_MAXSATS_LEGACY 16
