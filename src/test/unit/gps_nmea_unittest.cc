@@ -261,12 +261,13 @@ TEST_F(GpsNmeaTest, GsvSignalIdIsNotASatellite)
     EXPECT_EQ(0, GPS_svinfo_svid[4]);
     EXPECT_EQ(0, GPS_svinfo_chn[4]);
     // Two satellites then signal ID 1: the ID sits where satellite 3 would start.
-    testGpsNmeaFeed(frame("GPGSV,3,3,09,21,10,100,20,22,10,100,21,1").c_str());
+    // 10 satellites in view: message 3 holds the 9th and 10th (slots 8 and 9).
+    testGpsNmeaFeed(frame("GPGSV,3,3,10,21,10,100,20,22,10,100,21,1").c_str());
     EXPECT_EQ(21, GPS_svinfo_svid[8]);
     EXPECT_EQ(22, GPS_svinfo_svid[9]);
     EXPECT_EQ(21, GPS_svinfo_cno[9]);
     EXPECT_EQ(0, GPS_svinfo_svid[10]);
-    EXPECT_EQ(9, GPS_numCh);
+    EXPECT_EQ(10, GPS_numCh);
 }
 
 // u-blox sends two GSV sets per epoch: signal ID 1 (tracked, with strength) and signal ID 0 (in view, not tracked, empty strength).
@@ -663,4 +664,73 @@ TEST_F(GpsNmeaTest, TruncatedGgaDoesNotKeepEarlierQuality)
     ASSERT_TRUE(testGpsNmeaFix());
     testGpsNmeaFeed(frame("GPGGA,123519,4807.038,N,01131.000,E").c_str());
     EXPECT_FALSE(testGpsNmeaFix());
+}
+
+// A GGA cut inside a field, then a complete GGA that ends before the satellite, HDOP and altitude fields: the second
+// sentence must not publish what the cut one staged.
+TEST_F(GpsNmeaTest, ShortGgaAfterCutGgaDoesNotPublishStagedFields)
+{
+    testGpsNmeaFeed("$GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4,");   // altitude field complete; no checksum, no line end
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1").c_str());
+    ASSERT_TRUE(testGpsNmeaFix());
+    EXPECT_EQ(0, gpsSol.numSat);
+    EXPECT_EQ(0, gpsSol.hdop);
+    EXPECT_EQ(0, gpsSol.llh.alt);
+}
+
+// Entries beyond the satellite count of the latest GSV are stale: the OLED dashboard reads the arrays directly.
+TEST_F(GpsNmeaTest, GsvClearsEntriesBeyondTheSatelliteCount)
+{
+    GPS_svinfo_chn[10] = 11;
+    GPS_svinfo_svid[10] = 9;
+    GPS_svinfo_cno[10] = 40;
+    GPS_svinfo_cno[6] = 5;
+    testGpsNmeaFeed(frame("GPGSV,1,1,07,12,10,100,30").c_str());
+    EXPECT_EQ(7, GPS_numCh);
+    EXPECT_EQ(0, GPS_svinfo_chn[10]);
+    EXPECT_EQ(0, GPS_svinfo_svid[10]);
+    EXPECT_EQ(0, GPS_svinfo_cno[10]);
+    EXPECT_EQ(5, GPS_svinfo_cno[6]);   // inside the count: left for the sentences that fill it
+}
+
+// A three-sentence GSV cycle with 10 satellites in view: every slot of the cycle stays filled, the slots after it are cleared.
+TEST_F(GpsNmeaTest, GsvCycleKeepsEverySlotInsideTheCount)
+{
+    GPS_svinfo_svid[12] = 99;   // stale entry beyond the count
+    testGpsNmeaFeed(frame("GPGSV,3,1,10,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33").c_str());
+    testGpsNmeaFeed(frame("GPGSV,3,2,10,05,10,100,34,06,10,100,35,07,10,100,36,08,10,100,37").c_str());
+    testGpsNmeaFeed(frame("GPGSV,3,3,10,09,10,100,38,10,10,100,39").c_str());
+    EXPECT_EQ(10, GPS_numCh);
+    for (int slot = 0; slot < 10; slot++) {
+        EXPECT_EQ(slot + 1, GPS_svinfo_svid[slot]) << slot;
+        EXPECT_EQ(30 + slot, GPS_svinfo_cno[slot]) << slot;
+    }
+    EXPECT_EQ(0, GPS_svinfo_svid[12]);
+}
+
+// A GGA that ends before the altitude field leaves the altitude as it was: it does not publish 0 as a measurement.
+TEST_F(GpsNmeaTest, GgaWithoutAltitudeKeepsThePreviousAltitude)
+{
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4,M,46.9,M,,").c_str());
+    const int32_t altitude = gpsSol.llh.alt;
+    ASSERT_NE(0, altitude);
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1,09,1.3").c_str());
+    EXPECT_EQ(9, gpsSol.numSat);
+    EXPECT_EQ(130, gpsSol.hdop);
+    EXPECT_EQ(altitude, gpsSol.llh.alt);
+}
+
+TEST_F(GpsNmeaTest, ClearProviderDataClearsTheDopValuesAndTheSatelliteTable)
+{
+    gpsSol.hdop = 90;
+    gpsSol.pdop = 120;
+    GPS_numCh = 12;
+    GPS_svinfo_svid[3] = 7;
+    GPS_svinfo_cno[11] = 30;
+    gpsClearProviderData();
+    EXPECT_EQ(0, gpsSol.hdop);
+    EXPECT_EQ(0, gpsSol.pdop);
+    EXPECT_EQ(0, GPS_numCh);
+    EXPECT_EQ(0, GPS_svinfo_svid[3]);
+    EXPECT_EQ(0, GPS_svinfo_cno[11]);
 }
