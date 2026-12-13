@@ -322,7 +322,11 @@ static const uint32_t ubloxNmeaOnKeys[] = {
     0x209100ac, // RMC
 };
 static const uint8_t ubloxNmeaOnMsgIds[] = { 0x00, 0x02, 0x03, 0x04 }; // NMEA message ids of the same sentences, class 0xF0
-#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) // the PUBX,41 string, then the frames
+// The navigation rate set in UBX mode (5 Hz) also stays in the RAM layer; four sentences per epoch do not fit a 9600 or 19200
+// baud link at 5 Hz, so NMEA mode returns the rate to the receiver default of 1 Hz (legacy UBX-CFG-RATE, which M10 maps to
+// CFG-RATE-MEAS; the same frame family that ubloxInit uses for 5 Hz).
+static const uint8_t ubloxNmeaRatePayload[] = { 0xE8, 0x03, 0x01, 0x00, 0x01, 0x00 }; // measRate 1000 ms, navRate 1, timeRef GPS
+#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 1) // PUBX,41 string, sentence frames, rate
 
 #define UBLOX_CLASS_NAV 0x01
 #define UBLOX_CLASS_MON 0x0A
@@ -531,6 +535,8 @@ void gpsInitNmea(void) {
                         (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24), 1 // 1 = sentence on
                     };
                     ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload)); // UBX-CFG-VALSET
+                } else if (frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
+                    ubloxWriteFrame(0x06, 0x08, ubloxNmeaRatePayload, sizeof(ubloxNmeaRatePayload)); // UBX-CFG-RATE
                 } else {
                     const uint8_t payload[UBLOX_CFG_MSG_PAYLOAD_LENGTH] = { 0xF0, ubloxNmeaOnMsgIds[frame - ARRAYLEN(ubloxNmeaOnKeys)], 1 };
                     ubloxWriteFrame(0x06, 0x01, payload, sizeof(payload)); // UBX-CFG-MSG

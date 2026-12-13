@@ -801,6 +801,15 @@ TEST_F(GpsUbloxConfigTest, NmeaModeTurnsTheParsedSentencesBackOn)
     for (uint8_t id : {0x01, 0x05}) {                                         // GLL and VTG
         EXPECT_EQ(-1, nmeaLegacyRateOf(id)) << (int)id;
     }
+    // navigation rate back to 1 Hz: UBX-CFG-RATE measRate 1000 ms (0x03E8), navRate 1, timeRef 1
+    const uint8_t rate[] = {0xB5, 0x62, 0x06, 0x08, 0x06, 0x00, 0xE8, 0x03, 0x01, 0x00, 0x01, 0x00, 0x00, 0x37};
+    uint8_t a = 0, b = 0;
+    for (size_t k = 2; k < 12; k++) { a += rate[k]; b += a; }
+    EXPECT_NE(tx.end(), std::search(tx.begin(), tx.end(), rate, rate + 12)) << "no CFG-RATE 1 Hz frame";
+    const auto it = std::search(tx.begin(), tx.end(), rate, rate + 12);
+    ASSERT_NE(tx.end(), it);
+    EXPECT_EQ(a, *(it + 12));
+    EXPECT_EQ(b, *(it + 13));
 }
 
 TEST_F(GpsUbloxConfigTest, NmeaModeSendsNothingWithAutoConfigOff)
