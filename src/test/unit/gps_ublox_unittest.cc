@@ -36,6 +36,7 @@ extern "C" {
 
     extern bool gpsNewFrame(uint8_t c);
     extern void gpsInitUblox(void);
+    extern void gpsInitNmea(void);
     extern bool testTxBusy;
     extern uint32_t testMillis;
 }
@@ -268,6 +269,7 @@ extern "C" {
     baudRate_e lookupBaudRateIndex(uint32_t) { return BAUD_AUTO; }
     void serialPassthrough(serialPort_t *, serialPort_t *, serialConsumer *, serialConsumer *) {}
     std::vector<uint8_t> *testTx = NULL;
+    std::string testPrinted;   // text written with serialPrint
     void serialWrite(serialPort_t *, uint8_t c) { if (testTx) testTx->push_back(c); }
     uint32_t serialRxBytesWaiting(const serialPort_t *) { return 0; }
     uint8_t serialRead(serialPort_t *) { return 0; }
@@ -277,7 +279,7 @@ extern "C" {
     int tfp_sprintf(char *, const char *, ...) { return 0; }
     bool testTxBusy = false;
     bool isSerialTransmitBufferEmpty(const serialPort_t *) { return !testTxBusy; }
-    void serialPrint(serialPort_t *, const char *) {}
+    void serialPrint(serialPort_t *, const char *text) { testPrinted += text; }
     uint32_t serialGetBaudRate(serialPort_t *) { return 0; }
 }
 
@@ -619,6 +621,7 @@ protected:
     void SetUp() override {
         GpsUbloxTest::SetUp();
         tx.clear();
+        testPrinted.clear();
         testTx = &tx;
         testMillis = 0;
         gpsConfigMutable()->autoConfig = GPS_AUTOCONFIG_ON;
@@ -671,6 +674,29 @@ protected:
             }
         }
         return -1;
+    }
+    // rate of a legacy CFG-MSG frame for an NMEA sentence (class 0xF0, message id), or -1 when none was sent
+    int nmeaLegacyRateOf(uint8_t msgId) const {
+        for (size_t i = 0; i + 11 <= tx.size(); i++) {
+            if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x01 &&
+                tx[i + 4] == 0x03 && tx[i + 5] == 0x00 && tx[i + 6] == 0xF0 && tx[i + 7] == msgId) {
+                uint8_t a = 0, b = 0;
+                for (size_t k = 2; k < 9; k++) { a += tx[i + k]; b += a; }
+                EXPECT_EQ(a, tx[i + 9]);
+                EXPECT_EQ(b, tx[i + 10]);
+                return tx[i + 8];
+            }
+        }
+        return -1;
+    }
+    // drive the NMEA init from the baud change state, as after the first two steps, until it receives data
+    void runNmeaInit() {
+        gpsData.state = 2;                        // GPS_CHANGE_BAUD
+        gpsData.state_position = 2;
+        for (int i = 0; i < 100 && gpsData.state == 2; i++) {
+            gpsInitNmea();
+            testMillis += 300;
+        }
     }
     // number of CFG-VALSET frames (RAM layer, one key) for the key
     int valsetFrameCount(uint32_t key) const {
@@ -793,6 +819,65 @@ TEST_F(GpsUbloxConfigTest, M8AndEarlierSendNoNmeaValset)
             EXPECT_EQ(-1, valsetRateOf(key)) << (hw ? hw : "silent") << " " << std::hex << key;
         }
     }
+}
+
+// A receiver that ran in UBX mode keeps its NMEA sentences off in the RAM layer until it loses power. NMEA mode turns the
+// four sentences the parser reads back on (rate 1, the receiver default): CFG-VALSET for M9 and later, CFG-MSG for M8 and earlier.
+TEST_F(GpsUbloxConfigTest, NmeaModeTurnsTheParsedSentencesBackOn)
+{
+    runNmeaInit();
+    EXPECT_EQ(4, gpsData.state);                  // GPS_RECEIVING_DATA
+    // the UART output protocol was left at UBX only by the UBX mode string: outProto 0003 puts NMEA back (checksum 1C)
+    EXPECT_EQ("$PUBX,41,1,0003,0003,115200,0*1C\r\n", testPrinted);
+    for (uint32_t key : {0x209100bb, 0x209100c0, 0x209100c5, 0x209100ac}) {   // GGA, GSA, GSV, RMC
+        EXPECT_EQ(1, valsetRateOf(key)) << std::hex << key;
+    }
+    for (uint32_t key : {0x209100ca, 0x209100b1}) {                           // GLL and VTG stay off
+        EXPECT_EQ(-1, valsetRateOf(key)) << std::hex << key;
+    }
+    for (uint8_t id : {0x00, 0x02, 0x03, 0x04}) {                             // GGA, GSA, GSV, RMC
+        EXPECT_EQ(1, nmeaLegacyRateOf(id)) << (int)id;
+    }
+    for (uint8_t id : {0x01, 0x05}) {                                         // GLL and VTG
+        EXPECT_EQ(-1, nmeaLegacyRateOf(id)) << (int)id;
+    }
+    // navigation rate back to 1 Hz: UBX-CFG-RATE measRate 1000 ms (0x03E8), navRate 1, timeRef 1
+    const uint8_t rate[] = {0xB5, 0x62, 0x06, 0x08, 0x06, 0x00, 0xE8, 0x03, 0x01, 0x00, 0x01, 0x00, 0x00, 0x37};
+    uint8_t a = 0, b = 0;
+    for (size_t k = 2; k < 12; k++) { a += rate[k]; b += a; }
+    EXPECT_NE(tx.end(), std::search(tx.begin(), tx.end(), rate, rate + 12)) << "no CFG-RATE 1 Hz frame";
+    // M10 SPG 5.10 has no UBX-CFG-RATE: the same rate by VALSET, CFG-RATE-MEAS 1000 ms and CFG-RATE-NAV 1 (RAM layer)
+    const uint8_t rateMeas[] = {0xB5, 0x62, 0x06, 0x8A, 0x0A, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x00, 0x21, 0x30, 0xE8, 0x03, 0xD8, 0xC4};
+    const uint8_t rateNav[] = {0xB5, 0x62, 0x06, 0x8A, 0x0A, 0x00, 0x00, 0x01, 0x00, 0x00, 0x02, 0x00, 0x21, 0x30, 0x01, 0x00, 0xEF, 0xF9};
+    EXPECT_NE(tx.end(), std::search(tx.begin(), tx.end(), rateMeas, rateMeas + sizeof(rateMeas))) << "no CFG-RATE-MEAS frame";
+    EXPECT_NE(tx.end(), std::search(tx.begin(), tx.end(), rateNav, rateNav + sizeof(rateNav))) << "no CFG-RATE-NAV frame";
+    const auto it = std::search(tx.begin(), tx.end(), rate, rate + 12);
+    ASSERT_NE(tx.end(), it);
+    EXPECT_EQ(a, *(it + 12));
+    EXPECT_EQ(b, *(it + 13));
+}
+
+TEST_F(GpsUbloxConfigTest, NmeaModeSendsNothingWithAutoConfigOff)
+{
+    gpsConfigMutable()->autoConfig = GPS_AUTOCONFIG_OFF;
+    runNmeaInit();
+    EXPECT_EQ(4, gpsData.state);
+    EXPECT_TRUE(tx.empty());
+    EXPECT_TRUE(testPrinted.empty());
+}
+
+TEST_F(GpsUbloxConfigTest, NmeaModeWaitsForTheTransmitBuffer)
+{
+    testTxBusy = true;
+    gpsData.state = 2;
+    gpsData.state_position = 2;
+    for (int i = 0; i < 20; i++) { gpsInitNmea(); testMillis += 300; }
+    EXPECT_TRUE(tx.empty());
+    EXPECT_TRUE(testPrinted.empty());
+    EXPECT_EQ(2, gpsData.state);
+    testTxBusy = false;
+    runNmeaInit();
+    EXPECT_EQ(1, valsetRateOf(0x209100bb));
 }
 
 // Full power after configuration: CFG-VALSET CFG-PM-OPERATEMODE (key 0x20d00001, E1, 0 = full) on M9 and later,
