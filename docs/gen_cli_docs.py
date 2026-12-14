@@ -182,6 +182,9 @@ def parse_value_table(c_text):
             current_pg = pg_m.group(1)
             continue
 
+        # Drop trailing // comments so they cannot hide an entry's closing brace
+        line = re.sub(r'\s*//.*$', '', line)
+
         # Preprocessor directives
         if re.match(r'#ifdef\s+(\w+)', line):
             ifdef_stack.append(re.match(r'#ifdef\s+(\w+)', line).group(1))
