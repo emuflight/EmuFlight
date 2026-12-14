@@ -834,6 +834,12 @@ maths_unittest_SRC := \
 		$(USER_DIR)/common/maths.c
 
 
+msp_compass_unittest_SRC :=
+
+msp_gps_unittest_SRC := \
+		$(USER_DIR)/common/streambuf.c \
+		$(USER_DIR)/common/maths.c
+
 msp_reboot_unittest_SRC := \
 		$(USER_DIR)/fc/runtime_config.c \
 		$(USER_DIR)/common/time.c \
