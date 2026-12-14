@@ -1,5 +1,5 @@
 /*
- * This file is part of Betaflight.
+ * This file is part of EmuFlight. It is derived from Betaflight.
  *
  * Betaflight is free software. You can redistribute this software
  * and/or modify this software under the terms of the GNU General
