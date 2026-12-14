@@ -174,31 +174,73 @@ static const uint8_t ubloxInit[] = {
 };
 
 // UBlox 6 Protocol documentation - GPS.G6-SW-10018-F
-// SBAS Configuration Settings Desciption, Page 4/210
-// 31.21 CFG-SBAS (0x06 0x16), Page 142/210
-// A.10 SBAS Configuration (UBX-CFG-SBAS), Page 198/210 - GPS.G6-SW-10018-F
+// SBAS: M9 and later take CFG-VALSET keys, older receivers the legacy UBX-CFG-SBAS (Betaflight 4.5 and master do the same).
+// Keys are CFG-SBAS-* from the u-blox M10 SPG 5.10 interface description (section 4.9.17).
+#define UBLOX_CFG_SBAS_USE_TESTMODE_KEY 0x10360002
+#define UBLOX_CFG_SBAS_USE_RANGING_KEY  0x10360003
+#define UBLOX_CFG_SBAS_USE_DIFFCORR_KEY 0x10360004
+#define UBLOX_CFG_SBAS_USE_INTEGRITY_KEY 0x10360005
+#define UBLOX_CFG_SBAS_PRNSCANMASK_KEY  0x50360006
+#define UBLOX_SBAS_PRN(prn) (1ULL << ((prn) - 120)) // scan mask bit n is PRN 120 + n
+#define UBLOX_SBAS_VALSET_PAYLOAD_LENGTH (4 + 4 * 5 + 12) // header, four one-byte keys, the 8-byte scan mask key
+#define UBLOX_SBAS_LEGACY_PAYLOAD_LENGTH 8
+#define UBLOX_SBAS_MODE_ENABLED 0x01
+#define UBLOX_SBAS_MODE_TEST    0x02
+#define UBLOX_SBAS_USAGE_RANGE_DIFFCORR_INTEGRITY 0x07
 
-#define UBLOX_SBAS_PREFIX_LENGTH 10
+static uint64_t ubloxSbasScanMask(sbasMode_e mode) {
+    switch (mode) {
+    case SBAS_EGNOS: return UBLOX_SBAS_PRN(123) | UBLOX_SBAS_PRN(126) | UBLOX_SBAS_PRN(136);
+    case SBAS_WAAS:  return UBLOX_SBAS_PRN(131) | UBLOX_SBAS_PRN(133) | UBLOX_SBAS_PRN(135) | UBLOX_SBAS_PRN(138);
+    case SBAS_MSAS:  return UBLOX_SBAS_PRN(129) | UBLOX_SBAS_PRN(137);
+    case SBAS_GAGAN: return UBLOX_SBAS_PRN(127) | UBLOX_SBAS_PRN(128) | UBLOX_SBAS_PRN(132);
+    default:         return 0; // AUTO and NONE: no restriction
+    }
+}
 
-static const uint8_t ubloxSbasPrefix[UBLOX_SBAS_PREFIX_LENGTH] = { 0xB5, 0x62, 0x06, 0x16, 0x08, 0x00, 0x03, 0x07, 0x03, 0x00 };
+static uint8_t ubloxPutKey(uint8_t *dst, uint32_t key) {
+    for (uint8_t i = 0; i < 4; i++) {
+        dst[i] = (uint8_t)(key >> (8 * i));
+    }
+    return 4;
+}
 
-#define UBLOX_SBAS_MESSAGE_LENGTH 6
-typedef struct ubloxSbas_s {
-    sbasMode_e mode;
-    uint8_t message[UBLOX_SBAS_MESSAGE_LENGTH];
-} ubloxSbas_t;
-
-
-
-// Note: these must be defined in the same order is sbasMode_e since no lookup table is used.
-static const ubloxSbas_t ubloxSbas[] = {
-    // NOTE this could be optimized to save a few bytes of flash space since the same prefix is used for each command.
-    { SBAS_AUTO,  { 0x00, 0x00, 0x00, 0x00, 0x31, 0xE5}},
-    { SBAS_EGNOS, { 0x51, 0x08, 0x00, 0x00, 0x8A, 0x41}},
-    { SBAS_WAAS,  { 0x04, 0xE0, 0x04, 0x00, 0x19, 0x9D}},
-    { SBAS_MSAS,  { 0x00, 0x02, 0x02, 0x00, 0x35, 0xEF}},
-    { SBAS_GAGAN, { 0x80, 0x01, 0x00, 0x00, 0xB2, 0xE8}}
-};
+// Fills the SBAS configuration frame for the receiver generation and returns the payload length; the frame id goes in *id.
+static uint8_t ubloxBuildSbas(ubloxVersion_e version, sbasMode_e mode, uint8_t *payload, uint8_t *id) {
+    const bool on = mode != SBAS_NONE;
+    uint8_t n = 0;
+    if (version >= UBX_VERSION_M9) {
+        *id = 0x8A; // UBX-CFG-VALSET
+        payload[n++] = 0x00; // version
+        payload[n++] = 0x01; // layer RAM
+        payload[n++] = 0x00;
+        payload[n++] = 0x00;
+        const struct { uint32_t key; uint8_t value; } flags[] = {
+            { UBLOX_CFG_SBAS_USE_TESTMODE_KEY, on }, { UBLOX_CFG_SBAS_USE_RANGING_KEY, 1 },
+            { UBLOX_CFG_SBAS_USE_DIFFCORR_KEY, 1 }, { UBLOX_CFG_SBAS_USE_INTEGRITY_KEY, 1 }
+        };
+        for (uint8_t i = 0; i < ARRAYLEN(flags); i++) {
+            n += ubloxPutKey(&payload[n], flags[i].key);
+            payload[n++] = flags[i].value;
+        }
+        n += ubloxPutKey(&payload[n], UBLOX_CFG_SBAS_PRNSCANMASK_KEY);
+        const uint64_t mask = ubloxSbasScanMask(mode);
+        for (uint8_t i = 0; i < 8; i++) {
+            payload[n++] = (uint8_t)(mask >> (8 * i));
+        }
+    } else {
+        *id = 0x16; // UBX-CFG-SBAS
+        const uint32_t scan = (uint32_t)ubloxSbasScanMask(mode);
+        payload[n++] = UBLOX_SBAS_MODE_TEST | (on ? UBLOX_SBAS_MODE_ENABLED : 0);
+        payload[n++] = UBLOX_SBAS_USAGE_RANGE_DIFFCORR_INTEGRITY;
+        payload[n++] = 3; // maxSBAS
+        payload[n++] = 0; // scanmode2
+        for (uint8_t i = 0; i < 4; i++) {
+            payload[n++] = (uint8_t)(scan >> (8 * i));
+        }
+    }
+    return n;
+}
 
 // Remove QZSS and add Galileo (only 3 GNSS systems supported simultaneously)
 // Frame captured from uCenter
@@ -430,7 +472,7 @@ PG_RESET_TEMPLATE(gpsConfig_t, gpsConfig,
                   .autoConfig = GPS_AUTOCONFIG_ON,
                   .autoBaud = GPS_AUTOBAUD_OFF,
                   .gps_ublox_use_galileo = false,
-                  .gps_set_home_point_once = false
+                  .gps_set_home_point_once = true
                  );
 
 static void shiftPacketLog(void) {
@@ -723,12 +765,18 @@ void gpsInitUblox(void) {
             }
         }
         if (gpsData.messageState == GPS_MESSAGE_STATE_SBAS) {
-            if (gpsData.state_position < UBLOX_SBAS_PREFIX_LENGTH) {
-                serialWrite(gpsPort, ubloxSbasPrefix[gpsData.state_position]);
-                gpsData.state_position++;
-            } else if (gpsData.state_position < UBLOX_SBAS_PREFIX_LENGTH + UBLOX_SBAS_MESSAGE_LENGTH) {
-                serialWrite(gpsPort, ubloxSbas[gpsConfig()->sbasMode].message[gpsData.state_position - UBLOX_SBAS_PREFIX_LENGTH]);
-                gpsData.state_position++;
+            if (ubloxAckWaiting) {
+                if (millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
+                    break; // the receiver has not answered the last frame yet
+                }
+                ubloxAckWaiting = false;
+            }
+            if (gpsData.state_position == 0) {
+                uint8_t payload[UBLOX_SBAS_VALSET_PAYLOAD_LENGTH];
+                uint8_t id;
+                const uint8_t length = ubloxBuildSbas(ubloxConfigVersion, gpsConfig()->sbasMode, payload, &id);
+                ubloxWriteFrame(0x06, id, payload, length);
+                gpsData.state_position = 1;
             } else {
                 gpsData.state_position = 0;
                 gpsData.messageState++;

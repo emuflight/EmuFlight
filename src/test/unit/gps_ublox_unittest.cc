@@ -771,7 +771,8 @@ TEST_F(GpsUbloxConfigTest, ValsetFramesHaveVersionZeroRamLayerAndZeroReservedByt
     run("000A0000");
     int frames = 0;
     for (size_t i = 0; i + 17 <= tx.size(); i++) {
-        if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A) {
+        // the multi-key SBAS frame (36-byte payload) has its own test (GpsUbloxSbasTest)
+        if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A && tx[i + 4] != 36) {
             frames++;
             EXPECT_EQ(0x09, tx[i + 4]);
             EXPECT_EQ(0x00, tx[i + 5]);   // length high byte
@@ -1812,4 +1813,77 @@ TEST_F(GpsUbloxTest, NavSvinfoAfterNavSatDropsBackToLegacyTable)
     }
     feed(ubxFrame(0x01, 0x30, navSvinfoPayload(24, 24, 1)));   // NAV-SVINFO never reports more than 16
     EXPECT_EQ(GPS_SV_MAXSATS_LEGACY, GPS_numCh);
+}
+
+// SBAS configuration: CFG-VALSET from M9, UBX-CFG-SBAS before (Betaflight 4.5 and master send the same frames).
+class GpsUbloxSbasTest : public GpsUbloxConfigTest {
+protected:
+    // payload of the first tx frame with this class and id whose first payload bytes start with `lead` (offset 0 = payload start)
+    std::vector<uint8_t> findFrame(uint8_t cls, uint8_t id, const std::vector<uint8_t> &lead, size_t leadOffset) const {
+        for (size_t i = 0; i + 8 <= tx.size(); i++) {
+            if (tx[i] != 0xB5 || tx[i + 1] != 0x62 || tx[i + 2] != cls || tx[i + 3] != id) {
+                continue;
+            }
+            const size_t len = tx[i + 4] | (tx[i + 5] << 8);
+            if (i + 8 + len > tx.size() || len < leadOffset + lead.size()) {
+                continue;
+            }
+            std::vector<uint8_t> p(tx.begin() + i + 6, tx.begin() + i + 6 + len);
+            if (std::equal(lead.begin(), lead.end(), p.begin() + leadOffset)) {
+                return p;
+            }
+        }
+        return {};
+    }
+    std::vector<uint8_t> valsetWithTestMode() const { return findFrame(0x06, 0x8A, {0x02, 0x00, 0x36, 0x10}, 4); }
+    std::vector<uint8_t> legacySbas() const { return findFrame(0x06, 0x16, {}, 0); }
+};
+
+TEST_F(GpsUbloxSbasTest, M10WaasSendsTheFlagsAndTheScanMaskInOneValset)
+{
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    run("000A0000");
+    const std::vector<uint8_t> expected = {
+        0x00, 0x01, 0x00, 0x00,                     // version 0, layer RAM
+        0x02, 0x00, 0x36, 0x10, 0x01,               // CFG-SBAS-USE_TESTMODE = 1
+        0x03, 0x00, 0x36, 0x10, 0x01,               // USE_RANGING
+        0x04, 0x00, 0x36, 0x10, 0x01,               // USE_DIFFCORR
+        0x05, 0x00, 0x36, 0x10, 0x01,               // USE_INTEGRITY
+        0x06, 0x00, 0x36, 0x50,                     // PRNSCANMASK (X8): PRN 131, 133, 135, 138 = 0x4A800
+        0x00, 0xA8, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+    EXPECT_EQ(expected, valsetWithTestMode());
+    EXPECT_TRUE(legacySbas().empty());
+}
+
+TEST_F(GpsUbloxSbasTest, M10NoneClearsTheTestModeFlagAndTheScanMask)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    run("000A0000");
+    const std::vector<uint8_t> p = valsetWithTestMode();
+    ASSERT_EQ(36u, p.size());
+    EXPECT_EQ(0x00, p[8]);                                           // USE_TESTMODE = 0
+    EXPECT_EQ(std::vector<uint8_t>(8, 0), std::vector<uint8_t>(p.end() - 8, p.end()));
+}
+
+TEST_F(GpsUbloxSbasTest, M8AutoSendsTheLegacyFrameWithAnEmptyScanMask)
+{
+    gpsConfigMutable()->sbasMode = SBAS_AUTO;
+    run("00080000");
+    EXPECT_EQ((std::vector<uint8_t>{0x03, 0x07, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00}), legacySbas());
+    EXPECT_TRUE(valsetWithTestMode().empty());
+}
+
+TEST_F(GpsUbloxSbasTest, M8EgnosSendsPrn123And126And136)
+{
+    gpsConfigMutable()->sbasMode = SBAS_EGNOS;
+    run("00080000");
+    EXPECT_EQ((std::vector<uint8_t>{0x03, 0x07, 0x03, 0x00, 0x48, 0x00, 0x01, 0x00}), legacySbas());
+}
+
+TEST_F(GpsUbloxSbasTest, M8NoneKeepsTestModeButClearsTheEnableBit)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    run("00080000");
+    EXPECT_EQ((std::vector<uint8_t>{0x02, 0x07, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00}), legacySbas());
 }
