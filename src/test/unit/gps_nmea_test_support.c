@@ -48,6 +48,7 @@ void testGpsNmeaReset(void)
     gpsSol.llh.lon = 0;
     gpsSol.llh.alt = 0;
     gpsSol.hdop = 0;
+    gpsSol.pdop = 0;
     gpsSol.groundSpeed = 0;
     gpsSol.groundCourse = 0;
     GPS_packetCount = 0;
@@ -66,6 +67,17 @@ unsigned testGpsNmeaFeed(const char *text)
     unsigned accepted = 0;
     while (*text) {
         if (gpsNewFrameNMEA(*text++)) {
+            accepted++;
+        }
+    }
+    return accepted;
+}
+
+unsigned testGpsNmeaFeedBytes(const char *data, size_t length)
+{
+    unsigned accepted = 0;
+    for (size_t i = 0; i < length; i++) {
+        if (gpsNewFrameNMEA(data[i])) {
             accepted++;
         }
     }
