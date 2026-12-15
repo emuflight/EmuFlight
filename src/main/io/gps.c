@@ -406,7 +406,26 @@ static uint32_t ubloxAckSentMs;
 // A frame that changes the GNSS signals resets the receiver's GNSS subsystem: wait for its ACK, then 0.5 s, before the next frame (M9 and M10 interface descriptions, CFG-SIGNAL group)
 #define UBLOX_SIGNAL_RESET_MS (UBLOX_ACK_TIMEOUT_MS + 500)
 static bool ubloxSignalChangePending;
-static uint32_t ubloxSignalChangeMs;
+static uint32_t ubloxSignalChangeMs; // when the frame was sent
+static bool ubloxSignalAcked;
+static uint32_t ubloxSignalAckMs;    // when its ACK arrived
+// True while the next frame must wait: 0.5 s after the ACK, or after the ACK timeout when none came.
+static bool ubloxSignalResetWait(void) {
+    if (!ubloxSignalChangePending) {
+        return false;
+    }
+    const uint32_t now = millis();
+    const bool done = ubloxSignalAcked ? now - ubloxSignalAckMs >= 500 : now - ubloxSignalChangeMs >= UBLOX_SIGNAL_RESET_MS;
+    if (done) {
+        ubloxSignalChangePending = false;
+    }
+    return !done;
+}
+static void ubloxSignalChanged(void) {
+    ubloxSignalChangePending = true;
+    ubloxSignalAcked = false;
+    ubloxSignalChangeMs = millis();
+}
 
 // With gps_ublox_use_galileo OFF the receiver's GNSS configuration is read (CFG-GNSS poll) and written back with the
 // Galileo enable flag cleared, as BF 4.5 and master do. The reply is acted on only while this poll is outstanding.
@@ -792,8 +811,12 @@ void gpsInitUblox(void) {
                     serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
                     gpsData.state_position++;
                 } else {
-                    ubloxSignalChangePending = true;
-                    ubloxSignalChangeMs = millis();
+                    // the raw frame was written byte by byte: register its ACK like the other frames
+                    ubloxAckWaiting = true;
+                    ubloxAckClass = 0x06; // UBX-CFG
+                    ubloxAckId = 0x3E;    // CFG-GNSS
+                    ubloxAckSentMs = millis();
+                    ubloxSignalChanged();
                     gpsData.state_position = 0;
                     gpsData.messageState++;
                 }
@@ -808,18 +831,16 @@ void gpsInitUblox(void) {
                 ubloxGnssPollActive = false;
                 ubloxGnssPollPending = false;
                 ubloxAckWaiting = false;
-                ubloxSignalChangePending = true; // the write-back changes the signals
-                ubloxSignalChangeMs = millis();
+                ubloxSignalChanged(); // the write-back changes the signals; its ACK or timeout has passed
+                ubloxSignalAcked = true;
+                ubloxSignalAckMs = millis();
                 gpsData.state_position = 0;
                 gpsData.messageState++;
             }
         }
         if (gpsData.messageState == GPS_MESSAGE_STATE_SBAS) {
-            if (ubloxSignalChangePending) {
-                if (millis() - ubloxSignalChangeMs < UBLOX_SIGNAL_RESET_MS) {
-                    break; // the receiver resets its GNSS subsystem after a signal change
-                }
-                ubloxSignalChangePending = false;
+            if (ubloxSignalResetWait()) {
+                break; // the receiver resets its GNSS subsystem after a signal change
             }
             if (ubloxAckWaiting) {
                 if (millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
@@ -833,8 +854,7 @@ void gpsInitUblox(void) {
                 const uint8_t length = ubloxBuildSbas(ubloxConfigVersion, gpsConfig()->sbasMode, payload, &id);
                 ubloxWriteFrame(0x06, id, payload, length);
                 if (id == 0x8A) {
-                    ubloxSignalChangePending = true; // the signal keys reset the GNSS subsystem
-                    ubloxSignalChangeMs = millis();
+                    ubloxSignalChanged(); // the signal keys reset the GNSS subsystem
                 }
                 gpsData.state_position = 1;
             } else {
@@ -1780,6 +1800,10 @@ static bool UBLOX_parse_gps(void) {
         if (_payload_length == 2 && ubloxAckWaiting && _buffer.bytes[0] == ubloxAckClass && _buffer.bytes[1] == ubloxAckId &&
             (_msg_id == MSG_ACK_ACK || _msg_id == MSG_ACK_NACK)) {
             ubloxAckWaiting = false;
+            if (ubloxSignalChangePending && !ubloxSignalAcked) {
+                ubloxSignalAcked = true;
+                ubloxSignalAckMs = millis();
+            }
         }
         return false;
     }
