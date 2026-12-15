@@ -56,6 +56,7 @@ static void startFreshRescue(void)
     gpsRescueConfigMutable()->minSats = 8;
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_ON;
     testRescueSetCrashRecovery(false);
+    ENABLE_STATE(GPS_FIX);
     tick(RESCUE_IDLE, 12, 2000);
 }
 
@@ -105,6 +106,49 @@ TEST(GpsRescueSanityTest, CountersRestartForEachRescueAttempt)
     tick(RESCUE_IDLE, 4, 2000);
     for (int i = 1; i <= 4; i++) {
         tick(RESCUE_CROSSTRACK, 4, 2000);
+        EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
+    }
+}
+
+TEST(GpsRescueSanityTest, LowSatellitesTripOnTheFifthSecondAfterALongHealthyStretch)
+{
+    startFreshRescue();
+    for (int i = 0; i < 30; i++) {
+        tick(RESCUE_CROSSTRACK, 12, 2000);
+    }
+    for (int i = 1; i <= 4; i++) {
+        tick(RESCUE_CROSSTRACK, 4, 2000);
+        EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
+    }
+    tick(RESCUE_CROSSTRACK, 4, 2000);
+    EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
+}
+
+TEST(GpsRescueSanityTest, LostFixTripsEvenWithAnOldSatelliteCount)
+{
+    startFreshRescue();
+    for (int i = 0; i < 30; i++) {
+        tick(RESCUE_CROSSTRACK, 12, 2000);
+    }
+    // A receiver without a fix can keep sending its last count (NMEA GGA with no fix leaves it unchanged).
+    DISABLE_STATE(GPS_FIX);
+    for (int i = 1; i <= 4; i++) {
+        tick(RESCUE_CROSSTRACK, 12, 2000);
+        EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
+    }
+    tick(RESCUE_CROSSTRACK, 12, 2000);
+    EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
+}
+
+TEST(GpsRescueSanityTest, StalledSecondsRestartForEachRescueAttempt)
+{
+    startFreshRescue();
+    for (int i = 0; i < 9; i++) {
+        tick(RESCUE_CROSSTRACK, 12, 100);
+    }
+    tick(RESCUE_IDLE, 12, 100);
+    for (int i = 1; i <= 9; i++) {
+        tick(RESCUE_CROSSTRACK, 12, 100);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
 }
@@ -167,6 +211,7 @@ TEST(GpsRescueSensorTest, LostReceiverAbortsTheRescueEndToEnd)
     sensorUpdate();
     // The receiver is lost: gpsUpdate() sets the count to 0 and no new GPS data arrives.
     gpsSol.numSat = 0;
+    DISABLE_STATE(GPS_FIX);
     for (int i = 1; i <= 5; i++) {
         nowUs += 1000000;
         testRescueSetMicros(nowUs);

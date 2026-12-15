@@ -224,7 +224,7 @@ void sensorUpdate() {
     }
 }
 
-// Seconds of stalled movement and of too few satellites; each rescue attempt starts at 0
+// Seconds of stalled movement and of too few satellites; each rescue attempt starts at 0, a good second counts one back down to 0
 static int8_t stalledSeconds;
 static int8_t lowSatSeconds;
 
@@ -257,13 +257,15 @@ void performSanityChecks() {
     previousTimeUs = currentTimeUs;
     if (rescueState.phase == RESCUE_CROSSTRACK) {
         // Stalled movement detection
-        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < 150) ? 1 : -1), -10, 10);
+        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < 150) ? 1 : -1), 0, 10);
         if (stalledSeconds == 10) {
             rescueState.failure = RESCUE_CRASH_DETECTED;
         }
     }
     // Minimum sat detection
-    lowSatSeconds = constrain(lowSatSeconds + ((rescueState.sensor.numSat < gpsRescueConfig()->minSats) ? 1 : -1), -5, 5);
+    // No fix counts as too few satellites: a receiver that lost its fix may keep sending an old count
+    const bool lowSats = !STATE(GPS_FIX) || rescueState.sensor.numSat < gpsRescueConfig()->minSats;
+    lowSatSeconds = constrain(lowSatSeconds + (lowSats ? 1 : -1), 0, 5);
     if (lowSatSeconds == 5) {
         rescueState.failure = RESCUE_FLYAWAY;
     }
