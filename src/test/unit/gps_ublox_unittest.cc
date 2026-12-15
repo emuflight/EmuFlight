@@ -137,6 +137,7 @@ class GpsUbloxTest : public ::testing::Test {
 protected:
     void SetUp() override {
         gpsConfigMutable()->provider = GPS_UBLOX;
+        gpsConfigMutable()->sbasMode = SBAS_AUTO;   // the production default: no mode from an earlier test
         gpsInit();                       // forgets the generation of an earlier test
         configureReceiver(NULL);
         // NAV-STATUS without a fix resets the parser's static next_fix through the real path
@@ -1949,28 +1950,35 @@ TEST_F(GpsUbloxSbasTest, NmeaModeSendsTheVersionedVALSETFrameLast)
 // ACK and then 0.5 s (M9 and M10 interface descriptions, CFG-SIGNAL group).
 class GpsUbloxSignalWaitTest : public GpsUbloxSbasTest {
 protected:
-    uint32_t galileoDoneAt, sbasSentAt, leftAt, ackAt;
-    // 10 ms steps, so the waits are measured; the version poll is answered as an M10. ackDelay > 0: the receiver ACKs the
-    // SBAS VALSET frame that many ms after it was sent (0: no ACK).
-    void runFine(uint32_t ackDelay = 0) {
-        galileoDoneAt = sbasSentAt = leftAt = ackAt = 0;
+    // Clock values at which the driver acted: gpsInitUblox() runs at `now`, the clock then advances 10 ms.
+    uint32_t galileoDoneAt, sbasSentAt, leftAt, galileoAckAt, sbasAckAt;
+    // The version poll is answered as an M10. A delay > 0 makes the receiver ACK that frame that many ms after its last byte.
+    void runFine(uint32_t sbasAckDelay = 0, uint32_t galileoAckDelay = 0) {
+        galileoDoneAt = sbasSentAt = leftAt = galileoAckAt = sbasAckAt = 0;
         for (int i = 0; i < 2000 && gpsData.state == 3; i++) {
+            const uint32_t now = testMillis;
             gpsInitUblox();
+            if (gpsData.state != 3) {
+                leftAt = now;
+            }
+            for (size_t k = 0; k + 8 <= tx.size(); k++) {
+                if (tx[k] != 0xB5 || tx[k + 1] != 0x62 || tx[k + 2] != 0x06) continue;
+                if (!galileoDoneAt && tx[k + 3] == 0x3E && tx[k + 4] == 0x3C && k + 8 + 60 <= tx.size()) galileoDoneAt = now;
+                if (!sbasSentAt && tx[k + 3] == 0x8A && tx[k + 4] == 46 && k + 8 + 46 <= tx.size()) sbasSentAt = now;
+            }
             testMillis += 10;
             if (!tx.empty() && gpsData.messageState == GPS_MESSAGE_STATE_VERSION && gpsData.platformVersion == UBX_VERSION_UNDEF) {
                 feed(ubxFrame(0x0A, 0x04, monVerPayload("000A0000")));
             }
-            for (size_t k = 0; k + 8 <= tx.size(); k++) {
-                if (tx[k] != 0xB5 || tx[k + 1] != 0x62 || tx[k + 2] != 0x06) continue;
-                if (!galileoDoneAt && tx[k + 3] == 0x3E && tx[k + 4] == 0x3C && k + 8 + 60 <= tx.size()) galileoDoneAt = testMillis;
-                if (!sbasSentAt && tx[k + 3] == 0x8A && tx[k + 4] == 46 && k + 8 + 46 <= tx.size()) sbasSentAt = testMillis;
+            if (galileoAckDelay && galileoDoneAt && !galileoAckAt && testMillis >= galileoDoneAt + galileoAckDelay) {
+                feed(ubxFrame(0x05, 0x01, {0x06, 0x3E}));
+                galileoAckAt = testMillis;
             }
-            if (ackDelay && sbasSentAt && !ackAt && testMillis >= sbasSentAt + ackDelay) {
+            if (sbasAckDelay && sbasSentAt && !sbasAckAt && testMillis >= sbasSentAt + sbasAckDelay) {
                 feed(ubxFrame(0x05, 0x01, {0x06, 0x8A}));
-                ackAt = testMillis;
+                sbasAckAt = testMillis;
             }
         }
-        leftAt = testMillis;
     }
 };
 
@@ -1980,7 +1988,7 @@ TEST_F(GpsUbloxSignalWaitTest, InitEndsHalfASecondAfterTheSbasSignalKeysWithoutA
     runFine();
     ASSERT_NE(3, gpsData.state);                 // init ended
     ASSERT_NE(0u, sbasSentAt);
-    EXPECT_GE(leftAt - sbasSentAt, 640u);        // ACK timeout 150 ms + 500 ms, less one 10 ms step
+    EXPECT_GE(leftAt - sbasSentAt, 650u);        // ACK timeout 150 ms + 500 ms
 }
 
 TEST_F(GpsUbloxSignalWaitTest, InitEndsHalfASecondAfterTheAck)
@@ -1988,12 +1996,12 @@ TEST_F(GpsUbloxSignalWaitTest, InitEndsHalfASecondAfterTheAck)
     gpsConfigMutable()->sbasMode = SBAS_WAAS;
     runFine(100);                                // the ACK arrives 100 ms after the frame, inside the ACK timeout
     ASSERT_NE(3, gpsData.state);
-    ASSERT_NE(0u, ackAt);
-    EXPECT_GE(leftAt - ackAt, 490u);
-    EXPECT_LE(leftAt - ackAt, 530u);             // measured from the ACK, not from the send time
+    ASSERT_NE(0u, sbasAckAt);
+    EXPECT_GE(leftAt - sbasAckAt, 500u);
+    EXPECT_LE(leftAt - sbasAckAt, 530u);         // measured from the ACK, not from the send time
 }
 
-TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoFrame)
+TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoFrameWithoutAnAck)
 {
     gpsConfigMutable()->sbasMode = SBAS_NONE;
     gpsConfigMutable()->gps_ublox_use_galileo = true;
@@ -2001,34 +2009,17 @@ TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoFrame)
     ASSERT_NE(3, gpsData.state);
     ASSERT_NE(0u, galileoDoneAt);
     ASSERT_NE(0u, sbasSentAt);
-    EXPECT_GE(sbasSentAt - galileoDoneAt, 640u);
+    EXPECT_GE(sbasSentAt - galileoDoneAt, 650u);
 }
 
 TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoAck)
 {
     gpsConfigMutable()->sbasMode = SBAS_NONE;
     gpsConfigMutable()->gps_ublox_use_galileo = true;
-    galileoDoneAt = sbasSentAt = leftAt = ackAt = 0;
-    uint32_t galileoAck = 0;
-    for (int i = 0; i < 2000 && gpsData.state == 3; i++) {
-        gpsInitUblox();
-        testMillis += 10;
-        if (!tx.empty() && gpsData.messageState == GPS_MESSAGE_STATE_VERSION && gpsData.platformVersion == UBX_VERSION_UNDEF) {
-            feed(ubxFrame(0x0A, 0x04, monVerPayload("000A0000")));
-        }
-        for (size_t k = 0; k + 8 <= tx.size(); k++) {
-            if (tx[k] != 0xB5 || tx[k + 1] != 0x62 || tx[k + 2] != 0x06) continue;
-            if (!galileoDoneAt && tx[k + 3] == 0x3E && tx[k + 4] == 0x3C && k + 8 + 60 <= tx.size()) galileoDoneAt = testMillis;
-            if (!sbasSentAt && tx[k + 3] == 0x8A && tx[k + 4] == 46 && k + 8 + 46 <= tx.size()) sbasSentAt = testMillis;
-        }
-        if (galileoDoneAt && !galileoAck && testMillis >= galileoDoneAt + 100) {   // the Galileo frame is ACKed 100 ms after its last byte
-            feed(ubxFrame(0x05, 0x01, {0x06, 0x3E}));
-            galileoAck = testMillis;
-        }
-    }
+    runFine(0, 100);                             // the Galileo frame is ACKed 100 ms after its last byte
     ASSERT_NE(3, gpsData.state);
-    ASSERT_NE(0u, galileoAck);
+    ASSERT_NE(0u, galileoAckAt);
     ASSERT_NE(0u, sbasSentAt);
-    EXPECT_GE(sbasSentAt - galileoAck, 490u);
-    EXPECT_LE(sbasSentAt - galileoAck, 530u);
+    EXPECT_GE(sbasSentAt - galileoAckAt, 500u);
+    EXPECT_LE(sbasSentAt - galileoAckAt, 530u);
 }
