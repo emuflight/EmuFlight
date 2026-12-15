@@ -1914,3 +1914,33 @@ TEST_F(GpsUbloxSbasTest, NmeaModeSendsNoSbasFrameWithAutoConfigOff)
     EXPECT_TRUE(valsetWithTestMode().empty());
     EXPECT_TRUE(legacySbas().empty());
 }
+
+// The SBAS signal keys change the receiver's GNSS configuration: nothing may follow them, and a CFG-GNSS frame (Galileo ON)
+// before them cannot switch SBAS back on after NONE.
+TEST_F(GpsUbloxSbasTest, M10NoneComesAfterTheGalileoFrame)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    run("000A0000");
+    size_t gnss = tx.size(), sbas = tx.size();
+    for (size_t i = 0; i + 8 <= tx.size(); i++) {
+        if (tx[i] != 0xB5 || tx[i + 1] != 0x62) continue;
+        if (tx[i + 2] == 0x06 && tx[i + 3] == 0x3E && gnss == tx.size()) gnss = i;
+        if (tx[i + 2] == 0x06 && tx[i + 3] == 0x8A && i + 10 < tx.size() && tx[i + 6] == 0x00 && tx[i + 7] == 0x01 &&
+            tx[i + 10] == 0x02 && tx[i + 11] == 0x00 && tx[i + 12] == 0x36 && tx[i + 13] == 0x10) sbas = i;
+    }
+    ASSERT_NE(tx.size(), gnss);
+    ASSERT_NE(tx.size(), sbas);
+    EXPECT_LT(gnss, sbas);
+    EXPECT_EQ(sbas + 6 + 46 + 2, tx.size());      // the SBAS VALSET frame is the last frame sent
+}
+
+TEST_F(GpsUbloxSbasTest, NmeaModeSendsTheVersionedVALSETFrameLast)
+{
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    runNmeaInit();
+    ASSERT_EQ(4, gpsData.state);
+    const std::vector<uint8_t> v = valsetWithTestMode();
+    ASSERT_EQ(46u, v.size());
+    EXPECT_EQ(std::vector<uint8_t>(tx.end() - 2 - 46, tx.end() - 2), v);   // the last frame sent, before its checksum
+}

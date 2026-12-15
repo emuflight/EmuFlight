@@ -609,10 +609,10 @@ void gpsInitNmea(void) {
                 } else if (frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
                     ubloxWriteFrame(0x06, 0x08, ubloxNmeaRatePayload, sizeof(ubloxNmeaRatePayload)); // UBX-CFG-RATE
                 } else if (frame > ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 2) {
-                    // SBAS mode: the VALSET frame for M9 and later, then the legacy frame for older receivers; each ignores the other
+                    // SBAS mode: the legacy frame for older receivers, then the VALSET frame for M9 and later (last: the signal keys need a pause before any next frame); each ignores the other
                     uint8_t payload[UBLOX_SBAS_VALSET_PAYLOAD_LENGTH];
                     uint8_t id;
-                    const bool valset = frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 3;
+                    const bool valset = frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 4;
                     const uint8_t length = ubloxBuildSbas(valset ? UBX_VERSION_M9 : UBX_VERSION_M8, gpsConfig()->sbasMode, payload, &id);
                     ubloxWriteFrame(0x06, id, payload, length);
                 } else if (frame > ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
@@ -774,24 +774,6 @@ void gpsInitUblox(void) {
                 gpsData.messageState++;
             }
         }
-        if (gpsData.messageState == GPS_MESSAGE_STATE_SBAS) {
-            if (ubloxAckWaiting) {
-                if (millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
-                    break; // the receiver has not answered the last frame yet
-                }
-                ubloxAckWaiting = false;
-            }
-            if (gpsData.state_position == 0) {
-                uint8_t payload[UBLOX_SBAS_VALSET_PAYLOAD_LENGTH];
-                uint8_t id;
-                const uint8_t length = ubloxBuildSbas(ubloxConfigVersion, gpsConfig()->sbasMode, payload, &id);
-                ubloxWriteFrame(0x06, id, payload, length);
-                gpsData.state_position = 1;
-            } else {
-                gpsData.state_position = 0;
-                gpsData.messageState++;
-            }
-        }
         if (gpsData.messageState == GPS_MESSAGE_STATE_GALILEO) {
             if (gpsConfig()->gps_ublox_use_galileo) {
                 if (ubloxGnssPollActive) {
@@ -819,6 +801,24 @@ void gpsInitUblox(void) {
                 ubloxGnssPollActive = false;
                 ubloxGnssPollPending = false;
                 ubloxAckWaiting = false;
+                gpsData.state_position = 0;
+                gpsData.messageState++;
+            }
+        }
+        if (gpsData.messageState == GPS_MESSAGE_STATE_SBAS) {
+            if (ubloxAckWaiting) {
+                if (millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
+                    break; // the receiver has not answered the last frame yet
+                }
+                ubloxAckWaiting = false;
+            }
+            if (gpsData.state_position == 0) {
+                uint8_t payload[UBLOX_SBAS_VALSET_PAYLOAD_LENGTH];
+                uint8_t id;
+                const uint8_t length = ubloxBuildSbas(ubloxConfigVersion, gpsConfig()->sbasMode, payload, &id);
+                ubloxWriteFrame(0x06, id, payload, length);
+                gpsData.state_position = 1;
+            } else {
                 gpsData.state_position = 0;
                 gpsData.messageState++;
             }

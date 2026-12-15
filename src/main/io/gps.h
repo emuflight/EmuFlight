@@ -118,8 +118,8 @@ typedef enum {
     GPS_MESSAGE_STATE_INIT,
     GPS_MESSAGE_STATE_VERSION,
     GPS_MESSAGE_STATE_MESSAGES,
-    GPS_MESSAGE_STATE_SBAS,
     GPS_MESSAGE_STATE_GALILEO,
+    GPS_MESSAGE_STATE_SBAS, // last: the SBAS signal keys must not be changed by a later CFG-GNSS frame
     GPS_MESSAGE_STATE_ENTRY_COUNT
 } gpsMessageState_e;
 
