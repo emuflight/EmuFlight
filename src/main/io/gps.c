@@ -181,8 +181,10 @@ static const uint8_t ubloxInit[] = {
 #define UBLOX_CFG_SBAS_USE_DIFFCORR_KEY 0x10360004
 #define UBLOX_CFG_SBAS_USE_INTEGRITY_KEY 0x10360005
 #define UBLOX_CFG_SBAS_PRNSCANMASK_KEY  0x50360006
+#define UBLOX_CFG_SIGNAL_SBAS_ENA_KEY   0x10310020 // M9 and later: the SBAS constellation
+#define UBLOX_CFG_SIGNAL_SBAS_L1CA_ENA_KEY 0x10310005
 #define UBLOX_SBAS_PRN(prn) (1ULL << ((prn) - 120)) // scan mask bit n is PRN 120 + n
-#define UBLOX_SBAS_VALSET_PAYLOAD_LENGTH (4 + 4 * 5 + 12) // header, four one-byte keys, the 8-byte scan mask key
+#define UBLOX_SBAS_VALSET_PAYLOAD_LENGTH (4 + 6 * 5 + 12) // header, six one-byte keys, the 8-byte scan mask key
 #define UBLOX_SBAS_LEGACY_PAYLOAD_LENGTH 8
 #define UBLOX_SBAS_MODE_ENABLED 0x01
 #define UBLOX_SBAS_MODE_TEST    0x02
@@ -217,7 +219,8 @@ static uint8_t ubloxBuildSbas(ubloxVersion_e version, sbasMode_e mode, uint8_t *
         payload[n++] = 0x00;
         const struct { uint32_t key; uint8_t value; } flags[] = {
             { UBLOX_CFG_SBAS_USE_TESTMODE_KEY, on }, { UBLOX_CFG_SBAS_USE_RANGING_KEY, 1 },
-            { UBLOX_CFG_SBAS_USE_DIFFCORR_KEY, 1 }, { UBLOX_CFG_SBAS_USE_INTEGRITY_KEY, 1 }
+            { UBLOX_CFG_SBAS_USE_DIFFCORR_KEY, 1 }, { UBLOX_CFG_SBAS_USE_INTEGRITY_KEY, 1 },
+            { UBLOX_CFG_SIGNAL_SBAS_ENA_KEY, on }, { UBLOX_CFG_SIGNAL_SBAS_L1CA_ENA_KEY, on } // NONE turns the SBAS signal off
         };
         for (uint8_t i = 0; i < ARRAYLEN(flags); i++) {
             n += ubloxPutKey(&payload[n], flags[i].key);

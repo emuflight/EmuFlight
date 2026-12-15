@@ -771,8 +771,8 @@ TEST_F(GpsUbloxConfigTest, ValsetFramesHaveVersionZeroRamLayerAndZeroReservedByt
     run("000A0000");
     int frames = 0;
     for (size_t i = 0; i + 17 <= tx.size(); i++) {
-        // the multi-key SBAS frame (36-byte payload) has its own test (GpsUbloxSbasTest)
-        if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A && tx[i + 4] != 36) {
+        // the multi-key SBAS frame (46-byte payload) has its own test (GpsUbloxSbasTest)
+        if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A && tx[i + 4] != 46) {
             frames++;
             EXPECT_EQ(0x09, tx[i + 4]);
             EXPECT_EQ(0x00, tx[i + 5]);   // length high byte
@@ -1849,6 +1849,8 @@ TEST_F(GpsUbloxSbasTest, M10WaasSendsTheFlagsAndTheScanMaskInOneValset)
         0x03, 0x00, 0x36, 0x10, 0x01,               // USE_RANGING
         0x04, 0x00, 0x36, 0x10, 0x01,               // USE_DIFFCORR
         0x05, 0x00, 0x36, 0x10, 0x01,               // USE_INTEGRITY
+        0x20, 0x00, 0x31, 0x10, 0x01,               // CFG-SIGNAL-SBAS_ENA
+        0x05, 0x00, 0x31, 0x10, 0x01,               // CFG-SIGNAL-SBAS_L1CA_ENA
         0x06, 0x00, 0x36, 0x50,                     // PRNSCANMASK (X8): PRN 131, 133, 135, 138 = 0x4A800
         0x00, 0xA8, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00
     };
@@ -1861,8 +1863,10 @@ TEST_F(GpsUbloxSbasTest, M10NoneClearsTheTestModeFlagAndTheScanMask)
     gpsConfigMutable()->sbasMode = SBAS_NONE;
     run("000A0000");
     const std::vector<uint8_t> p = valsetWithTestMode();
-    ASSERT_EQ(36u, p.size());
+    ASSERT_EQ(46u, p.size());
     EXPECT_EQ(0x00, p[8]);                                           // USE_TESTMODE = 0
+    EXPECT_EQ(0x00, p[28]);                                          // CFG-SIGNAL-SBAS_ENA = 0: the SBAS signal is off
+    EXPECT_EQ(0x00, p[33]);                                          // CFG-SIGNAL-SBAS_L1CA_ENA = 0
     EXPECT_EQ(std::vector<uint8_t>(8, 0), std::vector<uint8_t>(p.end() - 8, p.end()));
 }
 
@@ -1896,7 +1900,7 @@ TEST_F(GpsUbloxSbasTest, NmeaModeSendsTheSbasModeByValsetAndByTheLegacyFrame)
     runNmeaInit();
     EXPECT_EQ(4, gpsData.state);                                     // GPS_RECEIVING_DATA
     const std::vector<uint8_t> v = valsetWithTestMode();
-    ASSERT_EQ(36u, v.size());
+    ASSERT_EQ(46u, v.size());
     EXPECT_EQ(0x01, v[8]);                                           // USE_TESTMODE = 1
     EXPECT_EQ((std::vector<uint8_t>{0x48, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00}), std::vector<uint8_t>(v.end() - 8, v.end()));  // PRN 123, 126, 136
     EXPECT_EQ((std::vector<uint8_t>{0x03, 0x07, 0x03, 0x00, 0x48, 0x00, 0x01, 0x00}), legacySbas());
