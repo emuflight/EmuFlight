@@ -47,6 +47,7 @@ static const uint8_t kLowSats = 4;
 static const uint16_t kCruiseSpeed = 2000;      // cm/s, the default rescue ground speed
 static const uint16_t kStalledSpeed = 100;      // cm/s, under the 150 cm/s stall limit
 static const uint16_t kStallLimit = 150;        // cm/s
+static const int kStallTripSeconds = 30;        // seconds below the stall limit that trip the crash check
 static int32_t targetSpeed = kCruiseSpeed;
 
 static void tick(rescuePhase_e phase, uint8_t numSat, uint16_t groundSpeed)
@@ -154,20 +155,20 @@ TEST(GpsRescueSanityTest, LostFixTripsEvenWithAnOldSatelliteCount)
 TEST(GpsRescueSanityTest, StalledSecondsRestartForEachRescueAttempt)
 {
     startFreshRescue();
-    for (int i = 0; i < 9; i++) {
+    for (int i = 0; i < kStallTripSeconds - 1; i++) {
         tick(RESCUE_CROSSTRACK, kHealthySats, kStalledSpeed);
     }
     tick(RESCUE_IDLE, kHealthySats, kStalledSpeed);
-    for (int i = 1; i <= 9; i++) {
+    for (int i = 1; i < kStallTripSeconds; i++) {
         tick(RESCUE_CROSSTRACK, kHealthySats, kStalledSpeed);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
 }
 
-TEST(GpsRescueSanityTest, StalledMovementTripsCrashDetectedOnTheTenthSecond)
+TEST(GpsRescueSanityTest, StalledMovementTripsCrashDetectedOnTheThirtiethSecond)
 {
     startFreshRescue();
-    for (int i = 1; i <= 9; i++) {
+    for (int i = 1; i < kStallTripSeconds; i++) {
         tick(RESCUE_CROSSTRACK, kHealthySats, kStalledSpeed);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
@@ -189,7 +190,7 @@ TEST(GpsRescueSanityTest, SlowRescueSpeedStillTripsWhenFarBelowTheRequestedSpeed
 {
     startFreshRescue();
     targetSpeed = 100;
-    for (int i = 1; i <= 9; i++) {
+    for (int i = 1; i < kStallTripSeconds; i++) {
         tick(RESCUE_CROSSTRACK, kHealthySats, 40);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
