@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-11-26 | Commit: `399216701` | Firmware: `0.5.0` | MSP: `0.1.55`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-15 | Commit: `5bbf144b0` | Firmware: `0.5.0` | MSP: `0.1.55`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -127,14 +127,14 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 ## Accelerometer Config
 
-| Parameter | Type | Scope | Range / Values | Requires |
-|-----------|------|-------|----------------|----------|
-| `align_acc` | uint8 | master | `DEFAULT`, `CW0`, `CW90`, `CW180`, `CW270`, `CW0FLIP`, `CW90FLIP`, `CW180FLIP`, `CW270FLIP`, `CW45`, `CW135`, `CW225`, `CW315`, `CW45FLIP`, `CW135FLIP`, `CW225FLIP`, `CW315FLIP` |  |
-| `acc_hardware` | uint8 | master | `AUTO`, `NONE`, `ADXL345`, `MPU6050`, `MMA8452`, `BMA280`, `LSM303DLHC`, `MPU6000`, `MPU6500`, `MPU9250`, `ICM20601`, `ICM20602`, `ICM20608G`, `ICM20689`, `ICM42605`, `ICM42688P`, `BMI160`, `BMI270`, `ACC_IMUF9001`, `FAKE` |  |
-| `acc_lpf_hz` | uint16 | master | `0` – `400` |  |
-| `acc_trim_pitch` | int16 | master | `-300` – `300` |  |
-| `acc_trim_roll` | int16 | master | `-300` – `300` |  |
-| `acc_calibration` | int16 | master | array\[XYZ_AXIS_COUNT\] |  |
+| Parameter | Type | Scope | Range / Values |
+|-----------|------|-------|----------------|
+| `align_acc` | uint8 | master | `DEFAULT`, `CW0`, `CW90`, `CW180`, `CW270`, `CW0FLIP`, `CW90FLIP`, `CW180FLIP`, `CW270FLIP`, `CW45`, `CW135`, `CW225`, `CW315`, `CW45FLIP`, `CW135FLIP`, `CW225FLIP`, `CW315FLIP` |
+| `acc_hardware` | uint8 | master | `AUTO`, `NONE`, `ADXL345`, `MPU6050`, `MMA8452`, `BMA280`, `LSM303DLHC`, `MPU6000`, `MPU6500`, `MPU9250`, `ICM20601`, `ICM20602`, `ICM20608G`, `ICM20689`, `ICM42605`, `ICM42688P`, `BMI160`, `BMI270`, `ACC_IMUF9001`, `FAKE` |
+| `acc_lpf_hz` | uint16 | master | `0` – `400` |
+| `acc_trim_pitch` | int16 | master | `-300` – `300` |
+| `acc_trim_roll` | int16 | master | `-300` – `300` |
+| `acc_calibration` | int16 | master | array\[XYZ_AXIS_COUNT\] |
 
 ## Compass Config
 
@@ -146,7 +146,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `mag_i2c_address` | uint8 | master | `0` – `I2C_ADDR7_MAX` | `USE_MAG` |
 | `mag_spi_device` | uint8 | master | `0` – `SPIDEV_COUNT` | `USE_MAG` |
 | `mag_hardware` | uint8 | master | `AUTO`, `NONE`, `HMC5883`, `AK8975`, `AK8963`, `QMC5883`, `LIS2MDL`, `LIS3MDL`, `MPU925X_AK8963`, `IST8310` | `USE_MAG` |
-| `mag_declination` | int16 | master | `-18000` – `18000` | `USE_MAG` |
+| `mag_declination` | int16 | master | `-MAG_DECLINATION_MAX` – `MAG_DECLINATION_MAX` | `USE_MAG` |
 | `mag_calibration` | int16 | master | array\[XYZ_AXIS_COUNT\] | `USE_MAG` |
 
 ## Barometer Config
@@ -441,6 +441,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `gps_sbas_mode` | uint8 | master | `AUTO`, `EGNOS`, `WAAS`, `MSAS`, `GAGAN` | `USE_GPS` |
 | `gps_auto_config` | uint8 | master | `OFF`, `ON` | `USE_GPS` |
 | `gps_auto_baud` | uint8 | master | `OFF`, `ON` | `USE_GPS` |
+| `gps_set_home_point_once` | uint8 | master | `OFF`, `ON` | `USE_GPS` |
 | `gps_ublox_use_galileo` | uint8 | master | `OFF`, `ON` | `USE_GPS` |
 
 ## GPS Rescue
@@ -484,11 +485,14 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 |-----------|------|-------|----------------|----------|
 | `pid_process_denom` | uint8 | master | `1` – `MAX_PID_PROCESS_DENOM` |  |
 | `runaway_takeoff_prevention` | uint8 | master | `OFF`, `ON` | `USE_RUNAWAY_TAKEOFF` |
+| `runaway_takeoff_deactivate_delay` | uint16 | master | `100` – `1000` | `USE_RUNAWAY_TAKEOFF` |
+| `runaway_takeoff_deactivate_throttle_percent` | uint8 | master | `0` – `100` | `USE_RUNAWAY_TAKEOFF` |
 
 ## PID Profile
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
+| `dterm_dyn_notch_enable` | uint8 | profile | `OFF`, `ON` | `USE_GYRO_DATA_ANALYSE` |
 | `dterm_dyn_notch_q` | uint16 | profile | `1` – `1000` | `USE_GYRO_DATA_ANALYSE` |
 | `dterm_abg_alpha` | uint16 | profile | `0` – `1000` |  |
 | `dterm_abg_boost` | uint16 | profile | `0` – `2000` |  |
