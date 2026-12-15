@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-11 | Commit: `57d9ed329` | Firmware: `0.5.0` | MSP: `0.1.55`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-14 | Commit: `e480eb5e1` | Firmware: `0.5.0` | MSP: `0.1.55`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -440,7 +440,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
 | `gps_provider` | uint8 | master | `NMEA`, `UBLOX` | `USE_GPS` |
-| `gps_sbas_mode` | uint8 | master | `AUTO`, `EGNOS`, `WAAS`, `MSAS`, `GAGAN` | `USE_GPS` |
+| `gps_sbas_mode` | uint8 | master | `AUTO`, `EGNOS`, `WAAS`, `MSAS`, `GAGAN`, `NONE` | `USE_GPS` |
 | `gps_auto_config` | uint8 | master | `OFF`, `ON` | `USE_GPS` |
 | `gps_auto_baud` | uint8 | master | `OFF`, `ON` | `USE_GPS` |
 | `gps_set_home_point_once` | uint8 | master | `OFF`, `ON` | `USE_GPS` |
