@@ -257,7 +257,9 @@ void performSanityChecks() {
     previousTimeUs = currentTimeUs;
     if (rescueState.phase == RESCUE_CROSSTRACK) {
         // Stalled movement detection
-        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < 150) ? 1 : -1), 0, 10);
+        // Stalled: slower than 1.5 m/s, or than half the requested speed when that is lower (the setting goes down to 0.3 m/s)
+        const int32_t stallSpeed = MIN(150, rescueState.intent.targetGroundspeed / 2);
+        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < stallSpeed) ? 1 : -1), 0, 10);
         if (stalledSeconds == 10) {
             rescueState.failure = RESCUE_CRASH_DETECTED;
         }
