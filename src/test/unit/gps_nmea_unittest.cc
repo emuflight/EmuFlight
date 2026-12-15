@@ -31,7 +31,9 @@ extern "C" {
 #include "io/gps.h"
 
 void testGpsNmeaReset(void);
+void testGpsNmeaSetMillis(uint32_t ms);
 unsigned testGpsNmeaFeed(const char *text);
+unsigned testGpsNmeaFeedBytes(const char *data, size_t length);
 uint32_t testGpsNmeaPacketCount(void);
 bool testGpsNmeaFix(void);
 bool testGpsNmeaRtc(dateTime_t *dt);
@@ -178,7 +180,7 @@ TEST_F(GpsNmeaTest, GsvOnlyFromGpTalker)
     EXPECT_EQ(12, GPS_svinfo_svid[0]);
 }
 
-// MSP_GPSSVINFO reads GPS_numCh entries from arrays of GPS_SV_MAXSATS (16). A receiver can report more satellites in view.
+// MSP_GPSSVINFO reads GPS_numCh entries from the first GPS_SV_MAXSATS_LEGACY (16) entries of the arrays. A receiver can report more satellites in view.
 TEST_F(GpsNmeaTest, GsvSatelliteCountCappedAtArraySize)
 {
     GPS_numCh = 0;
@@ -233,6 +235,183 @@ TEST_F(GpsNmeaTest, GsvMessageNumberOutOfRangeStaysInBounds)
         EXPECT_EQ(0, GPS_svinfo_svid[i]);
         EXPECT_EQ(0, GPS_svinfo_chn[i]);
     }
+}
+
+// A GSV sentence that fails its checksum must not change the satellite arrays (values were stored field by field before).
+TEST_F(GpsNmeaTest, GsvBadChecksumStoresNothing)
+{
+    std::string good = frame("GPGSV,1,1,04,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33");
+    testGpsNmeaFeed(good.c_str());
+    EXPECT_EQ(33, GPS_svinfo_cno[3]);
+    std::string bad = frame("GPGSV,1,1,06,11,10,100,40,12,10,100,41,13,10,100,42,14,10,100,43");
+    bad[bad.size() - 4] = (bad[bad.size() - 4] == '0') ? '1' : '0'; // corrupt the checksum
+    testGpsNmeaFeed(bad.c_str());
+    EXPECT_EQ(4, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(30, GPS_svinfo_cno[0]);
+    EXPECT_EQ(33, GPS_svinfo_cno[3]);
+}
+
+// NMEA 4.10 and later add a signal ID after the satellites. It must not land in the next satellite slot.
+TEST_F(GpsNmeaTest, GsvSignalIdIsNotASatellite)
+{
+    // Four satellites then signal ID 1: the ID sits where satellite 5 would start.
+    testGpsNmeaFeed(frame("GPGSV,3,1,09,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33,1").c_str());
+    EXPECT_EQ(4, GPS_svinfo_svid[3]);
+    EXPECT_EQ(0, GPS_svinfo_svid[4]);
+    EXPECT_EQ(0, GPS_svinfo_chn[4]);
+    // Two satellites then signal ID 1: the ID sits where satellite 3 would start.
+    // 10 satellites in view: message 3 holds the 9th and 10th (slots 8 and 9).
+    testGpsNmeaFeed(frame("GPGSV,3,3,10,21,10,100,20,22,10,100,21,1").c_str());
+    EXPECT_EQ(21, GPS_svinfo_svid[8]);
+    EXPECT_EQ(22, GPS_svinfo_svid[9]);
+    EXPECT_EQ(21, GPS_svinfo_cno[9]);
+    EXPECT_EQ(0, GPS_svinfo_svid[10]);
+    EXPECT_EQ(10, GPS_numCh);
+}
+
+// u-blox sends two GSV sets per epoch: signal ID 1 (tracked, with strength) and signal ID 0 (in view, not tracked, empty strength).
+// Both count messages from 1; the second set must not overwrite the tracked satellites or change the count.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroSetDoesNotOverwriteTrackedSatellites)
+{
+    testGpsNmeaFeed(frame("GPGSV,2,1,08,03,10,100,17,04,10,100,14,16,10,100,18,26,10,100,07,1").c_str());
+    testGpsNmeaFeed(frame("GPGSV,2,2,08,28,10,100,17,29,10,100,11,31,10,100,20,32,10,100,33,1").c_str());
+    EXPECT_EQ(8, GPS_numCh);
+    EXPECT_EQ(3, GPS_svinfo_svid[0]);
+    EXPECT_EQ(17, GPS_svinfo_cno[0]);
+    EXPECT_EQ(32, GPS_svinfo_svid[7]);
+    // untracked set: satellites 1 and 27, empty strength, signal ID 0
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,,,,27,,,,0").c_str());
+    EXPECT_EQ(8, GPS_numCh);
+    EXPECT_EQ(3, GPS_svinfo_svid[0]);
+    EXPECT_EQ(17, GPS_svinfo_cno[0]);
+    EXPECT_EQ(4, GPS_svinfo_svid[1]);
+    EXPECT_EQ(14, GPS_svinfo_cno[1]);
+    // the same layout with signal ID 1 is stored
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,10,100,22,27,10,100,23,1").c_str());
+    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(27, GPS_svinfo_svid[1]);
+    // a sentence without a signal ID field (NMEA before 4.10) is stored
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25").c_str());
+    EXPECT_EQ(5, GPS_svinfo_svid[0]);
+}
+
+// A receiver that uses signal ID 0 for all signals (no non-zero set arrives) must still be stored.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroIsStoredWhenNoOtherSetArrives)
+{
+    testGpsNmeaSetMillis(100000);   // earlier tests may have seen a non-zero signal ID
+    testGpsNmeaFeed(frame("GPGSV,1,1,02,01,10,100,30,02,10,100,31,0").c_str());
+    EXPECT_EQ(2, GPS_numCh);
+    EXPECT_EQ(1, GPS_svinfo_svid[0]);
+    EXPECT_EQ(31, GPS_svinfo_cno[1]);
+    // a non-zero set starts the skip; once it stops for more than 2 s the zero set is stored again
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(5, GPS_svinfo_svid[0]);
+    testGpsNmeaSetMillis(103000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(9, GPS_svinfo_svid[0]);
+}
+
+// A signal ID 0 sentence that carries a strength is tracked data: it is stored even right after a non-zero set.
+TEST_F(GpsNmeaTest, GsvSignalIdZeroWithStrengthIsStored)
+{
+    testGpsNmeaSetMillis(200000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(200500);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,11,45,100,40,0").c_str());
+    EXPECT_EQ(11, GPS_svinfo_svid[0]);
+    EXPECT_EQ(40, GPS_svinfo_cno[0]);
+    // a signal ID 0 sentence with all strengths empty is still skipped in the same window
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(11, GPS_svinfo_svid[0]);
+}
+
+// The skip state must not come back after the millis() difference wraps (about 24.9 days of uptime).
+TEST_F(GpsNmeaTest, GsvSkipStateExpiresAcrossMillisWrap)
+{
+    testGpsNmeaSetMillis(300000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(303000);   // more than 2 s later: the empty signal ID 0 sentence is stored and the skip state is cleared
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,09,10,100,,0").c_str());
+    EXPECT_EQ(9, GPS_svinfo_svid[0]);
+    testGpsNmeaSetMillis(303000u + 0x80000000u);   // signed difference to the old timestamp is now negative
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,12,10,100,,0").c_str());
+    EXPECT_EQ(12, GPS_svinfo_svid[0]);
+}
+
+// The skip state is still set when the time jumps by more than 24.9 days: an unsigned difference expires it.
+TEST_F(GpsNmeaTest, GsvSkipStateExpiresAfterLongTimeJump)
+{
+    testGpsNmeaSetMillis(400000);
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,05,10,100,25,1").c_str());
+    testGpsNmeaSetMillis(400000u + 0x80000000u);   // the flag was never cleared; a signed difference is negative here
+    testGpsNmeaFeed(frame("GPGSV,1,1,01,13,10,100,,0").c_str());
+    EXPECT_EQ(13, GPS_svinfo_svid[0]);
+}
+
+// A GSA sentence cut after '*' followed by "$00" and a line end must not pass the checksum with the old frame type:
+// the staged PDOP stays unpublished.
+TEST_F(GpsNmeaTest, InterruptedGsaDoesNotPublishItsValues)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,04,05,,,,,,,,,,,9.9,1.3,2.1*$00\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A sentence cut right after '*' must not read its last field as the checksum digits: "10" here equals the parity.
+TEST_F(GpsNmeaTest, MissingChecksumDigitsAreRejected)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*1\r");   // one digit
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A second star or a comma after the checksum star must not restart the digit count: "**10" ends with digits that
+// equal the parity.
+TEST_F(GpsNmeaTest, DelimiterAfterTheChecksumStarRejectsTheSentence)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10**10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10*,10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A line ending before the star ends the sentence: a later "*10" line must not complete it (the body parity is 0x10).
+TEST_F(GpsNmeaTest, LineEndBeforeTheChecksumStarRejectsTheSentence)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10\r*10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed("$GPGSA,A,3,28,05,,,,,,,,,,,9.9,1.3,10\n*10\n");
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// A line end inside the identification field, or bytes with no leading "$", must not form a sentence.
+TEST_F(GpsNmeaTest, LineEndInsideTheIdentificationAndSentencesWithoutDollarAreIgnored)
+{
+    testGpsNmeaFeed("$GPGSA\r,A,3,28,05,,,,,,,,,,,9.9,1.3,10*10\r");
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,28,05,,,,,,,,,,,2.5,1.3,2.1").substr(1).c_str());   // a valid sentence without its "$"
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// The next complete sentence after an interrupted one is accepted.
+TEST_F(GpsNmeaTest, SentenceAfterAnInterruptedOneIsAccepted)
+{
+    testGpsNmeaFeed("$GPGSA,A,3,04,05,,,,,,,,,,,9.9,1.3,2.1*");
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);
+}
+
+// An empty SNR field (satellite in view, not tracked) is stored as 0 for that satellite only.
+TEST_F(GpsNmeaTest, GsvEmptySnrOnlyZeroesThatSatellite)
+{
+    testGpsNmeaFeed(frame("GPGSV,1,1,03,01,10,100,30,02,10,100,,03,10,100,32").c_str());
+    EXPECT_EQ(30, GPS_svinfo_cno[0]);
+    EXPECT_EQ(0, GPS_svinfo_cno[1]);
+    EXPECT_EQ(2, GPS_svinfo_svid[1]);
+    EXPECT_EQ(32, GPS_svinfo_cno[2]);
 }
 
 TEST_F(GpsNmeaTest, RmcTimeFractionDigits)
@@ -296,4 +475,262 @@ TEST_F(GpsNmeaTest, LateDecimalPointInFieldStaysInBounds)
     }
     testGpsNmeaReset();
     EXPECT_EQ(1u, testGpsNmeaFeed(frame(std::string("GNGGA") + GGA_FIELDS).c_str()));
+}
+
+// GSA: field 2 is the fix mode (1 none, 2 2D, 3 3D). GGA quality 1 alone also covers a 2D fix.
+static std::string gsa(const char *talker, const char *mode)
+{
+    return frame(std::string(talker) + "GSA,A," + mode + ",04,05,,,,,,,,,,2.5,1.3,2.1");
+}
+
+static std::string gga(const char *talker)
+{
+    return frame(std::string(talker) + "GGA" + GGA_FIELDS);
+}
+
+// GSA data that stops arriving while GGA sentences continue: the PDOP expires with the GSA fix mode (2 s).
+TEST_F(GpsNmeaTest, GsaPdopExpiresWhenGsaStops)
+{
+    testGpsNmeaSetMillis(10000);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaSetMillis(11000);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);   // inside the 2 s window
+    testGpsNmeaSetMillis(13500);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+// MSP_RAW_GPS sends the position DOP: on NMEA it is the PDOP of the GSA sentence (field 15), in hundredths.
+TEST_F(GpsNmeaTest, GsaPdopIsStoredInHundredths)
+{
+    // twelve satellite slots (fields 3 to 14), then 2.5 (PDOP, field 15), 1.3 (HDOP), 2.1 (VDOP)
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    EXPECT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,1.5,1.0,1.1").c_str());
+    EXPECT_EQ(150, gpsSol.pdop);
+}
+
+// A GSA sentence without the PDOP field must not keep the value of the sentence before it.
+TEST_F(GpsNmeaTest, GsaWithoutPdopClearsTheValue)
+{
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05").c_str());
+    EXPECT_EQ(0, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A,3,04,05,,,,,,,,,,,2.5,1.3,2.1").c_str());
+    ASSERT_EQ(250, gpsSol.pdop);
+    testGpsNmeaFeed(frame("GPGSA,A").c_str());   // never reaches field 2
+    EXPECT_EQ(0, gpsSol.pdop);
+}
+
+TEST_F(GpsNmeaTest, GgaQualityWithGsa2dIsNoFix)
+{
+    testGpsNmeaFeed(gsa("GP", "2").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+    EXPECT_EQ(0, gpsSol.numSat);
+}
+
+TEST_F(GpsNmeaTest, GgaQualityWithGsa3dIsFix)
+{
+    testGpsNmeaFeed(gsa("GP", "3").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+    EXPECT_EQ(8, gpsSol.numSat);
+}
+
+TEST_F(GpsNmeaTest, FixFollowsTheLatestGsaMode)
+{
+    testGpsNmeaFeed(gsa("GN", "3").c_str());
+    testGpsNmeaFeed(gga("GN").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+    testGpsNmeaFeed(gsa("GN", "2").c_str());
+    testGpsNmeaFeed(gga("GN").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+    testGpsNmeaFeed(gsa("GN", "1").c_str());
+    testGpsNmeaFeed(gga("GN").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+}
+
+// GGA quality is a number: text that is not a digit string is not a fix.
+static std::string ggaQuality(const char *quality)
+{
+    std::string fields = GGA_FIELDS;
+    fields.replace(fields.find(",1,08,"), 6, std::string(",") + quality + ",08,");
+    return frame(std::string("GPGGA") + fields);
+}
+
+TEST_F(GpsNmeaTest, GgaQualityTextIsNotAFix)
+{
+    for (const char *quality : {"X", "A", "", "0", "00", "0X1", "1X", "-1", "10"}) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(ggaQuality(quality).c_str());
+        EXPECT_FALSE(testGpsNmeaFix()) << "quality '" << quality << "'";
+    }
+    for (const char *quality : {"1", "2", "4", "8"}) {
+        testGpsNmeaReset();
+        testGpsNmeaFeed(ggaQuality(quality).c_str());
+        EXPECT_TRUE(testGpsNmeaFix()) << "quality '" << quality << "'";
+    }
+}
+
+// A NUL byte inside the quality field makes it longer than one character.
+TEST_F(GpsNmeaTest, GgaQualityWithEmbeddedNulIsNotAFix)
+{
+    std::string fields = GGA_FIELDS;
+    fields.replace(fields.find(",1,08,"), 6, std::string(",1\0X,08,", 8));
+    const std::string sentence = frame(std::string("GPGGA") + fields);
+    testGpsNmeaFeedBytes(sentence.data(), sentence.size());
+    EXPECT_FALSE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, ReceiverWithoutGsaUsesGgaQuality)
+{
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+// A 2D mode older than the timeout no longer vetoes the GGA quality.
+TEST_F(GpsNmeaTest, StaleGsaModeIsIgnored)
+{
+    testGpsNmeaSetMillis(1000);
+    testGpsNmeaFeed(gsa("GP", "2").c_str());
+    testGpsNmeaSetMillis(3000);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());      // exactly the timeout: still valid
+    testGpsNmeaSetMillis(3001);
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, GgaQualityZeroIsNoFixWithGsa3d)
+{
+    testGpsNmeaFeed(gsa("GP", "3").c_str());
+    testGpsNmeaFeed(frame("GPGGA,123519,4807.038,N,01131.000,E,0,00,,,M,,M,,").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, GsaOutOfRangeModeIsUnknown)
+{
+    testGpsNmeaFeed(gsa("GP", "9").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+    testGpsNmeaFeed(gsa("GP", "").c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+// A mode field that is not exactly one digit 1 to 3 does not veto the fix.
+TEST_F(GpsNmeaTest, GsaModeWithExtraCharactersIsUnknown)
+{
+    for (const char *mode : {"X2", "2X", "23", "2.0", "02"}) {
+        testGpsNmeaFeed(gsa("GP", mode).c_str());
+        testGpsNmeaFeed(gga("GP").c_str());
+        EXPECT_TRUE(testGpsNmeaFix()) << mode;
+        testGpsNmeaReset();
+    }
+}
+
+// The fix state changes only when the sentence checksum passes.
+TEST_F(GpsNmeaTest, BadChecksumLeavesFixStateUnchanged)
+{
+    std::string bad = gga("GP");
+    bad[bad.size() - 4] = (bad[bad.size() - 4] == '0') ? '1' : '0';
+    testGpsNmeaFeed(bad.c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+    testGpsNmeaFeed(gga("GP").c_str());
+    ASSERT_TRUE(testGpsNmeaFix());
+    std::string noFix = frame("GPGGA,123519,4807.038,N,01131.000,E,0,00,,,M,,M,,");
+    noFix[noFix.size() - 4] = (noFix[noFix.size() - 4] == '0') ? '1' : '0';
+    testGpsNmeaFeed(noFix.c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+TEST_F(GpsNmeaTest, GsaWithBadChecksumIsIgnored)
+{
+    std::string bad = gsa("GP", "2");
+    bad[bad.size() - 4] = (bad[bad.size() - 4] == '0') ? '1' : '0';
+    testGpsNmeaFeed(bad.c_str());
+    testGpsNmeaFeed(gga("GP").c_str());
+    EXPECT_TRUE(testGpsNmeaFix());
+}
+
+// A GGA that ends before the fix field must not reuse the previous sentence's quality.
+TEST_F(GpsNmeaTest, TruncatedGgaDoesNotKeepEarlierQuality)
+{
+    testGpsNmeaFeed(gga("GP").c_str());
+    ASSERT_TRUE(testGpsNmeaFix());
+    testGpsNmeaFeed(frame("GPGGA,123519,4807.038,N,01131.000,E").c_str());
+    EXPECT_FALSE(testGpsNmeaFix());
+}
+
+// A GGA cut inside a field, then a complete GGA that ends before the satellite, HDOP and altitude fields: the second
+// sentence must not publish what the cut one staged.
+TEST_F(GpsNmeaTest, ShortGgaAfterCutGgaDoesNotPublishStagedFields)
+{
+    testGpsNmeaFeed("$GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4,");   // altitude field complete; no checksum, no line end
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1").c_str());
+    ASSERT_TRUE(testGpsNmeaFix());
+    EXPECT_EQ(0, gpsSol.numSat);
+    EXPECT_EQ(0, gpsSol.hdop);
+    EXPECT_EQ(0, gpsSol.llh.alt);
+}
+
+// Entries beyond the satellite count of the latest GSV are stale: the OLED dashboard reads the arrays directly.
+TEST_F(GpsNmeaTest, GsvClearsEntriesBeyondTheSatelliteCount)
+{
+    GPS_svinfo_chn[10] = 11;
+    GPS_svinfo_svid[10] = 9;
+    GPS_svinfo_cno[10] = 40;
+    GPS_svinfo_cno[6] = 5;
+    testGpsNmeaFeed(frame("GPGSV,1,1,07,12,10,100,30").c_str());
+    EXPECT_EQ(7, GPS_numCh);
+    EXPECT_EQ(0, GPS_svinfo_chn[10]);
+    EXPECT_EQ(0, GPS_svinfo_svid[10]);
+    EXPECT_EQ(0, GPS_svinfo_cno[10]);
+    EXPECT_EQ(5, GPS_svinfo_cno[6]);   // inside the count: left for the sentences that fill it
+}
+
+// A three-sentence GSV cycle with 10 satellites in view: every slot of the cycle stays filled, the slots after it are cleared.
+TEST_F(GpsNmeaTest, GsvCycleKeepsEverySlotInsideTheCount)
+{
+    GPS_svinfo_svid[12] = 99;   // stale entry beyond the count
+    testGpsNmeaFeed(frame("GPGSV,3,1,10,01,10,100,30,02,10,100,31,03,10,100,32,04,10,100,33").c_str());
+    testGpsNmeaFeed(frame("GPGSV,3,2,10,05,10,100,34,06,10,100,35,07,10,100,36,08,10,100,37").c_str());
+    testGpsNmeaFeed(frame("GPGSV,3,3,10,09,10,100,38,10,10,100,39").c_str());
+    EXPECT_EQ(10, GPS_numCh);
+    for (int slot = 0; slot < 10; slot++) {
+        EXPECT_EQ(slot + 1, GPS_svinfo_svid[slot]) << slot;
+        EXPECT_EQ(30 + slot, GPS_svinfo_cno[slot]) << slot;
+    }
+    EXPECT_EQ(0, GPS_svinfo_svid[12]);
+}
+
+// A GGA that ends before the altitude field leaves the altitude as it was: it does not publish 0 as a measurement.
+TEST_F(GpsNmeaTest, GgaWithoutAltitudeKeepsThePreviousAltitude)
+{
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1,08,1.2,545.4,M,46.9,M,,").c_str());
+    const int32_t altitude = gpsSol.llh.alt;
+    ASSERT_NE(0, altitude);
+    testGpsNmeaFeed(frame("GNGGA,123519,4807.038,N,01131.000,E,1,09,1.3").c_str());
+    EXPECT_EQ(9, gpsSol.numSat);
+    EXPECT_EQ(130, gpsSol.hdop);
+    EXPECT_EQ(altitude, gpsSol.llh.alt);
+}
+
+TEST_F(GpsNmeaTest, ClearProviderDataClearsTheDopValuesAndTheSatelliteTable)
+{
+    gpsSol.hdop = 90;
+    gpsSol.pdop = 120;
+    GPS_numCh = 12;
+    GPS_svinfo_svid[3] = 7;
+    GPS_svinfo_cno[11] = 30;
+    gpsClearProviderData();
+    EXPECT_EQ(0, gpsSol.hdop);
+    EXPECT_EQ(0, gpsSol.pdop);
+    EXPECT_EQ(0, GPS_numCh);
+    EXPECT_EQ(0, GPS_svinfo_svid[3]);
+    EXPECT_EQ(0, GPS_svinfo_cno[11]);
 }
