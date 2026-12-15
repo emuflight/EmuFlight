@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -71,8 +71,6 @@
 #define LOG_UBLOX_VELNED 'V'
 #define LOG_UBLOX_MONVER 'M'
 
-#define GPS_SV_MAXSATS   16
-
 char gpsPacketLog[GPS_PACKET_LOG_ENTRY_COUNT];
 static char *gpsPacketLogChar = gpsPacketLog;
 // **********************
@@ -105,10 +103,10 @@ uint32_t GPS_svInfoReceivedCount = 0; // SV = Space Vehicle, counter increments 
 uint8_t GPS_update = 0;             // it's a binary toggle to distinct a GPS position update
 
 uint8_t GPS_numCh;                          // Number of channels
-uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS];     // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
-uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS];    // Satellite ID
-uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS]; // Bitfield Qualtity
-uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS];     // Carrier to Noise Ratio (Signal Strength)
+uint8_t GPS_svinfo_chn[GPS_SV_MAXSATS_M8N];     // NAV-SAT: gnssId; NAV-SVINFO: channel; NMEA: satellite index
+uint8_t GPS_svinfo_svid[GPS_SV_MAXSATS_M8N];    // Satellite ID
+uint8_t GPS_svinfo_quality[GPS_SV_MAXSATS_M8N]; // Bitfield Qualtity
+uint8_t GPS_svinfo_cno[GPS_SV_MAXSATS_M8N];     // Carrier to Noise Ratio (Signal Strength)
 
 // GPS timeout for wrong baud rate/disconnection/etc in milliseconds (default 2.5second)
 #define GPS_TIMEOUT (2500)
@@ -123,16 +121,17 @@ typedef struct gpsInitData_s {
     uint8_t baudrateIndex; // see baudRate_e
     const char *ubx;
     const char *mtk;
+    const char *ubxNmea; // PUBX,41 with the UBX and NMEA output protocols both on, for NMEA mode
 } gpsInitData_t;
 
 // NMEA will cycle through these until valid data is received
 static const gpsInitData_t gpsInitData[] = {
-    { GPS_BAUDRATE_115200,  BAUD_115200, "$PUBX,41,1,0003,0001,115200,0*1E\r\n", "$PMTK251,115200*1F\r\n" },
-    { GPS_BAUDRATE_57600,    BAUD_57600, "$PUBX,41,1,0003,0001,57600,0*2D\r\n", "$PMTK251,57600*2C\r\n" },
-    { GPS_BAUDRATE_38400,    BAUD_38400, "$PUBX,41,1,0003,0001,38400,0*26\r\n", "$PMTK251,38400*27\r\n" },
-    { GPS_BAUDRATE_19200,    BAUD_19200, "$PUBX,41,1,0003,0001,19200,0*23\r\n", "$PMTK251,19200*22\r\n" },
+    { GPS_BAUDRATE_115200,  BAUD_115200, "$PUBX,41,1,0003,0001,115200,0*1E\r\n", "$PMTK251,115200*1F\r\n" , "$PUBX,41,1,0003,0003,115200,0*1C\r\n" },
+    { GPS_BAUDRATE_57600,    BAUD_57600, "$PUBX,41,1,0003,0001,57600,0*2D\r\n", "$PMTK251,57600*2C\r\n" , "$PUBX,41,1,0003,0003,57600,0*2F\r\n" },
+    { GPS_BAUDRATE_38400,    BAUD_38400, "$PUBX,41,1,0003,0001,38400,0*26\r\n", "$PMTK251,38400*27\r\n" , "$PUBX,41,1,0003,0003,38400,0*24\r\n" },
+    { GPS_BAUDRATE_19200,    BAUD_19200, "$PUBX,41,1,0003,0001,19200,0*23\r\n", "$PMTK251,19200*22\r\n" , "$PUBX,41,1,0003,0003,19200,0*21\r\n" },
     // 9600 is not enough for 5Hz updates - leave for compatibility to dumb NMEA that only runs at this speed
-    { GPS_BAUDRATE_9600,      BAUD_9600, "$PUBX,41,1,0003,0001,9600,0*16\r\n", "" }
+    { GPS_BAUDRATE_9600,      BAUD_9600, "$PUBX,41,1,0003,0001,9600,0*16\r\n", "", "$PUBX,41,1,0003,0003,9600,0*14\r\n" }
 };
 
 #define GPS_INIT_DATA_ENTRY_COUNT (sizeof(gpsInitData) / sizeof(gpsInitData[0]))
@@ -310,6 +309,36 @@ static const uint32_t ubloxNmeaOffKeys[] = {
     0x209100b1, // VTG
 };
 
+// Power mode, sent last in the message set so a receiver left in a power-save mode by another tool returns to full power.
+// M9 and later: CFG-VALSET key CFG-PM-OPERATEMODE (E1, 0 = full power). M8: UBX-CFG-PMS with powerSetupValue 0 (full power).
+// M7 and earlier have neither and stay as they are.
+#define UBLOX_CFG_PM_OPERATEMODE_KEY 0x20d00001
+#define UBLOX_POWER_MODE_FULL 0
+#define UBLOX_CFG_PMS_PAYLOAD_LENGTH 8 // version, powerSetupValue, period (U2), onTime (U2), 2 reserved
+
+// A receiver that ran in UBX mode has two things changed in its RAM layer: the UART output protocol is UBX only (the
+// PUBX,41 string of gpsInitData, outProto 0001) and the sentences above are switched off. The RAM layer is lost only on a
+// power cycle, a hardware reset or a complete controlled software reset (u-blox M10 SPG 5.10 interface description,
+// "Configuration"), so NMEA mode first sends PUBX,41 with outProto 0003 (UBX and NMEA; documented for M8 and M10), then turns
+// the sentences the parser reads back on: CFG-VALSET for M9 and later (rate 1, the default) and the legacy CFG-MSG for M8
+// and earlier. A receiver ignores the string or frame it does not know.
+static const uint32_t ubloxNmeaOnKeys[] = {
+    0x209100bb, // GGA
+    0x209100c0, // GSA
+    0x209100c5, // GSV
+    0x209100ac, // RMC
+};
+static const uint8_t ubloxNmeaOnMsgIds[] = { 0x00, 0x02, 0x03, 0x04 }; // NMEA message ids of the same sentences, class 0xF0
+// The navigation rate set in UBX mode (5 Hz) also stays in the RAM layer; four sentences per epoch do not fit a 9600 or 19200
+// baud link at 5 Hz, so NMEA mode returns the rate to the receiver default of 1 Hz (legacy UBX-CFG-RATE, which M10 maps to
+// CFG-RATE-MEAS; the same frame family that ubloxInit uses for 5 Hz).
+static const uint8_t ubloxNmeaRatePayload[] = { 0xE8, 0x03, 0x01, 0x00, 0x01, 0x00 }; // measRate 1000 ms, navRate 1, timeRef GPS
+// M10 SPG 5.10 has no UBX-CFG-RATE (its legacy-field table maps measRate and navRate to these two keys), so the rate also goes by VALSET.
+#define UBLOX_CFG_RATE_MEAS_KEY 0x30210001
+#define UBLOX_CFG_RATE_NAV_KEY 0x30210002
+#define UBLOX_CFG_VALSET_U2_PAYLOAD_LENGTH 10 // version, layers, 2 reserved, key (U4), value (U2)
+#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 3) // PUBX,41 string, sentence frames, legacy rate, two rate keys
+
 #define UBLOX_CLASS_NAV 0x01
 #define UBLOX_CLASS_MON 0x0A
 #define UBLOX_MSG_MON_VER 0x04
@@ -329,6 +358,14 @@ static bool ubloxAckWaiting;
 static uint8_t ubloxAckClass;
 static uint8_t ubloxAckId;
 static uint32_t ubloxAckSentMs;
+
+// With gps_ublox_use_galileo OFF the receiver's GNSS configuration is read (CFG-GNSS poll) and written back with the
+// Galileo enable flag cleared, as BF 4.5 and master do. The reply is acted on only while this poll is outstanding.
+#define UBLOX_GNSS_ID_GALILEO 2
+#define UBLOX_CFG_GNSS_HEADER_LENGTH 4
+#define UBLOX_CFG_GNSS_BLOCK_LENGTH 8
+static bool ubloxGnssPollPending;
+static bool ubloxGnssPollActive; // the OFF path owns state_position from the poll until the state is left
 
 // Receiver generation the message set was chosen for; a late MON-VER reply does not change it.
 static ubloxVersion_e ubloxConfigVersion = UBX_VERSION_UNDEF;
@@ -392,7 +429,8 @@ PG_RESET_TEMPLATE(gpsConfig_t, gpsConfig,
                   .sbasMode = SBAS_AUTO,
                   .autoConfig = GPS_AUTOCONFIG_ON,
                   .autoBaud = GPS_AUTOBAUD_OFF,
-                  .gps_ublox_use_galileo = false
+                  .gps_ublox_use_galileo = false,
+                  .gps_set_home_point_once = false
                  );
 
 static void shiftPacketLog(void) {
@@ -410,6 +448,18 @@ static bool gpsNewFrameNMEA(char c);
 static bool gpsNewFrameUBLOX(uint8_t data);
 #endif
 
+// The DOP values and the satellite table belong to the provider that filled them: clear them when the connection is
+// (re)initialised and when the provider changes at run time (MSP or CLI), so they do not show under the other provider.
+void gpsClearProviderData(void) {
+    gpsSol.hdop = 0;
+    gpsSol.pdop = 0;
+    GPS_numCh = 0;
+    memset(GPS_svinfo_chn, 0, sizeof(GPS_svinfo_chn));
+    memset(GPS_svinfo_svid, 0, sizeof(GPS_svinfo_svid));
+    memset(GPS_svinfo_quality, 0, sizeof(GPS_svinfo_quality));
+    memset(GPS_svinfo_cno, 0, sizeof(GPS_svinfo_cno));
+}
+
 static void gpsSetState(gpsState_e state) {
     // every state gets a full receive timeout of its own, as in BF (gpsSetState); the configure phase can take longer than GPS_TIMEOUT
     gpsData.lastMessage = millis();
@@ -417,9 +467,14 @@ static void gpsSetState(gpsState_e state) {
     gpsData.state_position = 0;
     gpsData.state_ts = millis();
     gpsData.messageState = GPS_MESSAGE_STATE_IDLE;
+    if (state == GPS_INITIALIZING) {
+        gpsClearProviderData();
+    }
 #ifdef USE_GPS_UBLOX
     ubloxSatInfoOffCount = 0;
     ubloxAckWaiting = false;
+    ubloxGnssPollPending = false;
+    ubloxGnssPollActive = false;
 #endif
 }
 
@@ -489,6 +544,44 @@ void gpsInitNmea(void) {
 #endif
     case GPS_CHANGE_BAUD:
 #if !defined(GPS_NMEA_TX_ONLY)
+#ifdef USE_GPS_UBLOX
+        // turn NMEA output back on for a u-blox receiver that ran in UBX mode: one step per call, no delay
+        if (gpsData.state_position >= 2 && gpsData.state_position < 2 + UBLOX_NMEA_ON_STEP_COUNT) {
+            if (gpsConfig()->autoConfig != GPS_AUTOCONFIG_ON) {
+                gpsData.state_position = 2 + UBLOX_NMEA_ON_STEP_COUNT;
+            } else if (isSerialTransmitBufferEmpty(gpsPort)) {
+                const size_t step = gpsData.state_position - 2;
+                const size_t frame = step ? step - 1 : 0;
+                if (step == 0) {
+                    serialPrint(gpsPort, gpsInitData[gpsData.baudrateIndex].ubxNmea); // outProto 0003: UBX and NMEA on UART1
+                } else if (frame < ARRAYLEN(ubloxNmeaOnKeys)) {
+                    const uint32_t key = ubloxNmeaOnKeys[frame];
+                    const uint8_t payload[UBLOX_CFG_VALSET_PAYLOAD_LENGTH] = {
+                        0x00, 0x01, 0x00, 0x00, // version 0, layer RAM
+                        (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24), 1 // 1 = sentence on
+                    };
+                    ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload)); // UBX-CFG-VALSET
+                } else if (frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
+                    ubloxWriteFrame(0x06, 0x08, ubloxNmeaRatePayload, sizeof(ubloxNmeaRatePayload)); // UBX-CFG-RATE
+                } else if (frame > ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
+                    const bool nav = frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 2;
+                    const uint32_t key = nav ? UBLOX_CFG_RATE_NAV_KEY : UBLOX_CFG_RATE_MEAS_KEY;
+                    const uint8_t payload[UBLOX_CFG_VALSET_U2_PAYLOAD_LENGTH] = {
+                        0x00, 0x01, 0x00, 0x00, // version 0, layer RAM
+                        (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24),
+                        nav ? 1 : 0xE8, nav ? 0 : 0x03 // navRate 1, measRate 1000 ms
+                    };
+                    ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload)); // UBX-CFG-VALSET
+                } else {
+                    const uint8_t payload[UBLOX_CFG_MSG_PAYLOAD_LENGTH] = { 0xF0, ubloxNmeaOnMsgIds[frame - ARRAYLEN(ubloxNmeaOnKeys)], 1 };
+                    ubloxWriteFrame(0x06, 0x01, payload, sizeof(payload)); // UBX-CFG-MSG
+                }
+                ubloxAckWaiting = false; // NMEA mode does not read the acknowledgements
+                gpsData.state_position++;
+            }
+            break;
+        }
+#endif
         now = millis();
         if (now - gpsData.state_ts < 1000) {
             return;
@@ -610,6 +703,20 @@ void gpsInitUblox(void) {
                 };
                 ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload));
                 gpsData.state_position++;
+            } else if (ubloxConfigVersion >= UBX_VERSION_M8 &&
+                       gpsData.state_position == ARRAYLEN(ubloxNavMessages) + (ubloxConfigVersion >= UBX_VERSION_M9 ? ARRAYLEN(ubloxNmeaOffKeys) : 0)) {
+                if (ubloxConfigVersion >= UBX_VERSION_M9) {
+                    const uint32_t key = UBLOX_CFG_PM_OPERATEMODE_KEY;
+                    const uint8_t payload[UBLOX_CFG_VALSET_PAYLOAD_LENGTH] = {
+                        0x00, 0x01, 0x00, 0x00, // version 0, layer RAM
+                        (uint8_t)key, (uint8_t)(key >> 8), (uint8_t)(key >> 16), (uint8_t)(key >> 24), UBLOX_POWER_MODE_FULL
+                    };
+                    ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload));
+                } else {
+                    const uint8_t payload[UBLOX_CFG_PMS_PAYLOAD_LENGTH] = { 0x00, UBLOX_POWER_MODE_FULL, 0, 0, 0, 0, 0, 0 };
+                    ubloxWriteFrame(0x06, 0x86, payload, sizeof(payload));
+                }
+                gpsData.state_position++;
             } else {
                 gpsData.state_position = 0;
                 gpsData.messageState++;
@@ -628,10 +735,32 @@ void gpsInitUblox(void) {
             }
         }
         if (gpsData.messageState == GPS_MESSAGE_STATE_GALILEO) {
-            if ((gpsConfig()->gps_ublox_use_galileo) && (gpsData.state_position < sizeof(ubloxGalileoInit))) {
-                serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
-                gpsData.state_position++;
+            if (gpsConfig()->gps_ublox_use_galileo) {
+                if (ubloxGnssPollActive) {
+                    // the setting was switched to ON while the OFF path owned state_position: drop the poll and start the frame at byte 0
+                    ubloxGnssPollActive = false;
+                    ubloxGnssPollPending = false;
+                    ubloxAckWaiting = false;
+                    gpsData.state_position = 0;
+                }
+                if (gpsData.state_position < sizeof(ubloxGalileoInit)) {
+                    serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
+                    gpsData.state_position++;
+                } else {
+                    gpsData.state_position = 0;
+                    gpsData.messageState++;
+                }
+            } else if (gpsData.state_position == 0) {
+                ubloxGnssPollActive = true;
+                ubloxGnssPollPending = true;
+                ubloxWriteFrame(0x06, 0x3E, NULL, 0); // CFG-GNSS poll
+                gpsData.state_position = 1;
+            } else if (ubloxAckWaiting && millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
+                break; // the receiver has not answered the poll, or the write-back, yet
             } else {
+                ubloxGnssPollActive = false;
+                ubloxGnssPollPending = false;
+                ubloxAckWaiting = false;
                 gpsData.state_position = 0;
                 gpsData.messageState++;
             }
@@ -669,6 +798,13 @@ static void updateGpsIndicator(timeUs_t currentTimeUs) {
 }
 
 void gpsUpdate(timeUs_t currentTimeUs) {
+    static bool providerKnown = false;
+    static gpsProvider_e providerInUse;
+    if (providerKnown && providerInUse != gpsConfig()->provider) {
+        gpsClearProviderData(); // changed at run time by MSP or the CLI
+    }
+    providerInUse = gpsConfig()->provider;
+    providerKnown = true;
     // read out available GPS bytes
     if (gpsPort) {
         while (serialRxBytesWaiting(gpsPort))
@@ -772,6 +908,20 @@ bool gpsNewFrame(uint8_t c) {
 #define FRAME_GGA  1
 #define FRAME_RMC  2
 #define FRAME_GSV  3
+#define FRAME_GSA  4
+
+// GGA fix quality alone also reports a 2D fix. GSA field 2 tells 2D from 3D; a receiver that sends no GSA
+// for this long is judged by the GGA quality alone.
+#define NMEA_FIX_MODE_TIMEOUT_MS 2000
+#define NMEA_GSV_SPLIT_SET_TIMEOUT_MS 2000 // a signal ID 0 set is skipped for this long after a non-zero signal ID set
+enum {
+    NMEA_FIX_MODE_UNKNOWN = 0,
+    NMEA_FIX_MODE_NONE,
+    NMEA_FIX_MODE_2D,
+    NMEA_FIX_MODE_3D
+};
+static uint8_t nmeaFixMode = NMEA_FIX_MODE_UNKNOWN;
+static uint32_t nmeaFixModeTimeMs;
 
 
 // This code is used for parsing NMEA data
@@ -879,17 +1029,56 @@ static uint32_t grab_time(const char *src) {
     return whole * 1000 + millis;
 }
 
+#define GGA_FIELD_LAT  (1 << 0)
+#define GGA_FIELD_LON  (1 << 1)
+#define GGA_FIELD_SATS (1 << 2)
+#define GGA_FIELD_HDOP (1 << 3)
+#define GGA_FIELD_ALT  (1 << 4)
+
 typedef struct gpsDataNmea_s {
     int32_t latitude;
     int32_t longitude;
     uint8_t numSat;
+    bool fixReported;
+    uint8_t fixMode;
     int32_t altitude;
     uint16_t speed;
     uint16_t hdop;
+    uint16_t pdop;
+    uint8_t ggaFields; // GGA fields received in the current sentence (GGA_FIELD_*): only these are published
     uint16_t ground_course;
     uint32_t time;
     uint32_t date;
 } gpsDataNmea_t;
+
+// u-blox sends a second set of GSV sentences with signal ID 0 for satellites in view that are not tracked (empty
+// strength). Both sets count messages from 1, so storing the second set overwrote the tracked satellites.
+// Older receivers use signal ID 0 for all signals: skip it only while a non-zero signal ID set is arriving,
+// and only when no satellite in it has a strength (a signal ID 0 sentence with strength is tracked data).
+static bool nmeaGsvSkipUntrackedSet(uint8_t param, int satsInMessage, uint32_t lastField, const uint8_t *stageCno, uint32_t *splitSetMs, bool *splitSetSeen)
+{
+    if (param <= 4 || ((param - 4) % 4) != 1) {
+        return false; // no signal ID field in this sentence
+    }
+    if (lastField != 0) {
+        *splitSetMs = millis();
+        *splitSetSeen = true;
+        return false;
+    }
+    if (!*splitSetSeen) {
+        return false;
+    }
+    if ((uint32_t)(millis() - *splitSetMs) > NMEA_GSV_SPLIT_SET_TIMEOUT_MS) {
+        *splitSetSeen = false; // expired; the unsigned difference stays valid across a millis() wrap
+        return false;
+    }
+    for (int i = 0; i < satsInMessage; i++) {
+        if (stageCno[i] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
 
 static bool gpsNewFrameNMEA(char c) {
     static gpsDataNmea_t gps_Msg;
@@ -897,31 +1086,61 @@ static bool gpsNewFrameNMEA(char c) {
     static uint8_t param = 0, offset = 0, parity = 0;
     static char string[16];
     static uint8_t checksum_param, gps_frame = NO_FRAME;
-    static uint8_t svMessageNum = 0;
+    static bool inSentence = false; // set by '$', cleared at a line end: bytes outside a sentence are ignored
+    static uint8_t svMessageNum = 0, svStageNumCh = 0;
+    static uint32_t svLastField = 0, svSplitSetMs = 0;
+    static bool svSplitSetSeen = false;
+    static uint8_t svStageSvid[4], svStageCno[4];
     uint8_t svPacketIdx = 0, svSatParam = 0;
-    int svSatNum = 0;
+    if (!inSentence && c != '$') {
+        return false;
+    }
     switch (c) {
     case '$':
+        inSentence = true;
         param = 0;
         offset = 0;
         parity = 0;
+        checksum_param = 0; // a sentence cut after '*' must not carry its checksum phase or frame type into the next one
+        gps_frame = NO_FRAME;
         break;
     case ',':
     case '*':
+        if (checksum_param) {
+            // a delimiter after the checksum star: the sentence is malformed, drop its frame type
+            gps_frame = NO_FRAME;
+            offset = 0;
+            break;
+        }
         string[offset] = 0;
         if (param == 0) {       //frame identification
             gps_frame = NO_FRAME;
             // Sentence ID is a two-letter talker (GP, GN, GL, GA, BD ...) plus a three-letter type.
             // A leading 'P' marks a proprietary sentence (for example PGRMC), not a talker.
             if (offset == 5 && string[0] >= 'A' && string[0] <= 'Z' && string[0] != 'P' && string[1] >= 'A' && string[1] <= 'Z') {
-                if (strcmp(&string[2], "GGA") == 0)
+                if (strcmp(&string[2], "GGA") == 0) {
                     gps_frame = FRAME_GGA;
-                else if (strcmp(&string[2], "RMC") == 0)
+                    // a sentence that ends before a field publishes only the fields it carried: not the value an earlier,
+                    // cut sentence staged, and not a 0 for a field it did not send
+                    gps_Msg.ggaFields = 0;
+                } else if (strcmp(&string[2], "RMC") == 0)
                     gps_frame = FRAME_RMC;
+                else if (strcmp(&string[2], "GSA") == 0) {
+                    gps_frame = FRAME_GSA;
+                    gps_Msg.pdop = 0; // a sentence without the PDOP field must not publish the value of an earlier one
+                }
                 // GSV stays GP only: the satellite arrays hold one constellation.
                 else if (strcmp(&string[2], "GSV") == 0 && string[0] == 'G' && string[1] == 'P')
                     gps_frame = FRAME_GSV;
             }
+            // A sentence that ends before its fix field must not reuse the last sentence's value.
+            gps_Msg.fixReported = false;
+            gps_Msg.fixMode = NMEA_FIX_MODE_UNKNOWN;
+            svMessageNum = 0;
+            svStageNumCh = 0;
+            svLastField = 0;
+            memset(svStageSvid, 0, sizeof(svStageSvid));
+            memset(svStageCno, 0, sizeof(svStageCno));
         }
         switch (gps_frame) {
         case FRAME_GGA:        //************* GPGGA FRAME parsing
@@ -930,6 +1149,7 @@ static bool gpsNewFrameNMEA(char c) {
             //              break;
             case 2:
                 gps_Msg.latitude = GPS_coord_to_degrees(string);
+                gps_Msg.ggaFields |= GGA_FIELD_LAT;
                 break;
             case 3:
                 if (string[0] == 'S')
@@ -937,26 +1157,26 @@ static bool gpsNewFrameNMEA(char c) {
                 break;
             case 4:
                 gps_Msg.longitude = GPS_coord_to_degrees(string);
+                gps_Msg.ggaFields |= GGA_FIELD_LON;
                 break;
             case 5:
                 if (string[0] == 'W')
                     gps_Msg.longitude *= -1;
                 break;
             case 6:
-                if (string[0] > '0') {
-                    ENABLE_STATE(GPS_FIX);
-                } else {
-                    DISABLE_STATE(GPS_FIX);
-                }
+                gps_Msg.fixReported = offset == 1 && string[0] > '0' && string[0] <= '9'; // one digit 1-9 only; applied after the checksum passes
                 break;
             case 7:
                 gps_Msg.numSat = grab_fields(string, 0);
+                gps_Msg.ggaFields |= GGA_FIELD_SATS;
                 break;
             case 8:
                 gps_Msg.hdop = grab_fields(string, 2);          // hdop in hundredths
+                gps_Msg.ggaFields |= GGA_FIELD_HDOP;
                 break;
             case 9:
                 gps_Msg.altitude = grab_fields(string, 1) * 10;     // altitude in centimeters. Note: NMEA delivers altitude with 1 or 3 decimals. It's safer to cut at 0.1m and multiply by 10
+                gps_Msg.ggaFields |= GGA_FIELD_ALT;
                 break;
             }
             break;
@@ -976,7 +1196,17 @@ static bool gpsNewFrameNMEA(char c) {
                 break;
             }
             break;
+        case FRAME_GSA:
+            if (param == 2) {
+                // One digit 1 to 3; anything else leaves the mode unknown.
+                bool valid = string[0] >= '1' && string[0] <= '3' && string[1] == 0;
+                gps_Msg.fixMode = valid ? string[0] - '0' : NMEA_FIX_MODE_UNKNOWN;
+            } else if (param == 15) {
+                gps_Msg.pdop = grab_fields(string, 2); // PDOP in hundredths
+            }
+            break;
         case FRAME_GSV:
+            // Values are staged and stored only after the checksum passes (see the checksum switch below).
             switch (param) {
             /*case 1:
                   // Total number of messages of this type in this cycle
@@ -987,21 +1217,20 @@ static bool gpsNewFrameNMEA(char c) {
                 break;
             case 3:
                 // Total number of SVs visible
-                GPS_numCh = MIN(grab_fields(string, 0), (uint32_t)GPS_SV_MAXSATS); // MSP_GPSSVINFO reads GPS_numCh array entries
+                svStageNumCh = MIN(grab_fields(string, 0), (uint32_t)GPS_SV_MAXSATS_LEGACY); // MSP_GPSSVINFO reads GPS_numCh array entries
                 break;
             }
             if (param < 4)
                 break;
+            svLastField = grab_fields(string, 0); // the last field of the sentence may be the NMEA 4.10 signal ID
             svPacketIdx = (param - 4) / 4 + 1; // satellite number in packet, 1-4
-            svSatNum    = svPacketIdx + (4 * (svMessageNum - 1)); // global satellite number
+            if (svPacketIdx > 4)
+                break; // NMEA 4.10 and later: signal ID after the satellites, not a satellite field
             svSatParam  = param - 3 - (4 * (svPacketIdx - 1)); // parameter number for satellite
-            if (svSatNum < 1 || svSatNum > GPS_SV_MAXSATS)
-                break;
             switch (svSatParam) {
             case 1:
                 // SV PRN number
-                GPS_svinfo_chn[svSatNum - 1]  = svSatNum;
-                GPS_svinfo_svid[svSatNum - 1] = grab_fields(string, 0);
+                svStageSvid[svPacketIdx - 1] = grab_fields(string, 0);
                 break;
             /*case 2:
                   // Elevation, in degrees, 90 maximum
@@ -1011,11 +1240,9 @@ static bool gpsNewFrameNMEA(char c) {
                   break; */
             case 4:
                 // SNR, 00 through 99 dB (null when not tracking)
-                GPS_svinfo_cno[svSatNum - 1] = grab_fields(string, 0);
-                GPS_svinfo_quality[svSatNum - 1] = 0; // only used by ublox
+                svStageCno[svPacketIdx - 1] = grab_fields(string, 0);
                 break;
             }
-            GPS_svInfoReceivedCount++;
             break;
         }
         param++;
@@ -1029,21 +1256,74 @@ static bool gpsNewFrameNMEA(char c) {
     case '\n':
         if (checksum_param) {   //parity checksum
             shiftPacketLog();
-            uint8_t checksum = 16 * ((string[0] >= 'A') ? string[0] - 'A' + 10 : string[0] - '0') + ((string[1] >= 'A') ? string[1] - 'A' + 10 : string[1] - '0');
-            if (checksum == parity) {
+            // exactly two hex digits must follow the '*': a sentence cut after it would otherwise read the last field as the checksum
+            uint8_t checksum = 0;
+            bool checksumDigits = offset == 2;
+            for (uint8_t digit = 0; digit < 2; digit++) {
+                const char d = string[digit];
+                checksum <<= 4;
+                if (d >= '0' && d <= '9') {
+                    checksum |= d - '0';
+                } else if (d >= 'A' && d <= 'F') {
+                    checksum |= d - 'A' + 10;
+                } else {
+                    checksumDigits = false;
+                }
+            }
+            if (checksumDigits && checksum == parity) {
                 *gpsPacketLogChar = LOG_IGNORED;
                 GPS_packetCount++;
                 switch (gps_frame) {
                 case FRAME_GGA:
                     *gpsPacketLogChar = LOG_NMEA_GGA;
                     frameOK = 1;
-                    if (STATE(GPS_FIX)) {
-                        gpsSol.llh.lat = gps_Msg.latitude;
-                        gpsSol.llh.lon = gps_Msg.longitude;
-                        gpsSol.numSat = gps_Msg.numSat;
-                        gpsSol.llh.alt = gps_Msg.altitude;
-                        gpsSol.hdop = gps_Msg.hdop;
+                    if (cmp32(millis(), nmeaFixModeTimeMs) > NMEA_FIX_MODE_TIMEOUT_MS) {
+                        nmeaFixMode = NMEA_FIX_MODE_UNKNOWN;
+                        gpsSol.pdop = 0; // GSA data is stale: stop reporting its PDOP
                     }
+                    if (gps_Msg.fixReported && (nmeaFixMode == NMEA_FIX_MODE_UNKNOWN || nmeaFixMode == NMEA_FIX_MODE_3D)) {
+                        ENABLE_STATE(GPS_FIX);
+                    } else {
+                        DISABLE_STATE(GPS_FIX);
+                    }
+                    if (STATE(GPS_FIX)) {
+                        if (gps_Msg.ggaFields & GGA_FIELD_LAT) gpsSol.llh.lat = gps_Msg.latitude;
+                        if (gps_Msg.ggaFields & GGA_FIELD_LON) gpsSol.llh.lon = gps_Msg.longitude;
+                        if (gps_Msg.ggaFields & GGA_FIELD_SATS) gpsSol.numSat = gps_Msg.numSat;
+                        if (gps_Msg.ggaFields & GGA_FIELD_ALT) gpsSol.llh.alt = gps_Msg.altitude;
+                        if (gps_Msg.ggaFields & GGA_FIELD_HDOP) gpsSol.hdop = gps_Msg.hdop;
+                    }
+                    break;
+                case FRAME_GSV: {
+                    // param is one past the last field. Fields 4 to 3+4n hold n satellites; a field after them is the signal ID.
+                    int satsInMessage = (param > 4) ? MIN((param - 4) / 4, 4) : 0;
+                    if (nmeaGsvSkipUntrackedSet(param, satsInMessage, svLastField, svStageCno, &svSplitSetMs, &svSplitSetSeen)) {
+                        break;
+                    }
+                    for (int i = 0; i < satsInMessage; i++) {
+                        int slot = 4 * ((int)svMessageNum - 1) + i;
+                        if (svMessageNum < 1 || slot >= GPS_SV_MAXSATS_LEGACY)
+                            break;
+                        GPS_svinfo_chn[slot] = slot + 1;
+                        GPS_svinfo_svid[slot] = svStageSvid[i];
+                        GPS_svinfo_cno[slot] = svStageCno[i];
+                        GPS_svinfo_quality[slot] = 0; // only used by ublox
+                    }
+                    GPS_numCh = svStageNumCh;
+                    // entries beyond the satellite count are stale: consumers read the arrays directly
+                    for (int slot = GPS_numCh; slot < GPS_SV_MAXSATS_M8N; slot++) {
+                        GPS_svinfo_chn[slot] = 0;
+                        GPS_svinfo_svid[slot] = 0;
+                        GPS_svinfo_quality[slot] = 0;
+                        GPS_svinfo_cno[slot] = 0;
+                    }
+                    GPS_svInfoReceivedCount++;
+                    break;
+                }
+                case FRAME_GSA:
+                    nmeaFixMode = gps_Msg.fixMode;
+                    nmeaFixModeTimeMs = millis();
+                    gpsSol.pdop = gps_Msg.pdop;
                     break;
                 case FRAME_RMC:
                     *gpsPacketLogChar = LOG_NMEA_RMC;
@@ -1070,6 +1350,8 @@ static bool gpsNewFrameNMEA(char c) {
             }
         }
         checksum_param = 0;
+        gps_frame = NO_FRAME; // a line end finishes the sentence: nothing after it may complete it
+        inSentence = false;
         break;
     default:
         if (offset < 15)
@@ -1185,6 +1467,12 @@ typedef struct {
     uint32_t heading_accuracy;
 } ubx_nav_velned;
 
+// The NAV messages below are fixed size. A checksum-valid shorter frame would leave the rest of the buffer from an earlier message.
+STATIC_ASSERT(sizeof(ubx_nav_posllh) == 28, ubx_nav_posllh_size_must_match_payload);
+STATIC_ASSERT(sizeof(ubx_nav_status) == 16, ubx_nav_status_size_must_match_payload);
+STATIC_ASSERT(sizeof(ubx_nav_solution) == 52, ubx_nav_solution_size_must_match_payload);
+STATIC_ASSERT(sizeof(ubx_nav_velned) == 36, ubx_nav_velned_size_must_match_payload);
+
 typedef struct {
     uint8_t chn;                // Channel number, 255 for SVx not assigned to channel
     uint8_t svid;               // Satellite ID
@@ -1217,7 +1505,7 @@ typedef struct {
     int8_t elev;                // Elevation in integer degrees
     int16_t azim;               // Azimuth in integer degrees
     int16_t prRes;              // Pseudo range residual in 0.1 metres
-    uint32_t flags;             // bits 0-2: signal quality indicator
+    uint32_t flags;             // bits 0-2 quality indicator, bit 3 svUsed, bits 4-5 health
 } ubx_nav_sat_sv;
 
 typedef struct {
@@ -1225,7 +1513,7 @@ typedef struct {
     uint8_t version;
     uint8_t numSvs;             // Number of satellites in the message
     uint16_t reserved;
-    ubx_nav_sat_sv sv[16];      // the message may carry more; only the first 16 are kept
+    ubx_nav_sat_sv sv[GPS_SV_MAXSATS_M8N]; // the message may carry more; only the first GPS_SV_MAXSATS_M8N are kept
 } ubx_nav_sat;
 
 #define UBX_NAV_SAT_HEADER_SIZE 8
@@ -1263,6 +1551,7 @@ enum {
     MSG_SVINFO = 0x30,
     MSG_SAT = 0x35,
     MSG_CFG_PRT = 0x00,
+    MSG_CFG_GNSS = 0x3E,
     MSG_CFG_RATE = 0x08,
     MSG_CFG_SET_RATE = 0x01,
     MSG_CFG_NAV_SETTINGS = 0x24
@@ -1315,9 +1604,8 @@ static bool _new_speed;
 //15:17:55  R -> UBX NAV,  Size 100,  'Navigation'
 //15:17:55  R -> UBX NAV-SVINFO,  Size 328,  'Satellite Status and Information'
 
-// from the UBlox6 document, the largest payout we receive i the NAV-SVINFO and the payload size
-// is calculated as 8 + 12*numCh.  numCh in the case of a Glonass receiver is 28.
-#define UBLOX_PAYLOAD_SIZE 344
+// the largest payload we keep is NAV-SAT with GPS_SV_MAXSATS_M8N entries: 8 + 12 * 32 (NAV-SVINFO is 8 + 12 * numCh)
+#define UBLOX_PAYLOAD_SIZE (8 + 12 * GPS_SV_MAXSATS_M8N)
 
 
 // Receive buffer
@@ -1369,6 +1657,33 @@ static void ubloxWriteFrame(uint8_t cls, uint8_t id, const uint8_t *payload, uin
 }
 
 
+// Answer to the CFG-GNSS poll: clear the Galileo enable flag and send the block back. Every other byte is returned
+// unchanged. Nothing is sent when the layout is not as documented or when Galileo is already off.
+static void ubloxClearGalileoInReply(void) {
+    if (!ubloxGnssPollPending) {
+        return;
+    }
+    ubloxGnssPollPending = false;
+    ubloxAckWaiting = false; // the poll is answered; the write-back sets the wait again
+    const uint16_t length = _payload_length;
+    if (length < UBLOX_CFG_GNSS_HEADER_LENGTH || length > UBLOX_PAYLOAD_SIZE ||
+        (length - UBLOX_CFG_GNSS_HEADER_LENGTH) % UBLOX_CFG_GNSS_BLOCK_LENGTH != 0 ||
+        _buffer.bytes[3] != (length - UBLOX_CFG_GNSS_HEADER_LENGTH) / UBLOX_CFG_GNSS_BLOCK_LENGTH) {
+        return;
+    }
+    bool changed = false;
+    for (uint16_t offset = UBLOX_CFG_GNSS_HEADER_LENGTH; offset < length; offset += UBLOX_CFG_GNSS_BLOCK_LENGTH) {
+        // block: gnssId, resTrkCh, maxTrkCh, reserved, flags (U32 little endian; bit 0 = enable)
+        if (_buffer.bytes[offset] == UBLOX_GNSS_ID_GALILEO && (_buffer.bytes[offset + 4] & 0x01)) {
+            _buffer.bytes[offset + 4] &= ~0x01;
+            changed = true;
+        }
+    }
+    if (changed && length <= UINT8_MAX) {
+        ubloxWriteFrame(CLASS_CFG, MSG_CFG_GNSS, _buffer.bytes, (uint8_t)length);
+    }
+}
+
 static bool UBLOX_parse_gps(void) {
     uint32_t i;
     *gpsPacketLogChar = LOG_IGNORED;
@@ -1391,9 +1706,15 @@ static bool UBLOX_parse_gps(void) {
         }
         return false;
     }
+    if (_class == CLASS_CFG) {
+        if (_msg_id == MSG_CFG_GNSS) {
+            ubloxClearGalileoInReply();
+        }
+        return false;
+    }
     switch (_msg_id) {
     case MSG_POSLLH:
-        if (ubloxPositionFromPvt()) {
+        if (ubloxPositionFromPvt() || _payload_length < sizeof(ubx_nav_posllh)) {
             break;
         }
         *gpsPacketLogChar = LOG_UBLOX_POSLLH;
@@ -1409,7 +1730,7 @@ static bool UBLOX_parse_gps(void) {
         _new_position = true;
         break;
     case MSG_STATUS:
-        if (ubloxPositionFromPvt()) {
+        if (ubloxPositionFromPvt() || _payload_length < sizeof(ubx_nav_status)) {
             break;
         }
         *gpsPacketLogChar = LOG_UBLOX_STATUS;
@@ -1418,12 +1739,15 @@ static bool UBLOX_parse_gps(void) {
             DISABLE_STATE(GPS_FIX);
         break;
     case MSG_SOL:
+        if (_payload_length < sizeof(ubx_nav_solution)) {
+            break;
+        }
         *gpsPacketLogChar = LOG_UBLOX_SOL;
         next_fix = (_buffer.solution.fix_status & NAV_STATUS_FIX_VALID) && (_buffer.solution.fix_type == FIX_3D);
         if (!next_fix)
             DISABLE_STATE(GPS_FIX);
         gpsSol.numSat = _buffer.solution.satellites;
-        gpsSol.hdop = _buffer.solution.position_DOP;
+        gpsSol.pdop = _buffer.solution.position_DOP;
 #ifdef USE_RTC_TIME
         //set clock, when gps time is available
         if(!rtcHasTime() && (_buffer.solution.fix_status & NAV_STATUS_TIME_SECOND_VALID) && (_buffer.solution.fix_status & NAV_STATUS_TIME_WEEK_VALID)) {
@@ -1440,7 +1764,7 @@ static bool UBLOX_parse_gps(void) {
         }
         *gpsPacketLogChar = LOG_UBLOX_SOL;
         gpsSol.numSat = _buffer.pvt.satellites;
-        gpsSol.hdop = _buffer.pvt.position_DOP;
+        gpsSol.pdop = _buffer.pvt.position_DOP;
 #ifdef USE_RTC_TIME
         // NAV-SOL (which sets the clock) is off on M9 and later; set it from the fully resolved UTC time here.
         // valid: bit 0 validDate, bit 1 validTime, bit 2 fullyResolved
@@ -1489,7 +1813,7 @@ static bool UBLOX_parse_gps(void) {
         }
         break;
     case MSG_VELNED:
-        if (ubloxPositionFromPvt()) {
+        if (ubloxPositionFromPvt() || _payload_length < sizeof(ubx_nav_velned)) {
             break;
         }
         *gpsPacketLogChar = LOG_UBLOX_VELNED;
@@ -1505,7 +1829,7 @@ static bool UBLOX_parse_gps(void) {
         *gpsPacketLogChar = LOG_UBLOX_SVINFO;
         const uint16_t stored = MIN(_payload_length, UBLOX_PAYLOAD_SIZE);
         uint8_t count = MIN(_buffer.svinfo.numCh, (stored - UBX_NAV_SVINFO_HEADER_SIZE) / UBX_NAV_SVINFO_CHANNEL_SIZE);
-        count = MIN(count, GPS_SV_MAXSATS);
+        count = MIN(count, GPS_SV_MAXSATS_LEGACY);
         GPS_numCh = count;
         for (i = 0; i < count; i++) {
             GPS_svinfo_chn[i] = _buffer.svinfo.channel[i].chn;
@@ -1514,7 +1838,7 @@ static bool UBLOX_parse_gps(void) {
             GPS_svinfo_cno[i] = _buffer.svinfo.channel[i].cno;
         }
         // clear the entries left over from an earlier, longer message: consumers read the whole array
-        for (; i < GPS_SV_MAXSATS; i++) {
+        for (; i < GPS_SV_MAXSATS_M8N; i++) {
             GPS_svinfo_chn[i] = 0;
             GPS_svinfo_svid[i] = 0;
             GPS_svinfo_quality[i] = 0;
@@ -1531,17 +1855,17 @@ static bool UBLOX_parse_gps(void) {
         // the buffer holds only the first UBLOX_PAYLOAD_SIZE bytes of a longer message
         const uint16_t stored = MIN(_payload_length, UBLOX_PAYLOAD_SIZE);
         uint8_t count = MIN(_buffer.sat.numSvs, (stored - UBX_NAV_SAT_HEADER_SIZE) / UBX_NAV_SAT_SV_SIZE);
-        count = MIN(count, GPS_SV_MAXSATS);
-        GPS_numCh = count;
+        count = MIN(count, GPS_SV_MAXSATS_M8N);
+        // always report GPS_SV_MAXSATS_M8N entries (more than the legacy 16 tells the reader that chn is the gnssId); unused entries have chn 255
+        GPS_numCh = GPS_SV_MAXSATS_M8N;
         for (i = 0; i < count; i++) {
             GPS_svinfo_chn[i] = _buffer.sat.sv[i].gnssId;
             GPS_svinfo_svid[i] = _buffer.sat.sv[i].svId;
-            GPS_svinfo_quality[i] = _buffer.sat.sv[i].flags & 0x07;
+            GPS_svinfo_quality[i] = (uint8_t)_buffer.sat.sv[i].flags; // low flags byte: qualityInd bits 0-2, svUsed bit 3, health bits 4-5, as Betaflight
             GPS_svinfo_cno[i] = _buffer.sat.sv[i].cno;
         }
-        // clear the entries left over from an earlier, longer message: consumers read the whole array
-        for (; i < GPS_SV_MAXSATS; i++) {
-            GPS_svinfo_chn[i] = 0;
+        for (; i < GPS_SV_MAXSATS_M8N; i++) {
+            GPS_svinfo_chn[i] = 255;
             GPS_svinfo_svid[i] = 0;
             GPS_svinfo_quality[i] = 0;
             GPS_svinfo_cno[i] = 0;
@@ -1596,7 +1920,7 @@ static bool gpsNewFrameUBLOX(uint8_t data) {
         _step++;
         _ck_b += (_ck_a += data);       // checksum byte
         _payload_length += (uint16_t)(data << 8);
-        // NAV-SAT lists every tracked satellite and can exceed the buffer; the parser keeps the first 16
+        // NAV-SAT lists every tracked satellite and can exceed the buffer; the parser keeps the first GPS_SV_MAXSATS_M8N
         // NAV-SAT and MON-VER may be longer than the buffer: only their first bytes are read, the checksum covers all
         if (_payload_length > UBLOX_PAYLOAD_SIZE && !(_class == CLASS_NAV && _msg_id == MSG_SAT) &&
             !(_class == UBLOX_CLASS_MON && _msg_id == UBLOX_MSG_MON_VER)) {
@@ -1675,6 +1999,10 @@ void GPS_calc_longitude_scaling(int32_t lat) {
 
 
 void GPS_reset_home_position(void) {
+    // with gps_set_home_point_once the first home point stays until power off (Betaflight 4.5 gps.c:2543)
+    if (STATE(GPS_FIX_HOME) && gpsConfig()->gps_set_home_point_once) {
+        return;
+    }
     if (STATE(GPS_FIX) && gpsSol.numSat >= 5) {
         GPS_home[LAT] = gpsSol.llh.lat;
         GPS_home[LON] = gpsSol.llh.lon;
@@ -1736,7 +2064,7 @@ void onGpsNewData(void) {
     if (!(STATE(GPS_FIX) && gpsSol.numSat >= 5)) {
         return;
     }
-    if (!ARMING_FLAG(ARMED))
+    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
         DISABLE_STATE(GPS_FIX_HOME);
     if (!STATE(GPS_FIX_HOME) && ARMING_FLAG(ARMED))
         GPS_reset_home_position();
