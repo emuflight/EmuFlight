@@ -68,7 +68,7 @@ mag_t mag;                   // mag access functions
 #define COMPASS_INTERRUPT_TAG   IO_TAG_NONE
 #endif
 
-PG_REGISTER_WITH_RESET_FN(compassConfig_t, compassConfig, PG_COMPASS_CONFIG, 1);
+PG_REGISTER_WITH_RESET_FN(compassConfig_t, compassConfig, PG_COMPASS_CONFIG, 2);
 
 void pgResetFn_compassConfig(compassConfig_t *compassConfig) {
     compassConfig->mag_align = ALIGN_DEFAULT;
@@ -290,9 +290,7 @@ bool compassInit(void) {
     if (!compassDetect(&magDev)) {
         return false;
     }
-    const int16_t deg = compassConfig()->mag_declination / 100;
-    const int16_t min = compassConfig()->mag_declination % 100;
-    mag.magneticDeclination = (deg + ((float)min * (1.0f / 60.0f))) * 10; // heading is in 0.1deg units
+    mag.magneticDeclination = compassConfig()->mag_declination; // degrees * 10, the unit of the heading
     LED1_ON;
     magDev.init(&magDev);
     LED1_OFF;

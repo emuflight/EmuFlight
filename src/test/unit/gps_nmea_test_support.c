@@ -48,6 +48,7 @@ void testGpsNmeaReset(void)
     gpsSol.llh.lon = 0;
     gpsSol.llh.alt = 0;
     gpsSol.hdop = 0;
+    gpsSol.pdop = 0;
     gpsSol.groundSpeed = 0;
     gpsSol.groundCourse = 0;
     GPS_packetCount = 0;

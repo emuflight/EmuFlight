@@ -327,7 +327,7 @@ static void showRateProfilePage(void) {
     i2c_OLED_send_string(dev, lineBuffer);
 }
 
-#define SATELLITE_COUNT (sizeof(GPS_svinfo_cno) / sizeof(GPS_svinfo_cno[0]))
+#define SATELLITE_COUNT GPS_SV_MAXSATS_LEGACY
 #define SATELLITE_GRAPH_LEFT_OFFSET ((SCREEN_CHARACTER_COLUMN_COUNT - SATELLITE_COUNT) / 2)
 
 #ifdef USE_GPS
