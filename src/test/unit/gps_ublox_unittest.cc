@@ -1887,3 +1887,26 @@ TEST_F(GpsUbloxSbasTest, M8NoneKeepsTestModeButClearsTheEnableBit)
     run("00080000");
     EXPECT_EQ((std::vector<uint8_t>{0x02, 0x07, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00}), legacySbas());
 }
+
+// NMEA mode with auto config sends the SBAS mode too: the VALSET frame for M9 and later, then the legacy frame for M8 and
+// older. A receiver of either generation ignores the frame of the other (the version is not known in NMEA mode).
+TEST_F(GpsUbloxSbasTest, NmeaModeSendsTheSbasModeByValsetAndByTheLegacyFrame)
+{
+    gpsConfigMutable()->sbasMode = SBAS_EGNOS;
+    runNmeaInit();
+    EXPECT_EQ(4, gpsData.state);                                     // GPS_RECEIVING_DATA
+    const std::vector<uint8_t> v = valsetWithTestMode();
+    ASSERT_EQ(36u, v.size());
+    EXPECT_EQ(0x01, v[8]);                                           // USE_TESTMODE = 1
+    EXPECT_EQ((std::vector<uint8_t>{0x48, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00}), std::vector<uint8_t>(v.end() - 8, v.end()));  // PRN 123, 126, 136
+    EXPECT_EQ((std::vector<uint8_t>{0x03, 0x07, 0x03, 0x00, 0x48, 0x00, 0x01, 0x00}), legacySbas());
+}
+
+TEST_F(GpsUbloxSbasTest, NmeaModeSendsNoSbasFrameWithAutoConfigOff)
+{
+    gpsConfigMutable()->autoConfig = GPS_AUTOCONFIG_OFF;
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    runNmeaInit();
+    EXPECT_TRUE(valsetWithTestMode().empty());
+    EXPECT_TRUE(legacySbas().empty());
+}

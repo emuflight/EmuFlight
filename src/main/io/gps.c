@@ -379,7 +379,7 @@ static const uint8_t ubloxNmeaRatePayload[] = { 0xE8, 0x03, 0x01, 0x00, 0x01, 0x
 #define UBLOX_CFG_RATE_MEAS_KEY 0x30210001
 #define UBLOX_CFG_RATE_NAV_KEY 0x30210002
 #define UBLOX_CFG_VALSET_U2_PAYLOAD_LENGTH 10 // version, layers, 2 reserved, key (U4), value (U2)
-#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 3) // PUBX,41 string, sentence frames, legacy rate, two rate keys
+#define UBLOX_NMEA_ON_STEP_COUNT (1 + ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 5) // PUBX,41 string, sentence frames, legacy rate, two rate keys, SBAS by VALSET and by the legacy frame
 
 #define UBLOX_CLASS_NAV 0x01
 #define UBLOX_CLASS_MON 0x0A
@@ -605,6 +605,13 @@ void gpsInitNmea(void) {
                     ubloxWriteFrame(0x06, 0x8A, payload, sizeof(payload)); // UBX-CFG-VALSET
                 } else if (frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
                     ubloxWriteFrame(0x06, 0x08, ubloxNmeaRatePayload, sizeof(ubloxNmeaRatePayload)); // UBX-CFG-RATE
+                } else if (frame > ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 2) {
+                    // SBAS mode: the VALSET frame for M9 and later, then the legacy frame for older receivers; each ignores the other
+                    uint8_t payload[UBLOX_SBAS_VALSET_PAYLOAD_LENGTH];
+                    uint8_t id;
+                    const bool valset = frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 3;
+                    const uint8_t length = ubloxBuildSbas(valset ? UBX_VERSION_M9 : UBX_VERSION_M8, gpsConfig()->sbasMode, payload, &id);
+                    ubloxWriteFrame(0x06, id, payload, length);
                 } else if (frame > ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds)) {
                     const bool nav = frame == ARRAYLEN(ubloxNmeaOnKeys) + ARRAYLEN(ubloxNmeaOnMsgIds) + 2;
                     const uint32_t key = nav ? UBLOX_CFG_RATE_NAV_KEY : UBLOX_CFG_RATE_MEAS_KEY;
