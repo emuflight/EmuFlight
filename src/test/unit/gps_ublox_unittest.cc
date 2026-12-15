@@ -2023,3 +2023,15 @@ TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoAck)
     EXPECT_GE(sbasSentAt - galileoAckAt, 500u);
     EXPECT_LE(sbasSentAt - galileoAckAt, 530u);
 }
+
+TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterAGalileoAckThatArrivesBeforeTheNextCall)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    runFine(0, 10);                              // the ACK is read right after the call that wrote the last byte
+    ASSERT_NE(3, gpsData.state);
+    ASSERT_NE(0u, galileoAckAt);
+    ASSERT_NE(0u, sbasSentAt);
+    EXPECT_GE(sbasSentAt - galileoAckAt, 500u);
+    EXPECT_LE(sbasSentAt - galileoAckAt, 530u);  // an ignored ACK would leave 650 ms or more
+}

@@ -807,11 +807,11 @@ void gpsInitUblox(void) {
                     ubloxAckWaiting = false;
                     gpsData.state_position = 0;
                 }
-                if (gpsData.state_position < sizeof(ubloxGalileoInit)) {
-                    serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
-                    gpsData.state_position++;
-                } else {
-                    // the raw frame was written byte by byte: register its ACK like the other frames
+                serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
+                gpsData.state_position++;
+                if (gpsData.state_position == sizeof(ubloxGalileoInit)) {
+                    // the raw frame was written byte by byte: register its ACK with the last byte, before the next
+                    // gpsUpdate() reads the receiver's answer
                     ubloxAckWaiting = true;
                     ubloxAckClass = 0x06; // UBX-CFG
                     ubloxAckId = 0x3E;    // CFG-GNSS
