@@ -1944,3 +1944,45 @@ TEST_F(GpsUbloxSbasTest, NmeaModeSendsTheVersionedVALSETFrameLast)
     ASSERT_EQ(46u, v.size());
     EXPECT_EQ(std::vector<uint8_t>(tx.end() - 2 - 46, tx.end() - 2), v);   // the last frame sent, before its checksum
 }
+
+// The SBAS signal keys (and the CFG-GNSS frame of Galileo ON) reset the receiver's GNSS subsystem: the next frame waits for the
+// ACK and then 0.5 s (M9 and M10 interface descriptions, CFG-SIGNAL group).
+class GpsUbloxSignalWaitTest : public GpsUbloxSbasTest {
+protected:
+    uint32_t galileoDoneAt, sbasSentAt, leftAt;
+    // 10 ms steps, so the waits are measured; the version poll is answered as an M10
+    void runFine() {
+        galileoDoneAt = sbasSentAt = leftAt = 0;
+        for (int i = 0; i < 2000 && gpsData.state == 3; i++) {
+            gpsInitUblox();
+            testMillis += 10;
+            if (!tx.empty() && gpsData.messageState == GPS_MESSAGE_STATE_VERSION && gpsData.platformVersion == UBX_VERSION_UNDEF) {
+                feed(ubxFrame(0x0A, 0x04, monVerPayload("000A0000")));
+            }
+            for (size_t k = 0; k + 8 <= tx.size(); k++) {
+                if (tx[k] != 0xB5 || tx[k + 1] != 0x62 || tx[k + 2] != 0x06) continue;
+                if (!galileoDoneAt && tx[k + 3] == 0x3E && tx[k + 4] == 0x3C && k + 8 + 60 <= tx.size()) galileoDoneAt = testMillis;
+                if (!sbasSentAt && tx[k + 3] == 0x8A && tx[k + 4] == 46 && k + 8 + 46 <= tx.size()) sbasSentAt = testMillis;
+            }
+        }
+        leftAt = testMillis;
+    }
+};
+
+TEST_F(GpsUbloxSignalWaitTest, InitEndsHalfASecondAfterTheSbasSignalKeys)
+{
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    runFine();
+    ASSERT_NE(0u, sbasSentAt);
+    EXPECT_GE(leftAt - sbasSentAt, 640u);        // ACK timeout 150 ms + 500 ms, less one 10 ms step
+}
+
+TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoFrame)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    runFine();
+    ASSERT_NE(0u, galileoDoneAt);
+    ASSERT_NE(0u, sbasSentAt);
+    EXPECT_GE(sbasSentAt - galileoDoneAt, 640u);
+}

@@ -403,6 +403,10 @@ static bool ubloxAckWaiting;
 static uint8_t ubloxAckClass;
 static uint8_t ubloxAckId;
 static uint32_t ubloxAckSentMs;
+// A frame that changes the GNSS signals resets the receiver's GNSS subsystem: wait for its ACK, then 0.5 s, before the next frame (M9 and M10 interface descriptions, CFG-SIGNAL group)
+#define UBLOX_SIGNAL_RESET_MS (UBLOX_ACK_TIMEOUT_MS + 500)
+static bool ubloxSignalChangePending;
+static uint32_t ubloxSignalChangeMs;
 
 // With gps_ublox_use_galileo OFF the receiver's GNSS configuration is read (CFG-GNSS poll) and written back with the
 // Galileo enable flag cleared, as BF 4.5 and master do. The reply is acted on only while this poll is outstanding.
@@ -518,6 +522,7 @@ static void gpsSetState(gpsState_e state) {
 #ifdef USE_GPS_UBLOX
     ubloxSatInfoOffCount = 0;
     ubloxAckWaiting = false;
+    ubloxSignalChangePending = false;
     ubloxGnssPollPending = false;
     ubloxGnssPollActive = false;
 #endif
@@ -787,6 +792,8 @@ void gpsInitUblox(void) {
                     serialWrite(gpsPort, ubloxGalileoInit[gpsData.state_position]);
                     gpsData.state_position++;
                 } else {
+                    ubloxSignalChangePending = true;
+                    ubloxSignalChangeMs = millis();
                     gpsData.state_position = 0;
                     gpsData.messageState++;
                 }
@@ -801,11 +808,19 @@ void gpsInitUblox(void) {
                 ubloxGnssPollActive = false;
                 ubloxGnssPollPending = false;
                 ubloxAckWaiting = false;
+                ubloxSignalChangePending = true; // the write-back changes the signals
+                ubloxSignalChangeMs = millis();
                 gpsData.state_position = 0;
                 gpsData.messageState++;
             }
         }
         if (gpsData.messageState == GPS_MESSAGE_STATE_SBAS) {
+            if (ubloxSignalChangePending) {
+                if (millis() - ubloxSignalChangeMs < UBLOX_SIGNAL_RESET_MS) {
+                    break; // the receiver resets its GNSS subsystem after a signal change
+                }
+                ubloxSignalChangePending = false;
+            }
             if (ubloxAckWaiting) {
                 if (millis() - ubloxAckSentMs < UBLOX_ACK_TIMEOUT_MS) {
                     break; // the receiver has not answered the last frame yet
@@ -817,6 +832,10 @@ void gpsInitUblox(void) {
                 uint8_t id;
                 const uint8_t length = ubloxBuildSbas(ubloxConfigVersion, gpsConfig()->sbasMode, payload, &id);
                 ubloxWriteFrame(0x06, id, payload, length);
+                if (id == 0x8A) {
+                    ubloxSignalChangePending = true; // the signal keys reset the GNSS subsystem
+                    ubloxSignalChangeMs = millis();
+                }
                 gpsData.state_position = 1;
             } else {
                 gpsData.state_position = 0;
