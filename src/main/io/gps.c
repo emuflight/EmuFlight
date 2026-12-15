@@ -219,7 +219,7 @@ static uint8_t ubloxBuildSbas(ubloxVersion_e version, sbasMode_e mode, uint8_t *
         payload[n++] = 0x00;
         const struct { uint32_t key; uint8_t value; } flags[] = {
             { UBLOX_CFG_SBAS_USE_TESTMODE_KEY, on }, { UBLOX_CFG_SBAS_USE_RANGING_KEY, 1 },
-            { UBLOX_CFG_SBAS_USE_DIFFCORR_KEY, 1 }, { UBLOX_CFG_SBAS_USE_INTEGRITY_KEY, 1 },
+            { UBLOX_CFG_SBAS_USE_DIFFCORR_KEY, 1 }, { UBLOX_CFG_SBAS_USE_INTEGRITY_KEY, 0 }, // integrity stays off: the receiver default
             { UBLOX_CFG_SIGNAL_SBAS_ENA_KEY, on }, { UBLOX_CFG_SIGNAL_SBAS_L1CA_ENA_KEY, on } // NONE turns the SBAS signal off
         };
         for (uint8_t i = 0; i < ARRAYLEN(flags); i++) {
