@@ -4,7 +4,7 @@ Code and contributor conventions for EmuFlight. This file holds rules only. The 
 
 ## Protocol, test and build
 
-- **MSP version:** `API_VERSION_MAJOR`, `API_VERSION_MINOR` and `API_VERSION_PATCH` are in `src/main/interface/msp_protocol.h`. The configurator refuses full UI on firmware whose `major.minor` is above its own `max_msp` (set in the configurator's `package.json`). A minor bump must land together with the configurator's `max_msp` change. The refusal locks the older configurator to the CLI tab (for example on 1.55.0); it does not gate DFU flashing.
+- **MSP version:** `API_VERSION_MAJOR`, `API_VERSION_MINOR` and `API_VERSION_PATCH` are in `src/main/interface/msp_protocol.h`. The configurator refuses full UI on firmware whose `major.minor.patch` is above its own `max_msp` (set in the configurator's `package.json`). A major, minor or patch bump must land together with the configurator's `max_msp` change. The refusal locks the older configurator to the CLI tab (for example on 1.55.0); it does not gate DFU flashing.
 - **Patch policy:** each backward-compatible MSP feature bumps `API_VERSION_PATCH` once; it resets to 0 on a minor bump. A non-additive MSP change (a changed or removed field) raises `API_VERSION_MINOR`.
 - **MSP label:** apply the `MSP` label to any issue or PR that changes `msp.c`, `msp_box.c` or an MSP response format.
 - **Tests:** Google Test in `src/test/unit/*_unittest.cc`, auto-discovered by `src/test/Makefile`; run `make test`. Follow `UNIT-TEST.instructions.md`.
