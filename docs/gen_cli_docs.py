@@ -322,6 +322,155 @@ def _decode_config(flags_str, config_part):
 
 
 # ---------------------------------------------------------------------------
+# Constant lookup: resolve #define and enum names in ranges to their values
+# ---------------------------------------------------------------------------
+
+_STD_LIMITS = {
+    'UINT8_MAX': 255, 'INT8_MAX': 127, 'INT8_MIN': -128,
+    'UINT16_MAX': 65535, 'INT16_MAX': 32767, 'INT16_MIN': -32768,
+    'UINT32_MAX': 4294967295, 'INT32_MAX': 2147483647, 'INT32_MIN': -2147483648,
+}
+_CAST_RE = re.compile(r'\(\s*(?:const\s+)?(?:u?int\d+_t|int|unsigned(?:\s+int)?|long|short|size_t)\s*\)')
+_IDENT_RE = re.compile(r'\b[A-Za-z_][A-Za-z0-9_]*\b')
+
+
+def _strip_comments(text):
+    text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
+    return re.sub(r'//[^\n]*', ' ', text)
+
+
+class SymbolTable:
+    """Constants from src/main (target/ and lib/ left out, so a name keeps its common definition).
+
+    A name with two different values, or one that cannot be reduced to an integer, is left
+    unresolved: the reference then prints the name, never a guessed value.
+    """
+
+    def __init__(self, src_main):
+        self.defs = {}      # name -> set of expression strings
+        self.enums = {}     # name -> list of (kind, text): ('expr', e) or ('next', prev) or ('first', '')
+        self.uncertain = set()
+        self._cache = {}
+        for path in sorted(src_main.rglob('*')):
+            if path.suffix not in ('.h', '.c'):
+                continue
+            rel = path.relative_to(src_main).parts
+            if rel[0] in ('target', 'lib'):
+                continue
+            try:
+                text = path.read_text(errors='replace')
+            except OSError:
+                continue
+            self._scan(_strip_comments(text))
+
+    def _scan(self, text):
+        text = re.sub(r'\\\n', ' ', text)
+        for m in re.finditer(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(?![\w(])[ \t]+([^\n]+)$', text, re.M):
+            self.defs.setdefault(m.group(1), set()).add(m.group(2).strip())
+        for m in re.finditer(r'\benum\b[^{;]*\{([^}]*)\}', text):
+            body = m.group(1)
+            has_cond = bool(re.search(r'^\s*#', body, re.M))
+            body = re.sub(r'^\s*#[^\n]*$', ' ', body, flags=re.M)
+            prev = None
+            for item in body.split(','):
+                item = item.strip()
+                if not item:
+                    continue
+                mm = re.match(r'([A-Za-z_]\w*)\s*(?:=\s*(.+))?$', item, re.S)
+                if not mm:
+                    break
+                name, expr = mm.group(1), mm.group(2)
+                if expr is not None:
+                    entry = ('expr', ' '.join(expr.split()))
+                elif prev is None:
+                    entry = ('first', '')
+                else:
+                    entry = ('next', prev)
+                self.enums.setdefault(name, []).append(entry)
+                if has_cond:
+                    self.uncertain.add(name)
+                prev = name
+
+    def value(self, name, _stack=()):
+        if name in _STD_LIMITS:
+            return _STD_LIMITS[name]
+        if name in self._cache:
+            return self._cache[name]
+        if name in _stack:
+            return None
+        stack = _stack + (name,)
+        vals = set()
+        ok = True
+        for expr in self.defs.get(name, ()):
+            v = self.evaluate(expr, stack)
+            if v is None:
+                ok = False
+            else:
+                vals.add(v)
+        for kind, text in self.enums.get(name, ()):
+            if name in self.uncertain:
+                ok = False
+            elif kind == 'first':
+                vals.add(0)
+            elif kind == 'next':
+                pv = self.value(text, stack)
+                if pv is None:
+                    ok = False
+                else:
+                    vals.add(pv + 1)
+            else:
+                v = self.evaluate(text, stack)
+                if v is None:
+                    ok = False
+                else:
+                    vals.add(v)
+        result = vals.pop() if (ok and len(vals) == 1) else None
+        self._cache[name] = result
+        return result
+
+    def evaluate(self, expr, _stack=()):
+        """Integer value of a constant expression, or None."""
+        text = _CAST_RE.sub(' ', expr)
+        text = re.sub(r'\b(0[xX][0-9A-Fa-f]+|\d+)[uUlL]+\b', r'\1', text)
+        if re.search(r'\d\.\d|\bsizeof\b|[{}"\'?:]', text):
+            return None
+        bad = []
+
+        def repl(m):
+            word = m.group(0)
+            if re.fullmatch(r'0[xX][0-9A-Fa-f]+', word):
+                return str(int(word, 16))
+            if word.isdigit():
+                return word
+            v = self.value(word, _stack)
+            if v is None:
+                bad.append(word)
+                return '0'
+            return str(v)
+
+        text = re.sub(r'0[xX][0-9A-Fa-f]+|\b[A-Za-z_]\w*\b|\b\d+\b', repl, text)
+        if bad or not re.fullmatch(r'[0-9()+\-*/%<>&|^~ ]+', text):
+            return None
+        text = text.replace('/', '//')
+        try:
+            result = eval(text, {'__builtins__': {}}, {})
+        except Exception:
+            return None
+        return result if isinstance(result, int) and not isinstance(result, bool) else None
+
+    def resolve(self, token):
+        """Value text for a range token, or the token itself when it cannot be resolved."""
+        if token is None:
+            return token
+        v = self.evaluate(token)
+        return str(v) if v is not None else token
+
+
+SYMBOLS = None
+UNRESOLVED = set()
+
+
+# ---------------------------------------------------------------------------
 # cmdTable[] parsing (CLI_COMMAND_DEF entries)
 # ---------------------------------------------------------------------------
 
@@ -449,6 +598,16 @@ def _anchor(text):
     return re.sub(r'[^a-z0-9-]', '', text.lower().replace(' ', '-'))
 
 
+def _value_text(token):
+    """Range token as a value when the constant lookup resolves it; the name otherwise (and noted)."""
+    if token is None or SYMBOLS is None:
+        return token
+    text = SYMBOLS.resolve(token)
+    if text == token and re.search(r'[A-Za-z_]', token):
+        UNRESOLVED.add(token)
+    return text
+
+
 def _format_range(entry, table_map):
     mode = entry['mode']
     if mode == 'lookup':
@@ -458,12 +617,12 @@ def _format_range(entry, table_map):
             return ', '.join(f'`{v}`' for v in values)
         return f'*{tn}*'
     if mode == 'direct':
-        mn, mx = entry['min'], entry['max']
+        mn, mx = _value_text(entry['min']), _value_text(entry['max'])
         if mn is not None and mx is not None:
             return f'`{mn}` – `{mx}`'
         return ''
     if mode == 'array':
-        base = f'array\\[{entry["array_len"]}\\]'
+        base = f'array\\[{_value_text(entry["array_len"])}\\]'
         note = ARRAY_NOTES.get(entry['name'])
         return f'{base}; {note}' if note else base
     if mode == 'bitset':
@@ -730,6 +889,10 @@ def main():
     if msp_version:
         print(f"MSP version:      {msp_version}")
 
+    global SYMBOLS
+    print("Reading constants (#define and enum) from src/main...")
+    SYMBOLS = SymbolTable(repo_root / 'src' / 'main')
+
     print("Parsing cmdTable[]...")
     cli_text = strip_block_comments(cli_path.read_text())
     cmd_entries = parse_cmd_table(cli_text)
@@ -743,6 +906,10 @@ def main():
     md = generate_markdown(entries, table_map, str(c_path), cmd_entries, str(cli_path),
                            git_hash, fw_version=fw_version, msp_version=msp_version)
     out_path.write_text(md)
+
+    if UNRESOLVED:
+        print(f"  {len(UNRESOLVED)} range names stay as names (target-dependent or not a plain integer):")
+        print("    " + ", ".join(sorted(UNRESOLVED)))
 
     n_sections = len({e['pg'] for e in entries})
     n_pg_commands = len([n for n in PG_BACKED_COMMANDS if n in {e['name'] for e in cmd_entries}])
