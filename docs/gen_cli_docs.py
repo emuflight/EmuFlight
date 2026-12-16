@@ -336,8 +336,9 @@ _CAST_RE = re.compile(r'\(\s*(?:const\s+)?(?:u?int\d+_t|int|unsigned(?:\s+int)?|
 
 
 def _strip_comments(text):
-    text = re.sub(r'/\*.*?\*/', ' ', text, flags=re.S)
-    return re.sub(r'//[^\n]*', ' ', text)
+    # One pass: C ends the input at whichever comment starts first, so `// see /* x`
+    # is a line comment and never opens a block comment.
+    return re.sub(r'/\*.*?\*/|//[^\n]*', ' ', text, flags=re.S)
 
 
 import ast
