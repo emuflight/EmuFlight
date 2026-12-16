@@ -331,7 +331,7 @@ _STD_LIMITS = {
     'UINT32_MAX': 4294967295, 'INT32_MAX': 2147483647, 'INT32_MIN': -2147483648,
 }
 # A U suffix, or a hex literal of 0x80000000 to 0xFFFFFFFF (type unsigned int in C).
-_UNSIGNED_LIT_RE = re.compile(r'\b(?:(?:0[xX][0-9A-Fa-f]+|\d+)[lL]*[uU][uUlL]*|0[xX][89A-Fa-f][0-9A-Fa-f]{7})\b')
+_UNSIGNED_LIT_RE = re.compile(r'\b(?:(?:0[xX][0-9A-Fa-f]+|\d+)[lL]*[uU][uUlL]*|0[xX]0*[89A-Fa-f][0-9A-Fa-f]{7})\b')
 _CAST_RE = re.compile(r'\(\s*(?:const\s+)?(?:u?int\d+_t|int|unsigned(?:\s+int)?|long|short|size_t)\s*\)')
 
 
