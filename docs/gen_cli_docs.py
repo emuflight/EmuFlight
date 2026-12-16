@@ -330,6 +330,7 @@ _STD_LIMITS = {
     'UINT16_MAX': 65535, 'INT16_MAX': 32767, 'INT16_MIN': -32768,
     'UINT32_MAX': 4294967295, 'INT32_MAX': 2147483647, 'INT32_MIN': -2147483648,
 }
+_UNSIGNED_LIT_RE = re.compile(r'\b(?:0[xX][0-9A-Fa-f]+|\d+)[lL]*[uU][uUlL]*\b')
 _CAST_RE = re.compile(r'\(\s*(?:const\s+)?(?:u?int\d+_t|int|unsigned(?:\s+int)?|long|short|size_t)\s*\)')
 
 
@@ -358,6 +359,8 @@ def _c_shift(op):
     def shift(a, b):
         if not 0 <= b < 32:
             raise ValueError('shift count outside 0..31')
+        if a < 0 and op is operator.lshift:
+            raise ValueError('left shift of a negative value is undefined in C')
         return op(a, b)
     return shift
 
@@ -377,6 +380,12 @@ def _c_eval(text):
     Division and remainder follow C (truncate toward zero). Comparisons, calls and names are refused.
     """
     def walk(node):
+        value = step(node)
+        if abs(value) >= 2 ** 32:
+            raise ValueError('intermediate result wider than 32 bits')
+        return value
+
+    def step(node):
         if isinstance(node, ast.Expression):
             return walk(node.body)
         if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
@@ -483,11 +492,29 @@ class SymbolTable:
         self._cache[name] = result
         return result
 
+    def _is_unsigned(self, name, _stack=()):
+        """True when the constant is unsigned in C (a U literal, or built from one)."""
+        if name in ('UINT32_MAX', 'UINT64_MAX'):
+            return True
+        if name in _STD_LIMITS or name in _stack:
+            return False
+        exprs = list(self.defs.get(name, ()))
+        exprs += [t for kind, t in self.enums.get(name, ()) if kind == 'expr']
+        return any(self._expr_unsigned(e, _stack + (name,)) for e in exprs)
+
+    def _expr_unsigned(self, expr, _stack=()):
+        if _UNSIGNED_LIT_RE.search(expr):
+            return True
+        return any(self._is_unsigned(w, _stack) for w in re.findall(r'\b[A-Za-z_]\w*\b', expr))
+
     def evaluate(self, expr, _stack=()):
         """Integer value of a constant expression, or None."""
-        # A cast or an unsigned literal changes the C value (wrap-around), which this
-        # evaluator does not model: leave such an expression as a name.
-        if _CAST_RE.search(expr) or re.search(r'\b(0[xX][0-9A-Fa-f]+|\d+)[uU][lL]*\b.*[-~]|[-~].*\b(0[xX][0-9A-Fa-f]+|\d+)[uU]', expr):
+        # A cast or an unsigned operand changes the C value (wrap-around and unsigned
+        # conversion), which this evaluator does not model. Leave such an expression as a
+        # name; a lone unsigned constant, with no operator, keeps its value.
+        if _CAST_RE.search(expr):
+            return None
+        if self._expr_unsigned(expr, _stack) and re.search(r'[-+*/%<>&|^~]', expr):
             return None
         text = re.sub(r'\b(0[xX][0-9A-Fa-f]+|\d+)[uUlL]+\b', r'\1', expr)
         if re.search(r'\d\.\d|\bsizeof\b|[{}"\'?:]', text):
