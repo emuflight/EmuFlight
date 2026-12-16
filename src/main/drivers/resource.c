@@ -97,4 +97,6 @@ const char * const ownerNames[OWNER_TOTAL_COUNT] = {
     "SPI_PREINIT_OPU",
     "SWD",
     "RX_SPI_BIND",
+    "RX_SPI_LED",
+    "RX_SPI_EXTI",
 };
