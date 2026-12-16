@@ -877,20 +877,25 @@ def _firmware_version(repo_root: Path):
 
 
 def _msp_version(repo_root: Path):
-    """Return 'PROTO.MAJOR.MINOR' MSP version from msp_protocol.h, or None."""
+    """Return the MSP API version 'MAJOR.MINOR.PATCH' from msp_protocol.h, or None.
+
+    This is the version the Configurator compares (API_VERSION_*); MSP_PROTOCOL_VERSION is
+    a separate frame-format number and is not part of it.
+    """
     mh = repo_root / 'src' / 'main' / 'interface' / 'msp_protocol.h'
     if not mh.exists():
         return None
     text = mh.read_text()
+
     def _def(name):
         m = re.search(rf'#define\s+{name}\s+(\d+)', text)
         return m.group(1) if m else None
-    proto = _def('MSP_PROTOCOL_VERSION')
+
     major = _def('API_VERSION_MAJOR')
     minor = _def('API_VERSION_MINOR')
-    if major and minor:
-        proto = proto or '0'
-        return f'{proto}.{major}.{minor}'
+    patch = _def('API_VERSION_PATCH')
+    if major and minor and patch:
+        return f'{major}.{minor}.{patch}'
     return None
 
 
