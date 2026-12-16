@@ -339,6 +339,62 @@ def _strip_comments(text):
     return re.sub(r'//[^\n]*', ' ', text)
 
 
+import ast
+import operator
+
+
+def _c_div(a, b):
+    """C integer division: truncates toward zero."""
+    if b == 0:
+        raise ValueError('division by zero')
+    q = abs(a) // abs(b)
+    return q if (a < 0) == (b < 0) else -q
+
+
+def _c_mod(a, b):
+    return a - b * _c_div(a, b)
+
+
+def _c_shift(op):
+    def shift(a, b):
+        if not 0 <= b < 64:
+            raise ValueError('shift count outside 0..63')
+        return op(a, b)
+    return shift
+
+
+_BIN_OPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: _c_div, ast.FloorDiv: _c_div, ast.Mod: _c_mod,
+    ast.LShift: _c_shift(operator.lshift), ast.RShift: _c_shift(operator.rshift),
+    ast.BitAnd: operator.and_, ast.BitOr: operator.or_, ast.BitXor: operator.xor,
+}
+_UNARY_OPS = {ast.USub: operator.neg, ast.UAdd: operator.pos, ast.Invert: operator.invert}
+
+
+def _c_eval(text):
+    """Integer value of a C constant expression of numbers, operators and parentheses, or None.
+
+    Division and remainder follow C (truncate toward zero). Comparisons, calls and names are refused.
+    """
+    def walk(node):
+        if isinstance(node, ast.Expression):
+            return walk(node.body)
+        if isinstance(node, ast.Constant) and type(node.value) is int:
+            return node.value
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
+            return _UNARY_OPS[type(node.op)](walk(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
+            return _BIN_OPS[type(node.op)](walk(node.left), walk(node.right))
+        raise ValueError('not a plain integer expression')
+
+    try:
+        result = walk(ast.parse(text.strip(), mode='eval'))
+    except (ValueError, SyntaxError, RecursionError, MemoryError):
+        return None
+    return result if abs(result) < 2 ** 64 else None
+
+
 class SymbolTable:
     """Constants from src/main (target/ and lib/ left out, so a name keeps its common definition).
 
@@ -352,7 +408,7 @@ class SymbolTable:
         self.uncertain = set()
         self._cache = {}
         for path in sorted(src_main.rglob('*')):
-            if path.suffix not in ('.h', '.c'):
+            if path.suffix not in ('.h', '.c') or not path.is_file():
                 continue
             rel = path.relative_to(src_main).parts
             if rel[0] in ('target', 'lib'):
@@ -448,15 +504,13 @@ class SymbolTable:
                 return '0'
             return str(v)
 
-        text = re.sub(r'0[xX][0-9A-Fa-f]+|\b[A-Za-z_]\w*\b|\b\d+\b', repl, text)
-        if bad or not re.fullmatch(r'[0-9()+\-*/%<>&|^~ ]+', text):
-            return None
-        text = text.replace('/', '//')
         try:
-            result = eval(text, {'__builtins__': {}}, {})
-        except Exception:
+            text = re.sub(r'0[xX][0-9A-Fa-f]+|\b[A-Za-z_]\w*\b|\b\d+\b', repl, text)
+        except RecursionError:
             return None
-        return result if isinstance(result, int) and not isinstance(result, bool) else None
+        if bad or not re.fullmatch(r'[0-9()+\-*/%<>&|^~ ]+', text) or re.search(r'(?<![<>])[<>](?![<>])', text):
+            return None
+        return _c_eval(text)
 
     def resolve(self, token):
         """Value text for a range token, or the token itself when it cannot be resolved."""
