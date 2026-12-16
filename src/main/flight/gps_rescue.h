@@ -25,6 +25,15 @@ typedef enum {
     RESCUE_SANITY_FS_ONLY
 } gpsRescueSanity_e;
 
+// Ground speed setting range in cm/s, shared by the CLI, the OSD menu and MSP
+#define GPS_RESCUE_GROUND_SPEED_MIN 200
+#define GPS_RESCUE_GROUND_SPEED_MAX 3000
+
+// Sanity check limits, in once-per-second counts
+#define GPS_RESCUE_STALL_SPEED_MAX_CMS 150 // cm/s, ground speed under this (or half the requested speed, when lower) counts as stalled
+#define GPS_RESCUE_STALL_SECONDS       30  // seconds stalled in the crosstrack phase that trip the crash check
+#define GPS_RESCUE_LOW_SAT_SECONDS     5   // seconds with no fix or too few satellites that trip the flyaway check
+
 typedef struct gpsRescue_s {
     uint16_t angle; //degrees
     uint16_t initialAltitude; //meters
