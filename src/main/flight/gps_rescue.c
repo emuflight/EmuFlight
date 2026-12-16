@@ -258,7 +258,7 @@ void performSanityChecks() {
     if (rescueState.phase == RESCUE_CROSSTRACK) {
         // Stalled movement detection
         // The time limit is as long as Betaflight allows without progress, so a headwind has time to ease
-        // Stalled: slower than the limit, or than half the requested speed when that is lower (the setting goes down to 0.3 m/s)
+        // Stalled: slower than the limit, or than half the requested speed when that is lower (the setting goes down to 2 m/s)
         const int32_t stallSpeed = MIN(GPS_RESCUE_STALL_SPEED_MAX_CMS, rescueState.intent.targetGroundspeed / 2);
         stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < stallSpeed) ? 1 : -1), 0, GPS_RESCUE_STALL_SECONDS);
         if (stalledSeconds == GPS_RESCUE_STALL_SECONDS) {
