@@ -800,6 +800,17 @@ gps_ublox_unittest_SRC := \
 gps_ublox_unittest_CFLAGS := -DUSE_GPS_UBLOX -DUSE_GPS_NMEA -DUSE_RTC_TIME
 
 
+gps_rescue_unittest_SRC := \
+        $(USER_DIR)/flight/gps_rescue.c \
+        $(USER_DIR)/common/maths.c \
+        $(USER_DIR)/fc/runtime_config.c \
+        $(USER_DIR)/pg/pg.c \
+        $(TEST_DIR)/gps_rescue_test_support.c
+
+gps_rescue_unittest_DEFINES := \
+        USE_GPS_RESCUE
+
+
 gps_nmea_unittest_SRC := \
 		$(USER_DIR)/common/gps_conversion.c \
 		$(USER_DIR)/common/maths.c \
