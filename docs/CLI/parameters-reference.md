@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-16 | Commit: `bfe80f9f5` | Firmware: `0.5.0` | MSP: `0.1.55`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-16 | Commit: `5781ce08b` | Firmware: `0.5.0` | MSP: `1.55.1`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -113,7 +113,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `imuf_w` | uint16 | master | `0` – `512` | `!USE_GYRO_IMUF9001` |
 | `gyro_overflow_detect` | uint8 | master | `OFF`, `YAW`, `ALL` | `USE_GYRO_OVERFLOW_CHECK` |
 | `yaw_spin_recovery` | uint8 | master | `OFF`, `ON`, `AUTO` | `USE_YAW_SPIN_RECOVERY` |
-| `yaw_spin_threshold` | uint16 | master | `YAW_SPIN_RECOVERY_THRESHOLD_MIN` – `YAW_SPIN_RECOVERY_THRESHOLD_MAX` | `USE_YAW_SPIN_RECOVERY` |
+| `yaw_spin_threshold` | uint16 | master | `500` – `1950` | `USE_YAW_SPIN_RECOVERY` |
 | `gyro_use_32khz` | uint8 | master | `OFF`, `ON` | `USE_32K_CAPABLE_GYRO`, `USE_GYRO_IMUF9001` |
 | `gyro_to_use` | uint8 | master | `FIRST`, `SECOND`, `BOTH` | `USE_DUAL_GYRO` |
 | `dynamic_gyro_notch_axis` | uint8 | master | `RP`, `RPY` | `USE_GYRO_DATA_ANALYSE` |
@@ -136,7 +136,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `acc_lpf_hz` | uint16 | master | `0` – `400` |  |
 | `acc_trim_pitch` | int16 | master | `-300` – `300` |  |
 | `acc_trim_roll` | int16 | master | `-300` – `300` |  |
-| `acc_calibration` | int16 | master | array\[XYZ_AXIS_COUNT\] |  |
+| `acc_calibration` | int16 | master | array\[3\] |  |
 
 ## Compass Config
 
@@ -145,11 +145,11 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `align_mag` | uint8 | master | `DEFAULT`, `CW0`, `CW90`, `CW180`, `CW270`, `CW0FLIP`, `CW90FLIP`, `CW180FLIP`, `CW270FLIP`, `CW45`, `CW135`, `CW225`, `CW315`, `CW45FLIP`, `CW135FLIP`, `CW225FLIP`, `CW315FLIP` | `USE_MAG` |
 | `mag_bustype` | uint8 | master | `NONE`, `I2C`, `SPI`, `SLAVE` | `USE_MAG` |
 | `mag_i2c_device` | uint8 | master | `0` – `I2CDEV_COUNT` | `USE_MAG` |
-| `mag_i2c_address` | uint8 | master | `0` – `I2C_ADDR7_MAX` | `USE_MAG` |
+| `mag_i2c_address` | uint8 | master | `0` – `119` | `USE_MAG` |
 | `mag_spi_device` | uint8 | master | `0` – `SPIDEV_COUNT` | `USE_MAG` |
 | `mag_hardware` | uint8 | master | `AUTO`, `NONE`, `HMC5883`, `AK8975`, `AK8963`, `QMC5883`, `LIS2MDL`, `LIS3MDL`, `MPU925X_AK8963`, `IST8310` | `USE_MAG` |
-| `mag_declination` | int16 | master | `-MAG_DECLINATION_MAX` – `MAG_DECLINATION_MAX` | `USE_MAG` |
-| `mag_calibration` | int16 | master | array\[XYZ_AXIS_COUNT\] | `USE_MAG` |
+| `mag_declination` | int16 | master | `-1800` – `1800` | `USE_MAG` |
+| `mag_calibration` | int16 | master | array\[3\] | `USE_MAG` |
 
 ## Barometer Config
 
@@ -158,9 +158,9 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `baro_bustype` | uint8 | master | `NONE`, `I2C`, `SPI`, `SLAVE` | `USE_BARO` |
 | `baro_spi_device` | uint8 | master | `0` – `5` | `USE_BARO` |
 | `baro_i2c_device` | uint8 | master | `0` – `5` | `USE_BARO` |
-| `baro_i2c_address` | uint8 | master | `0` – `I2C_ADDR7_MAX` | `USE_BARO` |
+| `baro_i2c_address` | uint8 | master | `0` – `119` | `USE_BARO` |
 | `baro_hardware` | uint8 | master | `AUTO`, `NONE`, `BMP085`, `MS5611`, `BMP280`, `LPS`, `QMP6988`, `DPS310` | `USE_BARO` |
-| `baro_tab_size` | uint8 | master | `1` – `BARO_SAMPLE_COUNT_MAX` | `USE_BARO` |
+| `baro_tab_size` | uint8 | master | `1` – `48` | `USE_BARO` |
 | `baro_noise_lpf` | uint16 | master | `0` – `1000` | `USE_BARO` |
 | `baro_cf_vel` | uint16 | master | `0` – `1000` | `USE_BARO` |
 | `baro_cf_alt` | uint16 | master | `0` – `1000` | `USE_BARO` |
@@ -170,31 +170,31 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
 | `mid_rc` | uint16 | master | `1200` – `1700` |  |
-| `min_check` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |  |
-| `max_check` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |  |
-| `rssi_channel` | int8 | master | `0` – `MAX_SUPPORTED_RC_CHANNEL_COUNT` |  |
+| `min_check` | uint16 | master | `750` – `2250` |  |
+| `max_check` | uint16 | master | `750` – `2250` |  |
+| `rssi_channel` | int8 | master | `0` – `18` |  |
 | `rssi_src_frame_errors` | int8 | master | `OFF`, `ON` |  |
-| `rssi_scale` | uint8 | master | `RSSI_SCALE_MIN` – `RSSI_SCALE_MAX` |  |
+| `rssi_scale` | uint8 | master | `1` – `255` |  |
 | `rssi_offset` | int8 | master | `-100` – `100` |  |
 | `rssi_invert` | int8 | master | `OFF`, `ON` |  |
 | `rc_interp` | uint8 | master | `OFF`, `PRESET`, `AUTO`, `MANUAL` |  |
 | `rc_interp_ch` | uint8 | master | `RP`, `RPY`, `RPYT`, `T`, `RPT` |  |
 | `rc_interp_int` | uint8 | master | `1` – `50` |  |
 | `rc_smoothing_type` | uint8 | master | `INTERPOLATION`, `FILTER` | `USE_RC_SMOOTHING_FILTER` |
-| `rc_smoothing_input_hz` | uint8 | master | `0` – `UINT8_MAX` | `USE_RC_SMOOTHING_FILTER` |
+| `rc_smoothing_input_hz` | uint8 | master | `0` – `255` | `USE_RC_SMOOTHING_FILTER` |
 | `rc_smoothing_debug_axis` | uint8 | master | `ROLL`, `PITCH`, `YAW`, `THROTTLE` | `USE_RC_SMOOTHING_FILTER` |
 | `rc_smoothing_input_type` | uint8 | master | `PT1`, `BIQUAD`, `PT2`, `PT3`, `PT4` | `USE_RC_SMOOTHING_FILTER` |
 | `fpv_mix_degrees` | uint8 | master | `0` – `90` |  |
 | `cinematic_yaw` | uint8 | master | `OFF`, `ON` |  |
-| `max_aux_channels` | uint8 | master | `0` – `MAX_AUX_CHANNEL_COUNT` |  |
+| `max_aux_channels` | uint8 | master | `0` – `14` |  |
 | `serialrx_provider` | uint8 | master | `SPEK1024`, `SPEK2048`, `SBUS`, `SUMD`, `SUMH`, `XB-B`, `XB-B-RJ01`, `IBUS`, `JETIEXBUS`, `CRSF`, `SRXL`, `CUSTOM`, `FPORT`, `GHST` | `USE_SERIALRX` |
 | `serialrx_inverted` | uint8 | master | `OFF`, `ON` | `USE_SERIALRX` |
-| `spektrum_sat_bind` | uint8 | master | `SPEKTRUM_SAT_BIND_DISABLED` – `SPEKTRUM_SAT_BIND_MAX` | `USE_SPEKTRUM_BIND` |
+| `spektrum_sat_bind` | uint8 | master | `0` – `10` | `USE_SPEKTRUM_BIND` |
 | `spektrum_sat_bind_autoreset` | uint8 | master | `OFF`, `ON` | `USE_SPEKTRUM_BIND` |
 | `sbus_baud_fast` | uint8 | master | `OFF`, `ON` | `USE_SERIALRX_SBUS` |
 | `airmode_start_throttle_percent` | uint8 | master | `0` – `100` |  |
-| `rx_min_usec` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |  |
-| `rx_max_usec` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |  |
+| `rx_min_usec` | uint16 | master | `750` – `2250` |  |
+| `rx_max_usec` | uint16 | master | `750` – `2250` |  |
 | `serialrx_halfduplex` | uint8 | master | `OFF`, `ON` |  |
 | `show_altered_rc` | uint8 | master | `OFF`, `ON` |  |
 
@@ -221,7 +221,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `blackbox_p_ratio` | uint16 | master | `0` – `INT16_MAX` | `USE_BLACKBOX` |
+| `blackbox_p_ratio` | uint16 | master | `0` – `32767` | `USE_BLACKBOX` |
 | `blackbox_device` | uint8 | master | `NONE`, `SPIFLASH`, `SDCARD`, `SERIAL` | `USE_BLACKBOX` |
 | `blackbox_record_acc` | uint8 | master | `OFF`, `ON` | `USE_BLACKBOX` |
 | `blackbox_mode` | uint8 | master | `NORMAL`, `MOTOR_TEST`, `ALWAYS` | `USE_BLACKBOX` |
@@ -243,16 +243,16 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `min_throttle` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |  |
-| `max_throttle` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |  |
-| `min_command` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |  |
+| `min_throttle` | uint16 | master | `750` – `2250` |  |
+| `max_throttle` | uint16 | master | `750` – `2250` |  |
+| `min_command` | uint16 | master | `750` – `2250` |  |
 | `dshot_idle_value` | uint16 | master | `0` – `2000` | `USE_DSHOT` |
 | `dshot_burst` | uint8 | master | `OFF`, `ON` | `USE_DSHOT`, `USE_DSHOT_DMAR` |
 | `use_unsynced_pwm` | uint8 | master | `OFF`, `ON` |  |
 | `motor_pwm_protocol` | uint8 | master | `OFF`, `ONESHOT125`, `ONESHOT42`, `MULTISHOT`, `BRUSHED`, `DSHOT150`, `DSHOT300`, `DSHOT600`, `DSHOT1200`, `DSHOT2400`, `DSHOT4800`, `PROSHOT1000` |  |
 | `motor_pwm_rate` | uint16 | master | `200` – `32000` |  |
 | `motor_pwm_inversion` | uint8 | master | `OFF`, `ON` |  |
-| `motor_poles` | uint8 | master | `4` – `UINT8_MAX` |  |
+| `motor_poles` | uint8 | master | `4` – `255` |  |
 | `motor_output_reordering` | uint8 | master | array\[MAX_SUPPORTED_MOTORS\]; logical motor N drives `ioTags` slot `array[N]`; zero-based, each value 0 to `MAX_SUPPORTED_MOTORS - 1` at most once; a shorter list is completed with the lowest unused slots; a repeated or out-of-range value is rejected |  |
 
 ## Throttle Correction Config
@@ -268,7 +268,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 |-----------|------|-------|----------------|
 | `failsafe_delay` | uint8 | master | `0` – `200` |
 | `failsafe_off_delay` | uint8 | master | `0` – `200` |
-| `failsafe_throttle` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |
+| `failsafe_throttle` | uint16 | master | `750` – `2250` |
 | `failsafe_switch_mode` | uint8 | master | `STAGE1`, `KILL`, `STAGE2` |
 | `failsafe_throttle_low_delay` | uint16 | master | `0` – `300` |
 | `failsafe_procedure` | uint8 | master | `AUTO-LAND`, `DROP`, `GPS-RESCUE` |
@@ -292,29 +292,29 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | Parameter | Type | Scope | Range / Values |
 |-----------|------|-------|----------------|
 | `bat_capacity` | uint16 | master | `0` – `20000` |
-| `vbat_max_cell_voltage` | uint8 | master | `VBAT_CELL_VOTAGE_RANGE_MIN` – `VBAT_CELL_VOTAGE_RANGE_MAX` |
-| `vbat_full_cell_voltage` | uint8 | master | `VBAT_CELL_VOTAGE_RANGE_MIN` – `VBAT_CELL_VOTAGE_RANGE_MAX` |
-| `vbat_min_cell_voltage` | uint8 | master | `VBAT_CELL_VOTAGE_RANGE_MIN` – `VBAT_CELL_VOTAGE_RANGE_MAX` |
-| `vbat_warning_cell_voltage` | uint8 | master | `VBAT_CELL_VOTAGE_RANGE_MIN` – `VBAT_CELL_VOTAGE_RANGE_MAX` |
+| `vbat_max_cell_voltage` | uint8 | master | `10` – `50` |
+| `vbat_full_cell_voltage` | uint8 | master | `10` – `50` |
+| `vbat_min_cell_voltage` | uint8 | master | `10` – `50` |
+| `vbat_warning_cell_voltage` | uint8 | master | `10` – `50` |
 | `vbat_hysteresis` | uint8 | master | `0` – `250` |
 | `current_meter` | uint8 | master | `NONE`, `ADC`, `VIRTUAL`, `ESC`, `MSP` |
 | `battery_meter` | uint8 | master | `NONE`, `ADC`, `ESC` |
-| `vbat_detect_cell_voltage` | uint8 | master | `VBAT_CELL_VOTAGE_RANGE_MIN` – `VBAT_CELL_VOTAGE_RANGE_MAX` |
+| `vbat_detect_cell_voltage` | uint8 | master | `10` – `50` |
 | `use_vbat_alerts` | uint8 | master | `OFF`, `ON` |
 | `use_cbat_alerts` | uint8 | master | `OFF`, `ON` |
 | `cbat_alert_percent` | uint8 | master | `0` – `100` |
 | `vbat_cutoff_percent` | uint8 | master | `0` – `100` |
-| `vbat_lpf_period` | uint8 | master | `0` – `UINT8_MAX` |
-| `ibat_lpf_period` | uint8 | master | `0` – `UINT8_MAX` |
+| `vbat_lpf_period` | uint8 | master | `0` – `255` |
+| `ibat_lpf_period` | uint8 | master | `0` – `255` |
 | `force_battery_cell_count` | uint8 | master | `0` – `24` |
 
 ## Voltage Sensor ADC Config
 
 | Parameter | Type | Scope | Range / Values |
 |-----------|------|-------|----------------|
-| `vbat_scale` | uint8 | master | `VBAT_SCALE_MIN` – `VBAT_SCALE_MAX` |
-| `vbat_divider` | uint8 | master | `VBAT_DIVIDER_MIN` – `VBAT_DIVIDER_MAX` |
-| `vbat_multiplier` | uint8 | master | `VBAT_MULTIPLIER_MIN` – `VBAT_MULTIPLIER_MAX` |
+| `vbat_scale` | uint8 | master | `0` – `255` |
+| `vbat_divider` | uint8 | master | `1` – `255` |
+| `vbat_multiplier` | uint8 | master | `1` – `255` |
 
 ## Current Sensor ADC Config
 
@@ -342,7 +342,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `beeper_dshot_beacon_tone` | uint8 | master | `1` – `DSHOT_CMD_BEACON5` | `USE_BEEPER`, `USE_DSHOT` |
+| `beeper_dshot_beacon_tone` | uint8 | master | `1` – `5` | `USE_BEEPER`, `USE_DSHOT` |
 
 ## Mixer Config
 
@@ -356,23 +356,23 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values |
 |-----------|------|-------|----------------|
-| `3d_deadband_low` | uint16 | master | `PWM_PULSE_MIN` – `PWM_RANGE_MIDDLE` |
-| `3d_deadband_high` | uint16 | master | `PWM_RANGE_MIDDLE` – `PWM_PULSE_MAX` |
-| `3d_neutral` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |
+| `3d_deadband_low` | uint16 | master | `750` – `1500` |
+| `3d_deadband_high` | uint16 | master | `1500` – `2250` |
+| `3d_neutral` | uint16 | master | `750` – `2250` |
 | `3d_deadband_throttle` | uint16 | master | `1` – `100` |
-| `3d_limit_low` | uint16 | master | `PWM_PULSE_MIN` – `PWM_RANGE_MIDDLE` |
-| `3d_limit_high` | uint16 | master | `PWM_RANGE_MIDDLE` – `PWM_PULSE_MAX` |
+| `3d_limit_low` | uint16 | master | `750` – `1500` |
+| `3d_limit_high` | uint16 | master | `1500` – `2250` |
 | `3d_switched_mode` | uint8 | master | `OFF`, `ON` |
 
 ## Servo Config
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `servo_center_pulse` | uint16 | master | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` | `USE_SERVOS` |
+| `servo_center_pulse` | uint16 | master | `750` – `2250` | `USE_SERVOS` |
 | `servo_pwm_rate` | uint16 | master | `50` – `498` | `USE_SERVOS` |
 | `servo_lowpass_hz` | uint16 | master | `0` – `400` | `USE_SERVOS` |
 | `tri_unarmed_servo` | int8 | master | `OFF`, `ON` | `USE_SERVOS` |
-| `channel_forwarding_start` | uint8 | master | `AUX1` – `MAX_SUPPORTED_RC_CHANNEL_COUNT` | `USE_SERVOS` |
+| `channel_forwarding_start` | uint8 | master | `4` – `18` | `USE_SERVOS` |
 
 ## Control Rate Profiles
 
@@ -381,15 +381,15 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `thr_mid` | uint8 | rate | `0` – `100` |
 | `thr_expo` | uint8 | rate | `0` – `100` |
 | `rates_type` | uint8 | rate | `BETAFLIGHT`, `RACEFLIGHT`, `KISS`, `ACTUAL` |
-| `roll_rc_rate` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RC_RATES_MAX` |
-| `pitch_rc_rate` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RC_RATES_MAX` |
-| `yaw_rc_rate` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RC_RATES_MAX` |
-| `roll_expo` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RC_EXPO_MAX` |
-| `pitch_expo` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RC_EXPO_MAX` |
-| `yaw_expo` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RC_EXPO_MAX` |
-| `roll_srate` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RATE_MAX` |
-| `pitch_srate` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RATE_MAX` |
-| `yaw_srate` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_RATE_MAX` |
+| `roll_rc_rate` | uint8 | rate | `0` – `255` |
+| `pitch_rc_rate` | uint8 | rate | `0` – `255` |
+| `yaw_rc_rate` | uint8 | rate | `0` – `255` |
+| `roll_expo` | uint8 | rate | `0` – `100` |
+| `pitch_expo` | uint8 | rate | `0` – `100` |
+| `yaw_expo` | uint8 | rate | `0` – `100` |
+| `roll_srate` | uint8 | rate | `0` – `255` |
+| `pitch_srate` | uint8 | rate | `0` – `255` |
+| `yaw_srate` | uint8 | rate | `0` – `255` |
 | `das_yaw_with_roll_input` | uint8 | rate | `0` – `100` |
 | `das_roll_with_yaw_input` | uint8 | rate | `0` – `100` |
 | `roll_pitch_mag_expo` | uint8 | rate | `0` – `250` |
@@ -399,14 +399,14 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `rate_end_correction` | uint8 | rate | `10` – `95` |
 | `rate_center_weight` | uint8 | rate | `0` – `95` |
 | `rate_end_weight` | uint8 | rate | `0` – `95` |
-| `tpa_rate_p` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_TPA_MAX` |
-| `tpa_rate_i` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_TPA_MAX` |
-| `tpa_rate_d` | uint8 | rate | `0` – `CONTROL_RATE_CONFIG_TPA_MAX` |
-| `tpa_breakpoint` | uint16 | rate | `PWM_PULSE_MIN` – `PWM_PULSE_MAX` |
+| `tpa_rate_p` | uint8 | rate | `0` – `250` |
+| `tpa_rate_i` | uint8 | rate | `0` – `250` |
+| `tpa_rate_d` | uint8 | rate | `0` – `250` |
+| `tpa_breakpoint` | uint16 | rate | `750` – `2250` |
 | `throttle_limit_type` | uint8 | rate | `OFF`, `SCALE`, `CLIP` |
 | `throttle_limit_percent` | uint8 | rate | `25` – `100` |
 | `vbat_comp_type` | uint8 | rate | `OFF`, `BOOST`, `LIMIT`, `BOTH` |
-| `vbat_comp_ref` | uint8 | rate | `VBAT_CELL_VOTAGE_RANGE_MIN` – `VBAT_CELL_VOTAGE_RANGE_MAX` |
+| `vbat_comp_ref` | uint8 | rate | `10` – `50` |
 
 ## Serial Config
 
@@ -453,7 +453,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `gps_rescue_angle` | uint16 | master | `0` – `200` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_initial_alt` | uint16 | master | `20` – `100` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_descent_dist` | uint16 | master | `30` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |
-| `gps_rescue_ground_speed` | uint16 | master | `GPS_RESCUE_GROUND_SPEED_MIN` – `GPS_RESCUE_GROUND_SPEED_MAX` | `USE_GPS`, `USE_GPS_RESCUE` |
+| `gps_rescue_ground_speed` | uint16 | master | `200` – `3000` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_throttle_p` | uint16 | master | `0` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_throttle_i` | uint16 | master | `0` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_throttle_d` | uint16 | master | `0` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |
@@ -485,7 +485,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `pid_process_denom` | uint8 | master | `1` – `MAX_PID_PROCESS_DENOM` |  |
+| `pid_process_denom` | uint8 | master | `1` – `16` |  |
 | `runaway_takeoff_prevention` | uint8 | master | `OFF`, `ON` | `USE_RUNAWAY_TAKEOFF` |
 | `runaway_takeoff_deactivate_delay` | uint16 | master | `100` – `1000` | `USE_RUNAWAY_TAKEOFF` |
 | `runaway_takeoff_deactivate_throttle_percent` | uint8 | master | `0` – `100` | `USE_RUNAWAY_TAKEOFF` |
@@ -535,8 +535,8 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `iterm_relax_threshold_yaw` | uint8 | profile | `10` – `100` | `USE_ITERM_RELAX` |
 | `iterm_windup` | uint8 | profile | `0` – `100` |  |
 | `iterm_limit` | uint16 | profile | `0` – `500` |  |
-| `pidsum_limit` | uint16 | profile | `PIDSUM_LIMIT_MIN` – `PIDSUM_LIMIT_MAX` |  |
-| `pidsum_limit_yaw` | uint16 | profile | `PIDSUM_LIMIT_MIN` – `PIDSUM_LIMIT_MAX` |  |
+| `pidsum_limit` | uint16 | profile | `100` – `1000` |  |
+| `pidsum_limit_yaw` | uint16 | profile | `100` – `1000` |  |
 | `throttle_boost` | uint8 | profile | `0` – `100` | `USE_THROTTLE_BOOST` |
 | `throttle_boost_cutoff` | uint8 | profile | `5` – `50` | `USE_THROTTLE_BOOST` |
 | `feathered_pids` | uint8 | profile | `0` – `100` |  |
@@ -574,8 +574,8 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `horizon_transition` | uint8 | profile | `0` – `200` |  |
 | `horizon_tilt_effect` | uint8 | profile | `0` – `180` |  |
 | `horizon_strength` | uint8 | profile | `0` – `200` |  |
-| `motor_output_limit` | uint8 | profile | `MOTOR_OUTPUT_LIMIT_PERCENT_MIN` – `MOTOR_OUTPUT_LIMIT_PERCENT_MAX` |  |
-| `auto_profile_cell_count` | int8 | profile | `AUTO_PROFILE_CELL_COUNT_CHANGE` – `MAX_AUTO_DETECT_CELL_COUNT` |  |
+| `motor_output_limit` | uint8 | profile | `1` – `100` |  |
+| `auto_profile_cell_count` | int8 | profile | `-1` – `12` |  |
 | `linear_thrust_low_output` | uint8 | profile | `0` – `100` |  |
 | `linear_thrust_high_output` | uint8 | profile | `0` – `100` |  |
 | `linear_throttle` | uint8 | profile | `OFF`, `ON` |  |
@@ -591,13 +591,13 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `tlm_halfduplex` | uint8 | master | `OFF`, `ON` | `USE_TELEMETRY` |
 | `frsky_default_lat` | int16 | master | `-9000` – `9000` | `USE_TELEMETRY`, `USE_TELEMETRY_FRSKY_HUB`, `USE_GPS` |
 | `frsky_default_long` | int16 | master | `-18000` – `18000` | `USE_TELEMETRY`, `USE_TELEMETRY_FRSKY_HUB`, `USE_GPS` |
-| `frsky_gps_format` | uint8 | master | `0` – `FRSKY_FORMAT_NMEA` | `USE_TELEMETRY`, `USE_TELEMETRY_FRSKY_HUB`, `USE_GPS` |
+| `frsky_gps_format` | uint8 | master | `0` – `1` | `USE_TELEMETRY`, `USE_TELEMETRY_FRSKY_HUB`, `USE_GPS` |
 | `frsky_unit` | uint8 | master | `IMPERIAL`, `METRIC` | `USE_TELEMETRY`, `USE_TELEMETRY_FRSKY_HUB`, `USE_GPS` |
-| `frsky_vfas_precision` | uint8 | master | `FRSKY_VFAS_PRECISION_LOW` – `FRSKY_VFAS_PRECISION_HIGH` | `USE_TELEMETRY`, `USE_TELEMETRY_FRSKY_HUB` |
+| `frsky_vfas_precision` | uint8 | master | `0` – `1` | `USE_TELEMETRY`, `USE_TELEMETRY_FRSKY_HUB` |
 | `hott_alarm_int` | uint8 | master | `0` – `120` | `USE_TELEMETRY` |
 | `pid_in_tlm` | uint8 | master | `OFF`, `ON` | `USE_TELEMETRY` |
 | `report_cell_voltage` | uint8 | master | `OFF`, `ON` | `USE_TELEMETRY` |
-| `ibus_sensor` | uint8 | master | array\[IBUS_SENSOR_COUNT\] | `USE_TELEMETRY`, `USE_TELEMETRY_IBUS` |
+| `ibus_sensor` | uint8 | master | array\[15\] | `USE_TELEMETRY`, `USE_TELEMETRY_IBUS` |
 | `smartport_use_extra_sensors` | uint8 | master | `OFF`, `ON` | `USE_TELEMETRY`, `USE_TELEMETRY_SMARTPORT` |
 
 ## LED Strip Config
@@ -632,7 +632,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `osd_warn_visual_beeper` | uint16 | master | bitflag | `USE_OSD` |
 | `osd_warn_crash_flip` | uint16 | master | bitflag | `USE_OSD` |
 | `osd_warn_esc_fail` | uint16 | master | bitflag | `USE_OSD` |
-| `osd_task_frequency` | uint16 | master | `OSD_TASK_FREQUENCY_MIN` – `OSD_TASK_FREQUENCY_MAX` | `USE_OSD` |
+| `osd_task_frequency` | uint16 | master | `30` – `300` | `USE_OSD` |
 | `osd_warn_core_temp` | uint16 | master | bitflag | `USE_OSD`, `USE_ADC_INTERNAL` |
 | `osd_warn_rc_smoothing` | uint16 | master | bitflag | `USE_OSD` |
 | `osd_warn_dji` | uint16 | master | bitflag | `USE_OSD` |
@@ -642,66 +642,66 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `osd_cap_alarm` | uint16 | master | `0` – `20000` | `USE_OSD` |
 | `osd_alt_alarm` | uint16 | master | `0` – `10000` | `USE_OSD` |
 | `osd_distance_alarm` | uint16 | master | `0` – `10000` | `USE_OSD` |
-| `osd_esc_temp_alarm` | int8 | master | `INT8_MIN` – `INT8_MAX` | `USE_OSD` |
-| `osd_esc_rpm_alarm` | int16 | master | `ESC_RPM_ALARM_OFF` – `INT16_MAX` | `USE_OSD` |
-| `osd_esc_current_alarm` | int16 | master | `ESC_CURRENT_ALARM_OFF` – `INT16_MAX` | `USE_OSD` |
-| `osd_core_temp_alarm` | uint8 | master | `0` – `UINT8_MAX` | `USE_OSD`, `USE_ADC_INTERNAL` |
+| `osd_esc_temp_alarm` | int8 | master | `-128` – `127` | `USE_OSD` |
+| `osd_esc_rpm_alarm` | int16 | master | `-1` – `32767` | `USE_OSD` |
+| `osd_esc_current_alarm` | int16 | master | `-1` – `32767` | `USE_OSD` |
+| `osd_core_temp_alarm` | uint8 | master | `0` – `255` | `USE_OSD`, `USE_ADC_INTERNAL` |
 | `osd_stat_show_cell_value` | uint8 | master | `OFF`, `ON` | `USE_OSD` |
 | `osd_ah_max_pit` | uint8 | master | `0` – `90` | `USE_OSD` |
 | `osd_ah_max_rol` | uint8 | master | `0` – `90` | `USE_OSD` |
 | `osd_logo_on_arming` | uint8 | master | `OFF`, `ON`, `FIRST_ARMING` | `USE_OSD` |
 | `osd_logo_on_arming_duration` | uint8 | master | `5` – `50` | `USE_OSD` |
-| `osd_tim1` | uint16 | master | `0` – `INT16_MAX` | `USE_OSD` |
-| `osd_tim2` | uint16 | master | `0` – `INT16_MAX` | `USE_OSD` |
-| `osd_vbat_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_rssi_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_crsf_tx_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_crsf_snr_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_crsf_rssi_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_tim_1_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_tim_2_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_remaining_time_estimate_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_flymode_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_g_force_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_throttle_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_vtx_channel_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_crosshairs_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_ah_sbar_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_ah_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_current_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_mah_drawn_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_craft_name_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_gps_speed_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_gps_lon_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_gps_lat_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_gps_sats_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_plus_code_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
+| `osd_tim1` | uint16 | master | `0` – `32767` | `USE_OSD` |
+| `osd_tim2` | uint16 | master | `0` – `32767` | `USE_OSD` |
+| `osd_vbat_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_rssi_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_crsf_tx_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_crsf_snr_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_crsf_rssi_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_tim_1_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_tim_2_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_remaining_time_estimate_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_flymode_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_g_force_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_throttle_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_vtx_channel_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_crosshairs_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_ah_sbar_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_ah_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_current_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_mah_drawn_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_craft_name_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_gps_speed_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_gps_lon_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_gps_lat_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_gps_sats_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_plus_code_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
 | `plus_code_digits` | uint8 | master | `10` – `13` | `USE_OSD` |
 | `plus_code_short` | uint8 | master | `OFF`, `ON` | `USE_OSD` |
-| `osd_home_dir_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_home_dist_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_compass_bar_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_altitude_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_pid_roll_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_pid_pitch_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_pid_yaw_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_debug_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_power_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_pidrate_profile_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_warnings_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_avg_cell_voltage_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_pit_ang_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_rol_ang_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_battery_usage_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_disarmed_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_nheading_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_nvario_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_esc_tmp_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_esc_rpm_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_rtc_date_time_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_adjustment_range_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_mah_percent_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD` |
-| `osd_core_temp_pos` | uint16 | master | `0` – `OSD_POSCFG_MAX` | `USE_OSD`, `USE_ADC_INTERNAL` |
+| `osd_home_dir_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_home_dist_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_compass_bar_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_altitude_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_pid_roll_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_pid_pitch_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_pid_yaw_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_debug_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_power_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_pidrate_profile_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_warnings_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_avg_cell_voltage_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_pit_ang_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_rol_ang_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_battery_usage_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_disarmed_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_nheading_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_nvario_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_esc_tmp_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_esc_rpm_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_rtc_date_time_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_adjustment_range_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_mah_percent_pos` | uint16 | master | `0` – `4095` | `USE_OSD` |
+| `osd_core_temp_pos` | uint16 | master | `0` – `4095` | `USE_OSD`, `USE_ADC_INTERNAL` |
 | `osd_stat_rtc_date_time` | uint32 | master | bitflag | `USE_OSD` |
 | `osd_stat_tim_1` | uint32 | master | bitflag | `USE_OSD` |
 | `osd_stat_tim_2` | uint32 | master | bitflag | `USE_OSD` |
@@ -731,12 +731,12 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `vtx_band` | uint8 | master | `VTX_SETTINGS_NO_BAND` – `VTX_SETTINGS_MAX_BAND` | `USE_VTX_COMMON` |
-| `vtx_channel` | uint8 | master | `VTX_SETTINGS_MIN_CHANNEL` – `VTX_SETTINGS_MAX_CHANNEL` | `USE_VTX_COMMON` |
+| `vtx_band` | uint8 | master | `0` – `5` | `USE_VTX_COMMON` |
+| `vtx_channel` | uint8 | master | `1` – `8` | `USE_VTX_COMMON` |
 | `vtx_power` | uint8 | master | `VTX_SETTINGS_MIN_POWER` – `VTX_SETTINGS_POWER_COUNT - 1` | `USE_VTX_COMMON` |
 | `vtx_low_power_disarm` | uint8 | master | `OFF`, `ON` | `USE_VTX_COMMON` |
-| `vtx_freq` | uint16 | master | `0` – `VTX_SETTINGS_MAX_FREQUENCY_MHZ` | `USE_VTX_COMMON` |
-| `vtx_pit_mode_freq` | uint16 | master | `0` – `VTX_SETTINGS_MAX_FREQUENCY_MHZ` | `USE_VTX_COMMON` |
+| `vtx_freq` | uint16 | master | `0` – `5999` | `USE_VTX_COMMON` |
+| `vtx_pit_mode_freq` | uint16 | master | `0` – `5999` | `USE_VTX_COMMON` |
 
 ## VTX Config
 
@@ -798,14 +798,14 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values |
 |-----------|------|-------|----------------|
-| `led_inversion` | uint8 | master | `0` – `((1 << STATUS_LED_NUMBER) - 1)` |
+| `led_inversion` | uint8 | master | `0` – `7` |
 
 ## Dashboard Config
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
 | `dashboard_i2c_bus` | uint8 | master | `0` – `I2CDEV_COUNT` | `USE_DASHBOARD` |
-| `dashboard_i2c_addr` | uint8 | master | `I2C_ADDR7_MIN` – `I2C_ADDR7_MAX` | `USE_DASHBOARD` |
+| `dashboard_i2c_addr` | uint8 | master | `8` – `119` | `USE_DASHBOARD` |
 
 ## Camera Control Config
 
@@ -815,7 +815,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `camera_control_ref_voltage` | uint16 | master | `200` – `400` | `USE_CAMERA_CONTROL` |
 | `camera_control_key_delay` | uint16 | master | `100` – `500` | `USE_CAMERA_CONTROL` |
 | `camera_control_internal_resistance` | uint16 | master | `10` – `1000` | `USE_CAMERA_CONTROL` |
-| `camera_control_button_resistance` | uint16 | master | array\[CAMERA_CONTROL_KEYS_COUNT\] | `USE_CAMERA_CONTROL` |
+| `camera_control_button_resistance` | uint16 | master | array\[5\] | `USE_CAMERA_CONTROL` |
 | `camera_control_inverted` | uint8 | master | `OFF`, `ON` | `USE_CAMERA_CONTROL` |
 
 ## Rangefinder Config
@@ -828,13 +828,13 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `pinio_config` | uint8 | master | array\[PINIO_COUNT\] | `USE_PINIO` |
+| `pinio_config` | uint8 | master | array\[4\] | `USE_PINIO` |
 
 ## Piniobox Config
 
 | Parameter | Type | Scope | Range / Values | Requires |
 |-----------|------|-------|----------------|----------|
-| `pinio_box` | uint8 | master | array\[PINIO_COUNT\] | `USE_PINIO`, `USE_PINIOBOX` |
+| `pinio_box` | uint8 | master | array\[4\] | `USE_PINIO`, `USE_PINIOBOX` |
 
 ## USB Config
 
