@@ -194,6 +194,24 @@ TEST(GpsRescueSanityTest, SlowRescueSpeedIsNotStalledWhenFlyingTheRequestedSpeed
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
 }
 
+TEST(GpsRescueSanityTest, StallLimitIsHalfTheRequestedSpeedAtTheSlowestSetting)
+{
+    // The limit is 100 cm/s here, not the 150 cm/s of faster settings: 100 is healthy, 99 trips.
+    startFreshRescue();
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN;
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, GPS_RESCUE_GROUND_SPEED_MIN / 2);
+    }
+    EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
+
+    startFreshRescue();
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN;
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, GPS_RESCUE_GROUND_SPEED_MIN / 2 - 1);
+    }
+    EXPECT_EQ(RESCUE_CRASH_DETECTED, rescueState.failure);
+}
+
 TEST(GpsRescueSanityTest, SlowRescueSpeedStillTripsWhenFarBelowTheRequestedSpeed)
 {
     startFreshRescue();
