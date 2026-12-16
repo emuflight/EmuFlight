@@ -257,19 +257,19 @@ void performSanityChecks() {
     previousTimeUs = currentTimeUs;
     if (rescueState.phase == RESCUE_CROSSTRACK) {
         // Stalled movement detection
-        // 30 s, as Betaflight allows without progress, so a headwind has time to ease
-        // Stalled: slower than 1.5 m/s, or than half the requested speed when that is lower (the setting goes down to 0.3 m/s)
-        const int32_t stallSpeed = MIN(150, rescueState.intent.targetGroundspeed / 2);
-        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < stallSpeed) ? 1 : -1), 0, 30);
-        if (stalledSeconds == 30) {
+        // The time limit is as long as Betaflight allows without progress, so a headwind has time to ease
+        // Stalled: slower than the limit, or than half the requested speed when that is lower (the setting goes down to 2 m/s)
+        const int32_t stallSpeed = MIN(GPS_RESCUE_STALL_SPEED_MAX_CMS, rescueState.intent.targetGroundspeed / 2);
+        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < stallSpeed) ? 1 : -1), 0, GPS_RESCUE_STALL_SECONDS);
+        if (stalledSeconds == GPS_RESCUE_STALL_SECONDS) {
             rescueState.failure = RESCUE_CRASH_DETECTED;
         }
     }
     // Minimum sat detection
     // No fix counts as too few satellites: a receiver that lost its fix may keep sending an old count
     const bool lowSats = !STATE(GPS_FIX) || rescueState.sensor.numSat < gpsRescueConfig()->minSats;
-    lowSatSeconds = constrain(lowSatSeconds + (lowSats ? 1 : -1), 0, 5);
-    if (lowSatSeconds == 5) {
+    lowSatSeconds = constrain(lowSatSeconds + (lowSats ? 1 : -1), 0, GPS_RESCUE_LOW_SAT_SECONDS);
+    if (lowSatSeconds == GPS_RESCUE_LOW_SAT_SECONDS) {
         rescueState.failure = RESCUE_FLYAWAY;
     }
 }
