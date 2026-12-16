@@ -512,9 +512,14 @@ class SymbolTable:
             return True
         return any(self._is_unsigned(w, _stack) for w in re.findall(r'\b[A-Za-z_]\w*\b', expr))
 
-    def _bare_operator_body(self, name):
-        """True when a definition of name has an operator outside any parentheses."""
+    def _bare_operator_body(self, name, _seen=()):
+        """True when a definition of name, or of a macro it aliases, has an operator
+        outside any parentheses."""
+        if name in _seen:
+            return True
         for body in self.defs.get(name, ()):
+            if re.fullmatch(r'[A-Za-z_]\w*', body) and self._bare_operator_body(body, _seen + (name,)):
+                return True
             depth = 0
             for ch in body:
                 depth += (ch == '(') - (ch == ')')
