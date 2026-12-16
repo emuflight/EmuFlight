@@ -331,7 +331,6 @@ _STD_LIMITS = {
     'UINT32_MAX': 4294967295, 'INT32_MAX': 2147483647, 'INT32_MIN': -2147483648,
 }
 _CAST_RE = re.compile(r'\(\s*(?:const\s+)?(?:u?int\d+_t|int|unsigned(?:\s+int)?|long|short|size_t)\s*\)')
-_IDENT_RE = re.compile(r'\b[A-Za-z_][A-Za-z0-9_]*\b')
 
 
 def _strip_comments(text):
@@ -357,8 +356,8 @@ def _c_mod(a, b):
 
 def _c_shift(op):
     def shift(a, b):
-        if not 0 <= b < 64:
-            raise ValueError('shift count outside 0..63')
+        if not 0 <= b < 32:
+            raise ValueError('shift count outside 0..31')
         return op(a, b)
     return shift
 
@@ -392,7 +391,7 @@ def _c_eval(text):
         result = walk(ast.parse(text.strip(), mode='eval'))
     except (ValueError, SyntaxError, RecursionError, MemoryError):
         return None
-    return result if abs(result) < 2 ** 64 else None
+    return result if abs(result) < 2 ** 32 else None
 
 
 class SymbolTable:
