@@ -26,6 +26,7 @@
 
 #include "common/axis.h"
 #include "common/maths.h"
+#include "common/utils.h"
 
 #include "drivers/time.h"
 
@@ -203,6 +204,8 @@ void updateGPSRescueState(void) {
 
 void sensorUpdate() {
     rescueState.sensor.currentAltitude = getEstimatedAltitude();
+    // The satellite count is read on every call, not only with new GPS data: a lost receiver sets it to 0 and sends no more data
+    rescueState.sensor.numSat = gpsSol.numSat;
     // Calculate altitude velocity
     static uint32_t previousTimeUs;
     static int32_t previousAltitude;
@@ -211,7 +214,6 @@ void sensorUpdate() {
     if (newGPSData) { // Calculate velocity at lowest common denominator
         rescueState.sensor.distanceToHome = GPS_distanceToHome;
         rescueState.sensor.directionToHome = GPS_directionToHome;
-        rescueState.sensor.numSat = gpsSol.numSat;
         rescueState.sensor.groundSpeed = gpsSol.groundSpeed;
         rescueState.sensor.zVelocity = (rescueState.sensor.currentAltitude - previousAltitude) * 1000000.0f / dTime;
         rescueState.sensor.zVelocityAvg = 0.8f * rescueState.sensor.zVelocityAvg + rescueState.sensor.zVelocity * 0.2f;
@@ -222,9 +224,15 @@ void sensorUpdate() {
     }
 }
 
+// Seconds of stalled movement and of too few satellites; each rescue attempt starts at 0, a good second counts one back down to 0
+static int8_t stalledSeconds;
+static int8_t lowSatSeconds;
+
 void performSanityChecks() {
     if (rescueState.phase == RESCUE_IDLE) {
         rescueState.failure = RESCUE_HEALTHY;
+        stalledSeconds = 0;
+        lowSatSeconds = 0;
         return;
     }
     // Do not abort until each of these items is fully tested
@@ -249,16 +257,19 @@ void performSanityChecks() {
     previousTimeUs = currentTimeUs;
     if (rescueState.phase == RESCUE_CROSSTRACK) {
         // Stalled movement detection
-        static int8_t gsI = 0;
-        gsI = constrain(gsI + (rescueState.sensor.groundSpeed < 150) ? 1 : -1, -10, 10);
-        if (gsI == 10) {
+        // The time limit is as long as Betaflight allows without progress, so a headwind has time to ease
+        // Stalled: slower than the limit, or than half the requested speed when that is lower (the setting goes down to 2 m/s)
+        const int32_t stallSpeed = MIN(GPS_RESCUE_STALL_SPEED_MAX_CMS, rescueState.intent.targetGroundspeed / 2);
+        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < stallSpeed) ? 1 : -1), 0, GPS_RESCUE_STALL_SECONDS);
+        if (stalledSeconds == GPS_RESCUE_STALL_SECONDS) {
             rescueState.failure = RESCUE_CRASH_DETECTED;
         }
     }
     // Minimum sat detection
-    static int8_t msI = 0;
-    msI = constrain(msI + (rescueState.sensor.numSat < gpsRescueConfig()->minSats) ? 1 : -1, -5, 5);
-    if (msI == 5) {
+    // No fix counts as too few satellites: a receiver that lost its fix may keep sending an old count
+    const bool lowSats = !STATE(GPS_FIX) || rescueState.sensor.numSat < gpsRescueConfig()->minSats;
+    lowSatSeconds = constrain(lowSatSeconds + (lowSats ? 1 : -1), 0, GPS_RESCUE_LOW_SAT_SECONDS);
+    if (lowSatSeconds == GPS_RESCUE_LOW_SAT_SECONDS) {
         rescueState.failure = RESCUE_FLYAWAY;
     }
 }
