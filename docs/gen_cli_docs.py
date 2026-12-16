@@ -380,7 +380,7 @@ def _c_eval(text):
     def walk(node):
         if isinstance(node, ast.Expression):
             return walk(node.body)
-        if isinstance(node, ast.Constant) and type(node.value) is int:
+        if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
             return node.value
         if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
             return _UNARY_OPS[type(node.op)](walk(node.operand))
@@ -486,8 +486,11 @@ class SymbolTable:
 
     def evaluate(self, expr, _stack=()):
         """Integer value of a constant expression, or None."""
-        text = _CAST_RE.sub(' ', expr)
-        text = re.sub(r'\b(0[xX][0-9A-Fa-f]+|\d+)[uUlL]+\b', r'\1', text)
+        # A cast or an unsigned literal changes the C value (wrap-around), which this
+        # evaluator does not model: leave such an expression as a name.
+        if _CAST_RE.search(expr) or re.search(r'\b(0[xX][0-9A-Fa-f]+|\d+)[uU][lL]*\b.*[-~]|[-~].*\b(0[xX][0-9A-Fa-f]+|\d+)[uU]', expr):
+            return None
+        text = re.sub(r'\b(0[xX][0-9A-Fa-f]+|\d+)[uUlL]+\b', r'\1', expr)
         if re.search(r'\d\.\d|\bsizeof\b|[{}"\'?:]', text):
             return None
         bad = []
