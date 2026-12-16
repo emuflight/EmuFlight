@@ -389,8 +389,12 @@ def _c_eval(text):
     def step(node):
         if isinstance(node, ast.Expression):
             return walk(node.body)
-        if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
-            return node.value
+        if type(node).__name__ in ('Constant', 'Num'):
+            # Python 3.6 and 3.7 parse a number as ast.Num (value in .n); 3.8+ use ast.Constant.
+            number = getattr(node, 'value', getattr(node, 'n', None))
+            if isinstance(number, int) and not isinstance(number, bool):
+                return number
+            raise ValueError('not an integer')
         if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
             return _UNARY_OPS[type(node.op)](walk(node.operand))
         if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
