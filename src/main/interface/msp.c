@@ -1689,7 +1689,8 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         gpsRescueConfigMutable()->angle = sbufReadU16(src);
         gpsRescueConfigMutable()->initialAltitude = sbufReadU16(src);
         gpsRescueConfigMutable()->descentDistance = sbufReadU16(src);
-        gpsRescueConfigMutable()->rescueGroundspeed = sbufReadU16(src);
+        // Same range as the CLI and the OSD menu; a speed under 2 cm/s would give the stall check a limit of zero
+        gpsRescueConfigMutable()->rescueGroundspeed = constrain(sbufReadU16(src), GPS_RESCUE_GROUND_SPEED_MIN, GPS_RESCUE_GROUND_SPEED_MAX);
         gpsRescueConfigMutable()->throttleMin = sbufReadU16(src);
         gpsRescueConfigMutable()->throttleMax = sbufReadU16(src);
         gpsRescueConfigMutable()->throttleHover = sbufReadU16(src);
