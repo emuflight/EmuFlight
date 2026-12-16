@@ -52,6 +52,9 @@ static uint32_t nowUs;
 static_assert(GPS_RESCUE_STALL_SPEED_MAX_CMS == 150, "stall limit is 1.5 m/s");
 static_assert(GPS_RESCUE_STALL_SECONDS == 30, "stalled movement trips after 30 s");
 static_assert(GPS_RESCUE_LOW_SAT_SECONDS == 5, "no fix or low satellites trips after 5 s");
+static_assert(GPS_RESCUE_GROUND_SPEED_MIN == 200, "slowest rescue speed is 2 m/s");
+static_assert(GPS_RESCUE_GROUND_SPEED_MAX == 3000, "fastest rescue speed is 30 m/s");
+static_assert(GPS_RESCUE_GROUND_SPEED_MIN / 2 > 40, "the slow-speed trip test flies below the stall limit");
 static_assert(LONG_RUN_SECONDS > GPS_RESCUE_STALL_SECONDS, "a long run outlasts every trip limit");
 static int32_t targetSpeed = CRUISE_SPEED;
 
@@ -184,9 +187,9 @@ TEST(GpsRescueSanityTest, StalledMovementTripsCrashDetectedOnTheThirtiethSecond)
 TEST(GpsRescueSanityTest, SlowRescueSpeedIsNotStalledWhenFlyingTheRequestedSpeed)
 {
     startFreshRescue();
-    targetSpeed = 100; // gps_rescue_ground_speed 100 cm/s: the stall limit drops to 50 cm/s
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN; // the slowest setting: the stall limit drops to half of it
     for (int i = 0; i < LONG_RUN_SECONDS; i++) {
-        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, 100);
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, GPS_RESCUE_GROUND_SPEED_MIN);
     }
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
 }
@@ -194,7 +197,7 @@ TEST(GpsRescueSanityTest, SlowRescueSpeedIsNotStalledWhenFlyingTheRequestedSpeed
 TEST(GpsRescueSanityTest, SlowRescueSpeedStillTripsWhenFarBelowTheRequestedSpeed)
 {
     startFreshRescue();
-    targetSpeed = 100;
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN;
     for (int i = 1; i < GPS_RESCUE_STALL_SECONDS; i++) {
         tick(RESCUE_CROSSTRACK, HEALTHY_SATS, 40);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;

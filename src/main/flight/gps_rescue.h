@@ -26,7 +26,7 @@ typedef enum {
 } gpsRescueSanity_e;
 
 // Ground speed setting range in cm/s, shared by the CLI, the OSD menu and MSP
-#define GPS_RESCUE_GROUND_SPEED_MIN 30
+#define GPS_RESCUE_GROUND_SPEED_MIN 200
 #define GPS_RESCUE_GROUND_SPEED_MAX 3000
 
 // Sanity check limits, in once-per-second counts
