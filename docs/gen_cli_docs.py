@@ -512,6 +512,16 @@ class SymbolTable:
             return True
         return any(self._is_unsigned(w, _stack) for w in re.findall(r'\b[A-Za-z_]\w*\b', expr))
 
+    def _bare_operator_body(self, name):
+        """True when a definition of name has an operator outside any parentheses."""
+        for body in self.defs.get(name, ()):
+            depth = 0
+            for ch in body:
+                depth += (ch == '(') - (ch == ')')
+                if depth == 0 and ch in '-+*/%<>&|^~':
+                    return True
+        return False
+
     def evaluate(self, expr, _stack=()):
         """Integer value of a constant expression, or None."""
         # A cast or an unsigned operand changes the C value (wrap-around and unsigned
@@ -532,6 +542,11 @@ class SymbolTable:
                 return str(int(word, 16))
             if word.isdigit():
                 return word
+            # A macro body with a top-level operator and no outer parentheses expands as
+            # text in C, so its value cannot replace it inside a larger expression.
+            if word != expr.strip() and self._bare_operator_body(word):
+                bad.append(word)
+                return '0'
             v = self.value(word, _stack)
             if v is None:
                 bad.append(word)
