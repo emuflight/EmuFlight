@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-16 | Commit: `98f303f08` | Firmware: `0.5.0` | MSP: `0.1.55`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-16 | Commit: `0c206964e` | Firmware: `0.5.0` | MSP: `0.1.55`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -453,7 +453,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `gps_rescue_angle` | uint16 | master | `0` – `200` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_initial_alt` | uint16 | master | `20` – `100` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_descent_dist` | uint16 | master | `30` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |
-| `gps_rescue_ground_speed` | uint16 | master | `30` – `3000` | `USE_GPS`, `USE_GPS_RESCUE` |
+| `gps_rescue_ground_speed` | uint16 | master | `200` – `3000` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_throttle_p` | uint16 | master | `0` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_throttle_i` | uint16 | master | `0` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |
 | `gps_rescue_throttle_d` | uint16 | master | `0` – `500` | `USE_GPS`, `USE_GPS_RESCUE` |

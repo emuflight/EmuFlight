@@ -40,19 +40,27 @@ extern "C" {
 // The sanity checks run at 1 Hz, from the first call that is one second after the last.
 static uint32_t nowUs;
 
-static const uint32_t kSecondUs = 1000000;
-static const uint8_t kMinSats = 8;
-static const uint8_t kHealthySats = 12;
-static const uint8_t kLowSats = 4;
-static const uint16_t kCruiseSpeed = 2000;      // cm/s, the default rescue ground speed
-static const uint16_t kStalledSpeed = 100;      // cm/s, under the 150 cm/s stall limit
-static const uint16_t kStallLimit = 150;        // cm/s
-static const int kStallTripSeconds = 30;        // seconds below the stall limit that trip the crash check
-static int32_t targetSpeed = kCruiseSpeed;
+#define SECOND_US      1000000 // one sanity check step
+#define MIN_SATS       8       // gps_rescue_min_sats used by the tests
+#define HEALTHY_SATS   12
+#define LOW_SATS       4
+#define CRUISE_SPEED   2000    // cm/s, the default rescue ground speed
+#define STALLED_SPEED  100     // cm/s, under the stall limit
+#define LONG_RUN_SECONDS 40    // longer than any trip limit, for "never trips" runs
+
+// The limits are fixed by the design: tests below take their sequences from the header, these pin the values.
+static_assert(GPS_RESCUE_STALL_SPEED_MAX_CMS == 150, "stall limit is 1.5 m/s");
+static_assert(GPS_RESCUE_STALL_SECONDS == 30, "stalled movement trips after 30 s");
+static_assert(GPS_RESCUE_LOW_SAT_SECONDS == 5, "no fix or low satellites trips after 5 s");
+static_assert(GPS_RESCUE_GROUND_SPEED_MIN == 200, "slowest rescue speed is 2 m/s");
+static_assert(GPS_RESCUE_GROUND_SPEED_MAX == 3000, "fastest rescue speed is 30 m/s");
+static_assert(GPS_RESCUE_GROUND_SPEED_MIN / 2 > 40, "the slow-speed trip test flies below the stall limit");
+static_assert(LONG_RUN_SECONDS > GPS_RESCUE_STALL_SECONDS, "a long run outlasts every trip limit");
+static int32_t targetSpeed = CRUISE_SPEED;
 
 static void tick(rescuePhase_e phase, uint8_t numSat, uint16_t groundSpeed)
 {
-    nowUs += kSecondUs;
+    nowUs += SECOND_US;
     testRescueSetMicros(nowUs);
     rescueState.phase = phase;
     rescueState.sensor.numSat = numSat;
@@ -64,25 +72,25 @@ static void tick(rescuePhase_e phase, uint8_t numSat, uint16_t groundSpeed)
 // An idle tick ends the last rescue attempt: the counters restart at 0 and the failure clears.
 static void startFreshRescue(void)
 {
-    gpsRescueConfigMutable()->minSats = kMinSats;
+    gpsRescueConfigMutable()->minSats = MIN_SATS;
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_ON;
     testRescueSetCrashRecovery(false);
-    targetSpeed = kCruiseSpeed;
+    targetSpeed = CRUISE_SPEED;
     ENABLE_STATE(GPS_FIX);
-    tick(RESCUE_IDLE, kHealthySats, kCruiseSpeed);
+    tick(RESCUE_IDLE, HEALTHY_SATS, CRUISE_SPEED);
 }
 
 TEST(GpsRescueSanityTest, LowSatellitesTripFlyawayOnTheFifthSecond)
 {
     startFreshRescue();
-    for (int i = 1; i <= 4; i++) {
-        tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    for (int i = 1; i < GPS_RESCUE_LOW_SAT_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
-    tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
     EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
     // The failure aborts the rescue on the next call (sanity checks ON).
-    tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
     EXPECT_EQ(RESCUE_ABORT, rescueState.phase);
 }
 
@@ -90,7 +98,7 @@ TEST(GpsRescueSanityTest, SatelliteCountEqualToTheMinimumIsHealthy)
 {
     startFreshRescue();
     for (int i = 0; i < 20; i++) {
-        tick(RESCUE_CROSSTRACK, kMinSats, kCruiseSpeed);
+        tick(RESCUE_CROSSTRACK, MIN_SATS, CRUISE_SPEED);
     }
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
 }
@@ -98,11 +106,11 @@ TEST(GpsRescueSanityTest, SatelliteCountEqualToTheMinimumIsHealthy)
 TEST(GpsRescueSanityTest, ShortLowSatelliteDipDoesNotTrip)
 {
     startFreshRescue();
-    for (int i = 0; i < 4; i++) {
-        tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    for (int i = 0; i < GPS_RESCUE_LOW_SAT_SECONDS - 1; i++) {
+        tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
     }
-    for (int i = 0; i < 30; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kCruiseSpeed);
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, CRUISE_SPEED);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
     }
 }
@@ -110,14 +118,14 @@ TEST(GpsRescueSanityTest, ShortLowSatelliteDipDoesNotTrip)
 TEST(GpsRescueSanityTest, CountersRestartForEachRescueAttempt)
 {
     startFreshRescue();
-    for (int i = 0; i < 4; i++) {
-        tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    for (int i = 0; i < GPS_RESCUE_LOW_SAT_SECONDS - 1; i++) {
+        tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
     }
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
     // The pilot takes over: the rescue stops. A new rescue meets the same low count at once.
-    tick(RESCUE_IDLE, kLowSats, kCruiseSpeed);
-    for (int i = 1; i <= 4; i++) {
-        tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    tick(RESCUE_IDLE, LOW_SATS, CRUISE_SPEED);
+    for (int i = 1; i < GPS_RESCUE_LOW_SAT_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
 }
@@ -125,42 +133,42 @@ TEST(GpsRescueSanityTest, CountersRestartForEachRescueAttempt)
 TEST(GpsRescueSanityTest, LowSatellitesTripOnTheFifthSecondAfterALongHealthyStretch)
 {
     startFreshRescue();
-    for (int i = 0; i < 30; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kCruiseSpeed);
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, CRUISE_SPEED);
     }
-    for (int i = 1; i <= 4; i++) {
-        tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    for (int i = 1; i < GPS_RESCUE_LOW_SAT_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
-    tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+    tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
     EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
 }
 
 TEST(GpsRescueSanityTest, LostFixTripsEvenWithAnOldSatelliteCount)
 {
     startFreshRescue();
-    for (int i = 0; i < 30; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kCruiseSpeed);
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, CRUISE_SPEED);
     }
     // A receiver without a fix can keep sending its last count (NMEA GGA with no fix leaves it unchanged).
     DISABLE_STATE(GPS_FIX);
-    for (int i = 1; i <= 4; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kCruiseSpeed);
+    for (int i = 1; i < GPS_RESCUE_LOW_SAT_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, CRUISE_SPEED);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
-    tick(RESCUE_CROSSTRACK, kHealthySats, kCruiseSpeed);
+    tick(RESCUE_CROSSTRACK, HEALTHY_SATS, CRUISE_SPEED);
     EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
 }
 
 TEST(GpsRescueSanityTest, StalledSecondsRestartForEachRescueAttempt)
 {
     startFreshRescue();
-    for (int i = 0; i < kStallTripSeconds - 1; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kStalledSpeed);
+    for (int i = 0; i < GPS_RESCUE_STALL_SECONDS - 1; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, STALLED_SPEED);
     }
-    tick(RESCUE_IDLE, kHealthySats, kStalledSpeed);
-    for (int i = 1; i < kStallTripSeconds; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kStalledSpeed);
+    tick(RESCUE_IDLE, HEALTHY_SATS, STALLED_SPEED);
+    for (int i = 1; i < GPS_RESCUE_STALL_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, STALLED_SPEED);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
 }
@@ -168,41 +176,59 @@ TEST(GpsRescueSanityTest, StalledSecondsRestartForEachRescueAttempt)
 TEST(GpsRescueSanityTest, StalledMovementTripsCrashDetectedOnTheThirtiethSecond)
 {
     startFreshRescue();
-    for (int i = 1; i < kStallTripSeconds; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kStalledSpeed);
+    for (int i = 1; i < GPS_RESCUE_STALL_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, STALLED_SPEED);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
-    tick(RESCUE_CROSSTRACK, kHealthySats, kStalledSpeed);
+    tick(RESCUE_CROSSTRACK, HEALTHY_SATS, STALLED_SPEED);
     EXPECT_EQ(RESCUE_CRASH_DETECTED, rescueState.failure);
 }
 
 TEST(GpsRescueSanityTest, SlowRescueSpeedIsNotStalledWhenFlyingTheRequestedSpeed)
 {
     startFreshRescue();
-    targetSpeed = 100; // gps_rescue_ground_speed 100 cm/s: the stall limit drops to 50 cm/s
-    for (int i = 0; i < 40; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, 100);
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN; // the slowest setting: the stall limit drops to half of it
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, GPS_RESCUE_GROUND_SPEED_MIN);
     }
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
+}
+
+TEST(GpsRescueSanityTest, StallLimitIsHalfTheRequestedSpeedAtTheSlowestSetting)
+{
+    // The limit is 100 cm/s here, not the 150 cm/s of faster settings: 100 is healthy, 99 trips.
+    startFreshRescue();
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN;
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, GPS_RESCUE_GROUND_SPEED_MIN / 2);
+    }
+    EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
+
+    startFreshRescue();
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN;
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, GPS_RESCUE_GROUND_SPEED_MIN / 2 - 1);
+    }
+    EXPECT_EQ(RESCUE_CRASH_DETECTED, rescueState.failure);
 }
 
 TEST(GpsRescueSanityTest, SlowRescueSpeedStillTripsWhenFarBelowTheRequestedSpeed)
 {
     startFreshRescue();
-    targetSpeed = 100;
-    for (int i = 1; i < kStallTripSeconds; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, 40);
+    targetSpeed = GPS_RESCUE_GROUND_SPEED_MIN;
+    for (int i = 1; i < GPS_RESCUE_STALL_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, 40);
         EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
-    tick(RESCUE_CROSSTRACK, kHealthySats, 40);
+    tick(RESCUE_CROSSTRACK, HEALTHY_SATS, 40);
     EXPECT_EQ(RESCUE_CRASH_DETECTED, rescueState.failure);
 }
 
 TEST(GpsRescueSanityTest, GroundSpeedAtTheThresholdIsNotStalled)
 {
     startFreshRescue();
-    for (int i = 0; i < 40; i++) {
-        tick(RESCUE_CROSSTRACK, kHealthySats, kStallLimit);
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_CROSSTRACK, HEALTHY_SATS, GPS_RESCUE_STALL_SPEED_MAX_CMS);
     }
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
 }
@@ -210,8 +236,8 @@ TEST(GpsRescueSanityTest, GroundSpeedAtTheThresholdIsNotStalled)
 TEST(GpsRescueSanityTest, StallIsOnlyCheckedInTheCrosstrackPhase)
 {
     startFreshRescue();
-    for (int i = 0; i < 40; i++) {
-        tick(RESCUE_ATTAIN_ALT, kHealthySats, 0);
+    for (int i = 0; i < LONG_RUN_SECONDS; i++) {
+        tick(RESCUE_ATTAIN_ALT, HEALTHY_SATS, 0);
     }
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
 }
@@ -221,7 +247,7 @@ TEST(GpsRescueSanityTest, SanityChecksOffKeepTheRescueFlying)
     startFreshRescue();
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
     for (int i = 0; i < 20; i++) {
-        tick(RESCUE_CROSSTRACK, kLowSats, kCruiseSpeed);
+        tick(RESCUE_CROSSTRACK, LOW_SATS, CRUISE_SPEED);
     }
     EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
     EXPECT_EQ(RESCUE_CROSSTRACK, rescueState.phase);
@@ -230,9 +256,9 @@ TEST(GpsRescueSanityTest, SanityChecksOffKeepTheRescueFlying)
 TEST(GpsRescueSensorTest, LostReceiverZeroesTheSatelliteCountWithoutNewData)
 {
     // The receiver sends nothing after it is lost, so no new-data call happens. gpsUpdate() sets the count to 0.
-    gpsSol.numSat = kHealthySats;
+    gpsSol.numSat = HEALTHY_SATS;
     sensorUpdate();
-    EXPECT_EQ(kHealthySats, rescueState.sensor.numSat);
+    EXPECT_EQ(HEALTHY_SATS, rescueState.sensor.numSat);
     gpsSol.numSat = 0;
     sensorUpdate();
     EXPECT_EQ(0, rescueState.sensor.numSat);
@@ -241,21 +267,21 @@ TEST(GpsRescueSensorTest, LostReceiverZeroesTheSatelliteCountWithoutNewData)
 TEST(GpsRescueSensorTest, LostReceiverAbortsTheRescueEndToEnd)
 {
     startFreshRescue();
-    gpsSol.numSat = kHealthySats;
+    gpsSol.numSat = HEALTHY_SATS;
     sensorUpdate();
     // The receiver is lost: gpsUpdate() sets the count to 0 and no new GPS data arrives.
     gpsSol.numSat = 0;
     DISABLE_STATE(GPS_FIX);
-    for (int i = 1; i <= 5; i++) {
-        nowUs += kSecondUs;
+    for (int i = 1; i <= GPS_RESCUE_LOW_SAT_SECONDS; i++) {
+        nowUs += SECOND_US;
         testRescueSetMicros(nowUs);
         rescueState.phase = RESCUE_CROSSTRACK;
-        rescueState.sensor.groundSpeed = kCruiseSpeed;
+        rescueState.sensor.groundSpeed = CRUISE_SPEED;
         sensorUpdate();
         performSanityChecks();
-        EXPECT_EQ(i == 5 ? RESCUE_FLYAWAY : RESCUE_HEALTHY, rescueState.failure) << "second " << i;
+        EXPECT_EQ(i == GPS_RESCUE_LOW_SAT_SECONDS ? RESCUE_FLYAWAY : RESCUE_HEALTHY, rescueState.failure) << "second " << i;
     }
-    nowUs += kSecondUs;
+    nowUs += SECOND_US;
     testRescueSetMicros(nowUs);
     sensorUpdate();
     performSanityChecks();
