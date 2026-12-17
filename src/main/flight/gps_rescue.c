@@ -73,7 +73,7 @@ PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
                   .throttleMax = 1600,
                   .throttleHover = 1280,
                   .sanityChecks = RESCUE_SANITY_ON,
-                  .minSats = 8
+                  .minSats = GPS_RESCUE_MIN_SATS_DEFAULT
                  );
 
 static uint16_t rescueThrottle;

@@ -287,3 +287,13 @@ TEST(GpsRescueSensorTest, LostReceiverAbortsTheRescueEndToEnd)
     performSanityChecks();
     EXPECT_EQ(RESCUE_ABORT, rescueState.phase);
 }
+
+// New configs need five satellites for a home point, the count the code used before the setting was read there.
+enum { EXPECTED_DEFAULT_MIN_SATS = 5 };
+
+TEST(GpsRescueConfigTest, MinSatsDefaultIsFive)
+{
+    gpsRescueConfigMutable()->minSats = 0;
+    pgResetAll();
+    EXPECT_EQ(EXPECTED_DEFAULT_MIN_SATS, gpsRescueConfig()->minSats);
+}

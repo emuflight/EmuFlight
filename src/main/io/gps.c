@@ -886,9 +886,18 @@ void gpsInitHardware(void) {
     }
 }
 
+// Satellites needed for a usable solution: the rescue setting, or the fixed floor in builds without rescue.
+uint8_t gnssGetMinSats(void) {
+#ifdef USE_GPS_RESCUE
+    return gpsRescueConfig()->minSats;
+#else
+    return GPS_MIN_SAT_COUNT;
+#endif
+}
+
 static void updateGpsIndicator(timeUs_t currentTimeUs) {
     static uint32_t GPSLEDTime;
-    if ((int32_t)(currentTimeUs - GPSLEDTime) >= 0 && (gpsSol.numSat >= 5)) {
+    if ((int32_t)(currentTimeUs - GPSLEDTime) >= 0 && STATE(GPS_FIX) && (gpsSol.numSat >= gnssGetMinSats())) {
         GPSLEDTime = currentTimeUs + 150000;
         LED1_TOGGLE;
     }
@@ -2104,7 +2113,7 @@ void GPS_reset_home_position(void) {
     if (STATE(GPS_FIX_HOME) && gpsConfig()->gps_set_home_point_once) {
         return;
     }
-    if (STATE(GPS_FIX) && gpsSol.numSat >= 5) {
+    if (STATE(GPS_FIX) && gpsSol.numSat >= gnssGetMinSats()) {
         GPS_home[LAT] = gpsSol.llh.lat;
         GPS_home[LON] = gpsSol.llh.lon;
         GPS_calc_longitude_scaling(gpsSol.llh.lat); // need an initial value for distance and bearing calc
@@ -2162,7 +2171,8 @@ static void GPS_calc_velocity(void) {
 }
 
 void onGpsNewData(void) {
-    if (!(STATE(GPS_FIX) && gpsSol.numSat >= 5)) {
+    // the satellite minimum is applied by each consumer (arming, home, rescue), not here
+    if (!STATE(GPS_FIX)) {
         return;
     }
     if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)

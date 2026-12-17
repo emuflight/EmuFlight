@@ -32,6 +32,10 @@
 #define GPS_X 1
 #define GPS_Y 0
 
+#define GPS_MIN_SAT_COUNT 4 // fixed floor: GPS beeper and heading use more than this; minimum count when no rescue setting exists
+
+uint8_t gnssGetMinSats(void);
+
 typedef enum {
     GPS_NMEA = 0,
     GPS_UBLOX

@@ -28,6 +28,7 @@ extern "C" {
 #include "common/gps_conversion.h"
 #include "common/time.h"
 #include "fc/runtime_config.h"
+#include "flight/gps_rescue.h"
 #include "io/gps.h"
 
 void testGpsNmeaReset(void);
@@ -734,3 +735,32 @@ TEST_F(GpsNmeaTest, ClearProviderDataClearsTheDopValuesAndTheSatelliteTable)
     EXPECT_EQ(0, GPS_svinfo_svid[3]);
     EXPECT_EQ(0, GPS_svinfo_cno[11]);
 }
+
+// Settings of the 0 to 50 CLI range: 0 disables the minimum, then the below-floor, default, BF default and maximum values.
+static const uint8_t minSatsSettings[] = {0, GPS_MIN_SAT_COUNT, 5, 8, 50};
+enum { TEST_MIN_SATS = 6, TEST_BELOW_MIN_SATS = TEST_MIN_SATS - 1 };
+
+// Arming, home point, LED and arming beep read this count.
+TEST_F(GpsNmeaTest, MinSatsFollowsTheRescueSetting)
+{
+    for (uint8_t value : minSatsSettings) {
+        gpsRescueConfigMutable()->minSats = value;
+        EXPECT_EQ(value, gnssGetMinSats());
+    }
+}
+
+TEST_F(GpsNmeaTest, HomePointNeedsTheConfiguredSatelliteCount)
+{
+    gpsSol.llh.lat = 481173000;
+    gpsSol.llh.lon = 115166666;
+    ENABLE_STATE(GPS_FIX);
+    gpsRescueConfigMutable()->minSats = TEST_MIN_SATS;
+    gpsSol.numSat = TEST_BELOW_MIN_SATS;
+    GPS_reset_home_position();
+    EXPECT_FALSE(STATE(GPS_FIX_HOME));
+    gpsSol.numSat = TEST_MIN_SATS;
+    GPS_reset_home_position();
+    EXPECT_TRUE(STATE(GPS_FIX_HOME));
+}
+
+static_assert(GPS_MIN_SAT_COUNT == 4, "the GPS beeper and heading correction need more than four satellites");
