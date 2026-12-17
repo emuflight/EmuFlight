@@ -84,7 +84,7 @@ EXPECT_EQ(clampedValue, MODULE_VALUE_MAX);
 ## Limits
 
 - Name each limit in the module header (`<MODULE>_<NAME>_MIN`, `_MAX`, `_SECONDS`) and use the name in the unit test.
-- Pin the value of the name with `static_assert`, so a change of the limit fails the build until the test is reviewed:
+- Pin the value of the name with `static_assert` in the `.cc` unit test (the `.c` files build as `gnu99`), so a change of the limit fails the build until the test is reviewed:
 
 ```cpp
 static_assert(MODULE_VALUE_MIN == 200, "slowest allowed value is 2 m/s");
@@ -174,7 +174,7 @@ myStruct_t config;  // Undefined!
 
 ## Stub Implementation Patterns
 
-- A unit test replaces each function the code under test calls with a stub, defined in `extern "C"` in the test file.
+- A unit test links the real `.c` files of the code it tests and the modules it needs. It replaces each remaining function the code under test calls with a stub, defined in `extern "C"` in the test file. A function that the test links is never also stubbed.
 - When you add a call to code that unit tests link, other unit tests can fail to link because they have no stub for it. Run all unit tests.
 - Do not stub a peripheral or register to a value or timing that real hardware cannot produce.
 
