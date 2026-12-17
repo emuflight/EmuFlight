@@ -5,7 +5,7 @@ Code and contributor conventions for EmuFlight. This file holds rules only.
 ## MSP and configurator
 
 - **Version:** `API_VERSION_MAJOR`, `API_VERSION_MINOR` and `API_VERSION_PATCH` are in `src/main/interface/msp_protocol.h`.
-- **Bump rule:** each MSP feature bumps `API_VERSION_PATCH` once. `API_VERSION_MINOR` bumps once per firmware release, and `API_VERSION_PATCH` resets to 0.
+- **Bump rule:** each MSP feature bumps `API_VERSION_PATCH` once. `API_VERSION_MINOR` bumps once per firmware release; that bump resets `API_VERSION_PATCH` to 0.
 - **Configurator limit:** the configurator refuses full UI on firmware whose `major.minor.patch` is above its own `max_msp` (in the configurator's `package.json`). The CLI tab and DFU flashing stay available.
 - **Firmware range check:** an MSP set handler clamps each received value to the setting's CLI range: `constrain(sbufRead*(src), <MODULE>_<NAME>_MIN, <MODULE>_<NAME>_MAX)`. The CLI setting, the CMS menu and the MSP handler use the same range defines.
 - **Configurator range:** a change to a setting's range or an MSP clamp needs the matching configurator input range in the same round. The configurator gates it by API version (`semver.gte`), so older firmware keeps its old range.
