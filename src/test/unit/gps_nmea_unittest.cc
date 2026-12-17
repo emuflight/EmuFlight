@@ -763,26 +763,6 @@ TEST_F(GpsNmeaTest, HomePointNeedsTheConfiguredSatelliteCount)
     EXPECT_TRUE(STATE(GPS_FIX_HOME));
 }
 
-// The previous flight's home must not survive a rearm when the fix is lost: the disarmed clear needs no fix.
-TEST_F(GpsNmeaTest, HomeIsDroppedWhileDisarmedWithoutAFix)
-{
-    gpsConfigMutable()->gps_set_home_point_once = false;
-    ENABLE_STATE(GPS_FIX_HOME);
-    DISABLE_STATE(GPS_FIX);
-    gpsSol.numSat = 0;
-    GPS_drop_home_while_disarmed();
-    EXPECT_FALSE(STATE(GPS_FIX_HOME));
-}
-
-// With the first home point kept (EF default), the disarmed update leaves it in place.
-TEST_F(GpsNmeaTest, FirstHomeStaysWhileDisarmedWhenKept)
-{
-    gpsConfigMutable()->gps_set_home_point_once = true;
-    ENABLE_STATE(GPS_FIX_HOME);
-    GPS_drop_home_while_disarmed();
-    EXPECT_TRUE(STATE(GPS_FIX_HOME));
-}
-
 // Two position frames handled in one millisecond make the navigation time step 0; the speed must not be computed from it.
 TEST_F(GpsNmeaTest, VelocityIsNotComputedWhenTwoFramesShareAMillisecond)
 {

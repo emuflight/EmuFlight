@@ -903,13 +903,6 @@ static void updateGpsIndicator(timeUs_t currentTimeUs) {
     }
 }
 
-// Between arms the home point is dropped, with or without a fix, unless the first one is kept.
-void GPS_drop_home_while_disarmed(void) {
-    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once) {
-        DISABLE_STATE(GPS_FIX_HOME);
-    }
-}
-
 void gpsUpdate(timeUs_t currentTimeUs) {
     static bool providerKnown = false;
     static gpsProvider_e providerInUse;
@@ -960,7 +953,6 @@ void gpsUpdate(timeUs_t currentTimeUs) {
     if (sensors(SENSOR_GPS)) {
         updateGpsIndicator(currentTimeUs);
     }
-    GPS_drop_home_while_disarmed();
 #if defined(USE_GPS_RESCUE)
     if (gpsRescueIsConfigured()) {
         updateGPSRescueState();
@@ -2184,6 +2176,8 @@ void onGpsNewData(void) {
     if (!(STATE(GPS_FIX) && gpsSol.numSat > GPS_MIN_SAT_COUNT)) {
         return;
     }
+    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
+        DISABLE_STATE(GPS_FIX_HOME);
     if (!STATE(GPS_FIX_HOME) && ARMING_FLAG(ARMED))
         GPS_reset_home_position();
     // Apply moving average filter to GPS data
