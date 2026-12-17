@@ -2171,8 +2171,8 @@ static void GPS_calc_velocity(void) {
 }
 
 void onGpsNewData(void) {
-    // the satellite minimum is applied by each consumer (arming, home, rescue), not here
-    if (!STATE(GPS_FIX)) {
+    // navigation updates need more than the fixed floor, whatever minimum the arming gate uses
+    if (!(STATE(GPS_FIX) && gpsSol.numSat > GPS_MIN_SAT_COUNT)) {
         return;
     }
     if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
