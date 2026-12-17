@@ -15,7 +15,7 @@ Code and contributor conventions for EmuFlight. This file holds rules only.
 
 - **Build:** `make -j<N> <TARGET>`. CI builds every supported target (`make/targets.mk` lists the unsupported ones).
 - **Unit tests:** gtest (Google Test) in `src/test/unit/*_unittest.cc`; run `make clean_test && make test`. When a task settles, review every added or changed unit test against `.github/instructions/UNIT-TEST.instructions.md` (rules, registration, patterns). That file is detailed: read it for the review, do not import it.
-- **PG versions:** bump the parameter-group version when a stored struct layout changes. A tightly planned series of changes to one group may share a single bump.
+- **PG versions:** bump the parameter-group version when a stored struct layout changes. A planned series of changes to one group may share a single bump only when no build between its first and last change is flashed: `pgLoad` matches the version alone, so a configuration saved by an intermediate build loads into a later layout with the same version.
 
 ## Code conventions
 
