@@ -32,7 +32,7 @@
 #define GPS_X 1
 #define GPS_Y 0
 
-#define GPS_MIN_SAT_COUNT 4 // fixed floor: GPS beeper and heading use more than this; minimum count when no rescue setting exists
+#define GPS_MIN_SAT_COUNT 4 // tested as numSat > this (5 or more) by the beeper, heading and navigation gate; the minimum in builds without a rescue setting
 
 uint8_t gnssGetMinSats(void);
 

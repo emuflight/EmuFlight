@@ -23,6 +23,8 @@
 // Rescue setting storage: only the minimum satellite count is read, the rescue code is not linked.
 gpsRescueConfig_t gpsRescueConfig_System = {0};
 
+void rescueNewGpsData(void) {}
+
 // Clock stub: the parser reads millis() to age the last GSA fix mode.
 static uint32_t testMillis;
 

@@ -763,4 +763,24 @@ TEST_F(GpsNmeaTest, HomePointNeedsTheConfiguredSatelliteCount)
     EXPECT_TRUE(STATE(GPS_FIX_HOME));
 }
 
+// Two position frames handled in one millisecond make the navigation time step 0; the speed must not be computed from it.
+TEST_F(GpsNmeaTest, VelocityIsNotComputedWhenTwoFramesShareAMillisecond)
+{
+    ENABLE_STATE(GPS_FIX);
+    gpsSol.numSat = GPS_MIN_SAT_COUNT + 1;
+    gpsSol.llh.lat = 481173000;
+    gpsSol.llh.lon = 115166666;
+    testGpsNmeaSetMillis(1000);
+    onGpsNewData();
+    actual_speed[GPS_X] = 123;
+    actual_speed[GPS_Y] = 456;
+    gpsSol.llh.lat += 1000;
+    gpsSol.llh.lon += 1000;
+    onGpsNewData();
+    EXPECT_EQ(123, actual_speed[GPS_X]);
+    EXPECT_EQ(456, actual_speed[GPS_Y]);
+    actual_speed[GPS_X] = 0;
+    actual_speed[GPS_Y] = 0;
+}
+
 static_assert(GPS_MIN_SAT_COUNT == 4, "the GPS beeper and heading correction need more than four satellites");

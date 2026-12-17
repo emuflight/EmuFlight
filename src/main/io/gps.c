@@ -2156,7 +2156,8 @@ static void GPS_calc_velocity(void) {
     static int16_t speed_old[2] = { 0, 0 };
     static int32_t last_coord[2] = { 0, 0 };
     static uint8_t init = 0;
-    if (init) {
+    // two position frames handled in one millisecond give dTnav 0
+    if (init && dTnav > 0.0f) {
         float tmp = 1.0f / dTnav;
         actual_speed[GPS_X] = (float)(gpsSol.llh.lon - last_coord[LON]) * GPS_scaleLonDown * tmp;
         actual_speed[GPS_Y] = (float)(gpsSol.llh.lat - last_coord[LAT]) * tmp;
