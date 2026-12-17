@@ -42,10 +42,11 @@ typedef enum {
     SBAS_EGNOS,
     SBAS_WAAS,
     SBAS_MSAS,
-    SBAS_GAGAN
+    SBAS_GAGAN,
+    SBAS_NONE
 } sbasMode_e;
 
-#define SBAS_MODE_MAX SBAS_GAGAN
+#define SBAS_MODE_MAX SBAS_NONE
 
 typedef enum {
     GPS_BAUDRATE_115200 = 0,
@@ -117,8 +118,8 @@ typedef enum {
     GPS_MESSAGE_STATE_INIT,
     GPS_MESSAGE_STATE_VERSION,
     GPS_MESSAGE_STATE_MESSAGES,
-    GPS_MESSAGE_STATE_SBAS,
     GPS_MESSAGE_STATE_GALILEO,
+    GPS_MESSAGE_STATE_SBAS, // last: the SBAS signal keys must not be changed by a later CFG-GNSS frame
     GPS_MESSAGE_STATE_ENTRY_COUNT
 } gpsMessageState_e;
 
