@@ -11,8 +11,11 @@ applyTo: '**/src/test/unit/*.cc,**/src/test/unit/*.c,**/src/test/unit/*.h'
 Unit tests in EmuFlight should:
 - **Test behavior, not implementation details** — Use behavioral assertions to stay resilient across algorithm/filter changes
 - **Be completely isolated** — Each test starts clean with no cross-test interference
-- **Have zero production impact** — All test code is wrapped in `#ifdef UNITTEST` or exists only in test files
+- **Have zero production impact** — Test code lives in `src/test/unit/`. Production code that tests need uses `UNIT_TEST` (defined by `src/test/Makefile`) or `STATIC_UNIT_TESTED`, only where required
 - **Be self-documenting** — Clear test names and assertions communicate intent without extensive comments
+- **Prove the fix** — A bug-fix unit test fails without the fix and passes with it, where this is possible
+- **Use specified values** — Take expected values from the specification (protocol bytes, documented limits, units), not from the output of the code under test
+- **State the gaps** — Unit tests cannot verify drivers, sensors, DMA, interrupts or real-time timing. State which hardware tested the change and which paths were not tested
 
 ---
 
@@ -20,7 +23,7 @@ Unit tests in EmuFlight should:
 
 ### ✅ Preferred: Behavioral Assertions
 
-Use these patterns to test **what** the code does, not exact magic numbers:
+Use these patterns to test **what** the code does when the exact result depends on tuning (filters, PID, float math):
 
 ```cpp
 // Test responsiveness — value changed from initial state
@@ -44,20 +47,51 @@ EXPECT_FALSE(isDisabled);
 - Tests survive PID constant adjustments
 - Clearer intent (what behavior are we validating?)
 
-### ⚠️ Use Sparingly: Exact Value Assertions
+### ⚠️ Exact Value Assertions
 
-Only use `EXPECT_EQ` for **truly immutable values** (constants, protocol values, counts):
+Use `EXPECT_EQ` for values the specification defines: constants, protocol values, limits, counts, unit conversions. Avoid it for results that depend on tuning:
 
 ```cpp
 // ✅ OK — Protocol frame header is always the same
 EXPECT_EQ(frameHeader, 0x5A);
 
-// ❌ AVOID — Magic number, will break if filtering changes
+// ❌ AVOID — Magic number copied from the code's output, will break if filtering changes
 EXPECT_EQ(gyroValue, 1234);
 
 // ✅ OK — Count is deterministic
 EXPECT_EQ(itemCount, 5);
+
+// ✅ OK — Limit defined by the specification
+EXPECT_EQ(clampedValue, MODULE_VALUE_MAX);
 ```
+
+---
+
+## Build and Registration
+
+- Put the test in `src/test/unit/<name>_unittest.cc`. The file is found by wildcard (`TEST_SRC` in `src/test/Makefile`).
+- Add a `<name>_unittest_SRC` entry to `src/test/Makefile`. It lists the production `.c` files under test (`$(USER_DIR)` is `src/main`) and any support `.c` in `src/test/unit` (`<name>_test_support.c`). It can be empty when the test needs no production `.c` file.
+- Add `_DEFINES`, `_INCLUDE_DIRS`, `_CFLAGS` or `_LDFLAGS` only when the test needs them.
+- `#include "platform.h"` in a unit test resolves to `src/test/unit/platform.h`, a test shim, because `-Iunit` comes before `-I../main`.
+- The Makefile defines `UNIT_TEST` for every unit test build and uses `clang` and `clang++` by default.
+- Unit tests build with `-Wall -Wextra -Werror`: `.cc` files with `-std=gnu++11`, `.c` files with `-std=gnu99`. A warning fails the build, and C++ features newer than C++11 are unavailable.
+- Run `make clean_test && make test`. CI runs the same command.
+- Run one unit test from `src/test`: `make test_<name>_unittest`. The repository root has rules only for `test` and `junittest`.
+- Run all unit tests, not only the test for your file (see Stub Implementation Patterns).
+
+---
+
+## Limits
+
+- Name each limit in the module header (`<MODULE>_<NAME>_MIN`, `_MAX`, `_SECONDS`) and use the name in the unit test.
+- Pin the value of the name with `static_assert` in the `.cc` unit test (the `.c` files build as `gnu99`), so a change of the limit fails the build until the test is reviewed:
+
+```cpp
+static_assert(MODULE_VALUE_MIN == 200, "slowest allowed value is 2 m/s");
+```
+
+- Test each limit with one value at the limit (accepted) and one value just past it (clamped or rejected).
+- A guard or counter that no real input can reach is dead code: remove it. A guard that real input can reach needs a unit test that reaches it.
 
 ---
 
@@ -65,7 +99,7 @@ EXPECT_EQ(itemCount, 5);
 
 ### Pattern: Fake Time Management
 
-For scheduler-based or timing-sensitive tests:
+For scheduler-based or timing-sensitive tests. About a third of the unit tests stub `micros()` (25 return `uint32_t`, 3 return `timeUs_t`, which is 32-bit unless `USE_64BIT_TIME` is set); the helper names differ per file:
 
 ```cpp
 // Global fake time variable (at file scope in extern "C")
@@ -103,6 +137,23 @@ TEST(MyTest, TimingSensitive) {
 }
 ```
 
+### Pattern: Fixtures
+
+When several tests share setup, use a `TEST_F` fixture and reset state in `SetUp()`. The suite has 421 `TEST_F` cases against 491 `TEST` cases:
+
+```cpp
+class ModuleStateTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        memset(&moduleState, 0, sizeof(moduleState));
+    }
+};
+
+TEST_F(ModuleStateTest, BehaviorWhenX) {
+    // runs from the state SetUp() made
+}
+```
+
 ### Pattern: Struct Initialization
 
 Always explicitly initialize structs to prevent undefined behavior:
@@ -123,6 +174,10 @@ myStruct_t config;  // Undefined!
 
 ## Stub Implementation Patterns
 
+- A unit test links the real `.c` files of the code it tests and the modules it needs. It replaces each remaining function the code under test calls with a stub, defined in `extern "C"` in the test file. A function that the test links is never also stubbed.
+- When you add a call to code that unit tests link, other unit tests can fail to link because they have no stub for it. Run all unit tests.
+- Do not stub a peripheral or register to a value or timing that real hardware cannot produce.
+
 ### Simple Function Stubs
 
 ```cpp
@@ -141,36 +196,30 @@ void stubGetMode(mode_t *modeOut) {
     }
 }
 
-// Allocation stub
+// Allocation stub (needs #include <stdlib.h>; no existing unit test uses one, add it only when the code under test allocates)
 void* stubAlloc(size_t size) { 
     return malloc(size);  // Let malloc fail naturally if needed
 }
 ```
 
-### Conditional/Global Stubs
+### Controllable Stubs
 
 ```cpp
 // Define at file scope in extern "C"
-static bool g_stubEnabled = true;
+static uint32_t g_stubValue = 42;
 
 uint32_t getValue(void) {
-    if (g_stubEnabled) {
-        return 42;  // Value for testing
-    }
-    return realGetValue();  // Fallback
+    return g_stubValue;  // The test sets the case it needs
 }
 
 // In test:
-TEST(MyTest, WithStub) {
-    g_stubEnabled = true;
-    EXPECT_EQ(getValue(), 42);
-}
-
-TEST(MyTest, WithoutStub) {
-    g_stubEnabled = false;
-    EXPECT_NE(getValue(), 42);
+TEST(MyTest, UsesStubValue) {
+    g_stubValue = 42;
+    EXPECT_EQ(moduleUnderTestResult(), 42);
 }
 ```
+
+Define each function once: either the test links the real module, or the test defines the stub. A stub cannot fall back to the real function.
 
 ---
 
@@ -185,7 +234,7 @@ TEST(MyTest, WithoutStub) {
 
 extern "C" {
     #include "platform.h"
-    #include "target.h"
+    #include "target.h"  // only when the test needs it
     
     // Module under test
     #include "path/to/module.h"
@@ -234,7 +283,7 @@ TEST(ComponentName, BehaviorWhenY) {
 
 ## Common Pitfalls and Solutions
 
-### Pitfall: Exact Value Assertions Break on Filter Changes
+### Pitfall: Exact Values From Code Output Break on Filter Changes
 
 ```cpp
 // ❌ BAD — Breaks when Kalman filter tuning changes
@@ -258,6 +307,8 @@ TEST(SensorTest, RespondsToInput) {
     EXPECT_NEAR(updated, 1000, 50);  // Within reasonable tolerance
 }
 ```
+
+Exact values are correct when the specification defines them (protocol bytes, limits, counts).
 
 ### Pitfall: Uninitialized Test Variables
 
@@ -345,41 +396,25 @@ voltage = testVoltage * kVoltScale;
 
 ---
 
-## GHST Telemetry Test Pattern (Advanced)
+## Scheduler-Driven Tests
 
-For tests needing scheduler-driven frame rotation:
+For code that acts on a schedule, advance the fake time in steps, run the task and check the output. Stop at a try limit, so a missing output fails the test instead of hanging:
 
 ```cpp
-// Global fake time
-static uint32_t fakeMicros = 0;
-void resetFakeMicros(void) { fakeMicros = 0; }
-void testAdvanceMicros(uint32_t delta) { fakeMicros += delta; }
-
-// Scheduler driver helper
-static bool driveGhstUntilTx(int maxTries) {
+static bool runTaskUntilOutput(int maxTries) {
     for (int i = 0; i < maxTries; ++i) {
-        testAdvanceMicros(50000);  // Send frames at 50ms intervals
-        processGhst();
-        if (ghstGetTelemetryBufLen() > 0) {
-            return true;  // Frame transmitted
+        testAdvanceMicros(50000);  // 50 ms per step
+        runTask();                 // the scheduled function under test
+        if (outputReady()) {
+            return true;
         }
     }
-    return false;  // No frame after max tries
+    return false;
 }
 
-TEST(TelemetryGhst, Battery) {
+TEST(ModuleName, ProducesOutput) {
     resetFakeMicros();
-    
-    // Initialize
-    rxRuntimeConfig_t rxState;
-    ASSERT_TRUE(ghstRxInit(rxConfig(), &rxState));
-    
-    // Drive scheduler until battery frame appears
-    ASSERT_TRUE(driveGhstUntilTx(10));
-    
-    // Verify frame
-    uint8_t *buf = ghstGetTelemetryBuf();
-    EXPECT_EQ(buf[0], GHST_DL_PACK_STAT);
+    ASSERT_TRUE(runTaskUntilOutput(8));
 }
 ```
 
@@ -412,7 +447,7 @@ Use this template for new test files:
 
 extern "C" {
     #include "platform.h"
-    #include "target.h"
+    #include "target.h"  // only when the test needs it
     
     #include "module/under/test.h"
     
@@ -432,23 +467,27 @@ extern "C" {
 
 - [ ] Test name clearly describes **behavior** tested (`TestAddsWhenConditionMet` not `Test1`)
 - [ ] Each test is completely independent (reset all state at start)
-- [ ] Assertions are behavioral, not exact magic numbers
+- [ ] Expected values come from the specification; tuning-dependent results use behavioral assertions or a tolerance
+- [ ] A bug fix has a unit test that fails without the fix, where this is possible
+- [ ] Each limit has an at-limit and a past-limit unit test, and a `static_assert` that pins its value
 - [ ] All structs are explicitly zero-initialized
-- [ ] Stubs provided for all external dependencies
+- [ ] Stubs provided for every external function that the test does not link
 - [ ] Test isolation infrastructure used (fake time, flags, etc.)
 - [ ] Type casts are explicit for bit operations
 - [ ] Magic numbers extracted to named constants
-- [ ] Test file header is present with copyright
+- [ ] Test file header is present with the license text
 - [ ] Code follows existing test patterns in codebase
-- [ ] No warnings on compilation
-- [ ] All tests pass when run: `make clean_test && make test .`
+- [ ] No warnings on compilation (the build uses `-Werror`)
+- [ ] No unit test is left `DISABLED_`; a disabled test verifies nothing
+- [ ] All tests pass when run: `make clean_test && make test`
+- [ ] The change states what the unit tests cannot verify
 
 ---
 
 ## When a Test Fails in CI
 
 1. **Check assertions first** — Are they behavioral or exact values?
-   - Exact values: Consider relaxing to `EXPECT_NEAR()` with tolerance
+   - Exact values: check the value against the specification. Use `EXPECT_NEAR()` only when the result depends on tuning. Never relax an assertion only to make it pass
    - Behavioral: Verify test isolation (state reset properly)
 
 2. **Check initialization** — All structs must be explicitly zero-initialized
@@ -462,15 +501,14 @@ extern "C" {
    - Add stub function to test file
 
 5. **Check build environment** — Some tests may be platform-specific
-   - CI runs on Ubuntu with clang
-   - May need `#ifdef` guards for platform-specific code
+   - Reproduce with `make clean_test && make test`
 
 ---
 
 ## References
 
 - GTest documentation: https://google.github.io/googletest/
-- EmuFlight test execution: `make clean_test && make test .`
+- EmuFlight test execution: `make clean_test && make test`
 - When adding new tests: Follow pattern from existing tests in same file
 - For questions: Check `src/test/unit/*.cc` for working examples
 
