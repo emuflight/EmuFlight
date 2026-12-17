@@ -468,10 +468,10 @@ extern "C" {
 - [ ] Test name clearly describes **behavior** tested (`TestAddsWhenConditionMet` not `Test1`)
 - [ ] Each test is completely independent (reset all state at start)
 - [ ] Expected values come from the specification; tuning-dependent results use behavioral assertions or a tolerance
-- [ ] A bug fix has a unit test that fails without the fix
+- [ ] A bug fix has a unit test that fails without the fix, where this is possible
 - [ ] Each limit has an at-limit and a past-limit unit test, and a `static_assert` that pins its value
 - [ ] All structs are explicitly zero-initialized
-- [ ] Stubs provided for all external dependencies
+- [ ] Stubs provided for every external function that the test does not link
 - [ ] Test isolation infrastructure used (fake time, flags, etc.)
 - [ ] Type casts are explicit for bit operations
 - [ ] Magic numbers extracted to named constants
