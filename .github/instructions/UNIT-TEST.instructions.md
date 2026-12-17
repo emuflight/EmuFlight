@@ -475,7 +475,7 @@ extern "C" {
 - [ ] Test isolation infrastructure used (fake time, flags, etc.)
 - [ ] Type casts are explicit for bit operations
 - [ ] Magic numbers extracted to named constants
-- [ ] Test file header is present with copyright
+- [ ] Test file header is present with the license text
 - [ ] Code follows existing test patterns in codebase
 - [ ] No warnings on compilation (the build uses `-Werror`)
 - [ ] No unit test is left `DISABLED_`; a disabled test verifies nothing
