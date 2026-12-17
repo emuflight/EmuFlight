@@ -90,12 +90,9 @@ static bool newGPSData = false;
 rescueState_s rescueState;
 
 /*
- If we have new GPS data, update home heading
- if possible and applicable.
+ Flag new GPS data for the rescue state machine. The home point is set at arming, not here.
 */
 void rescueNewGpsData(void) {
-    if (!ARMING_FLAG(ARMED))
-        GPS_reset_home_position();
     newGPSData = true;
 }
 
@@ -286,7 +283,10 @@ void rescueStop() {
 void idleTasks() {
     // Do not calculate any of the idle task values when we are not flying
     if (!ARMING_FLAG(ARMED)) {
-        rescueState.sensor.maxAltitude = 0;
+        // with gps_set_home_point_once the first home point stays, so the highest altitude seen stays until power-off
+        if (!gpsConfig()->gps_set_home_point_once) {
+            rescueState.sensor.maxAltitude = 0;
+        }
         rescueState.sensor.maxDistanceToHome = 0;
         return;
     }

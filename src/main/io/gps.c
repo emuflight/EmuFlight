@@ -903,6 +903,13 @@ static void updateGpsIndicator(timeUs_t currentTimeUs) {
     }
 }
 
+// With gps_set_home_point_once off the home point is dropped between arms, with or without a fix.
+void GPS_drop_home_while_disarmed(void) {
+    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once) {
+        DISABLE_STATE(GPS_FIX_HOME);
+    }
+}
+
 void gpsUpdate(timeUs_t currentTimeUs) {
     static bool providerKnown = false;
     static gpsProvider_e providerInUse;
@@ -953,6 +960,7 @@ void gpsUpdate(timeUs_t currentTimeUs) {
     if (sensors(SENSOR_GPS)) {
         updateGpsIndicator(currentTimeUs);
     }
+    GPS_drop_home_while_disarmed();
 #if defined(USE_GPS_RESCUE)
     if (gpsRescueIsConfigured()) {
         updateGPSRescueState();
@@ -2172,14 +2180,9 @@ static void GPS_calc_velocity(void) {
 }
 
 void onGpsNewData(void) {
-    // navigation updates need more than the fixed floor, whatever minimum the arming gate uses
-    if (!(STATE(GPS_FIX) && gpsSol.numSat > GPS_MIN_SAT_COUNT)) {
+    if (!STATE(GPS_FIX)) {
         return;
     }
-    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
-        DISABLE_STATE(GPS_FIX_HOME);
-    if (!STATE(GPS_FIX_HOME) && ARMING_FLAG(ARMED))
-        GPS_reset_home_position();
     // Apply moving average filter to GPS data
 #if defined(GPS_FILTERING)
     GPS_filter_index = (GPS_filter_index + 1) % GPS_FILTER_VECTOR_LENGTH;

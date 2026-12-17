@@ -297,3 +297,22 @@ TEST(GpsRescueConfigTest, MinSatsDefaultIsEight)
     pgResetAll();
     EXPECT_EQ(EXPECTED_DEFAULT_MIN_SATS, gpsRescueConfig()->minSats);
 }
+
+// The first home point stays until power-off with gps_set_home_point_once, so the highest altitude seen stays too.
+TEST(GpsRescueHomeTest, MaxAltitudeStaysWhileDisarmedWhenTheFirstHomeIsKept)
+{
+    DISABLE_ARMING_FLAG(ARMED);
+    gpsConfigMutable()->gps_set_home_point_once = true;
+    rescueState.sensor.maxAltitude = 5000;
+    idleTasks();
+    EXPECT_EQ(5000, rescueState.sensor.maxAltitude);
+}
+
+TEST(GpsRescueHomeTest, MaxAltitudeResetsWhileDisarmedWhenHomeIsNotKept)
+{
+    DISABLE_ARMING_FLAG(ARMED);
+    gpsConfigMutable()->gps_set_home_point_once = false;
+    rescueState.sensor.maxAltitude = 5000;
+    idleTasks();
+    EXPECT_EQ(0, rescueState.sensor.maxAltitude);
+}
