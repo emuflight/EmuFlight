@@ -886,11 +886,37 @@ void gpsInitHardware(void) {
     }
 }
 
+// Satellites needed for a usable solution: the rescue setting, or the fixed floor in builds without rescue.
+uint8_t gnssGetMinSats(void) {
+#ifdef USE_GPS_RESCUE
+    return gpsRescueConfig()->minSats;
+#else
+    return GPS_MIN_SAT_COUNT;
+#endif
+}
+
+// The GPS arming requirement when a rescue is configured: no minimum, a fix with enough satellites, a first arm already done, or the crash-flip switch
+bool gpsRescueArmingAllowed(bool crashFlipActive) {
+#ifdef USE_GPS_RESCUE
+    return !gpsRescueConfig()->minSats || (STATE(GPS_FIX) && gpsSol.numSat >= gnssGetMinSats()) || ARMING_FLAG(WAS_EVER_ARMED) || crashFlipActive;
+#else
+    UNUSED(crashFlipActive);
+    return true;
+#endif
+}
+
 static void updateGpsIndicator(timeUs_t currentTimeUs) {
     static uint32_t GPSLEDTime;
-    if ((int32_t)(currentTimeUs - GPSLEDTime) >= 0 && (gpsSol.numSat >= 5)) {
+    if ((int32_t)(currentTimeUs - GPSLEDTime) >= 0 && STATE(GPS_FIX) && (gpsSol.numSat >= gnssGetMinSats())) {
         GPSLEDTime = currentTimeUs + 150000;
         LED1_TOGGLE;
+    }
+}
+
+// With gps_set_home_point_once off the home point is dropped between arms, with or without a fix.
+void GPS_drop_home_while_disarmed(void) {
+    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once) {
+        DISABLE_STATE(GPS_FIX_HOME);
     }
 }
 
@@ -944,6 +970,7 @@ void gpsUpdate(timeUs_t currentTimeUs) {
     if (sensors(SENSOR_GPS)) {
         updateGpsIndicator(currentTimeUs);
     }
+    GPS_drop_home_while_disarmed();
 #if defined(USE_GPS_RESCUE)
     if (gpsRescueIsConfigured()) {
         updateGPSRescueState();
@@ -2104,7 +2131,7 @@ void GPS_reset_home_position(void) {
     if (STATE(GPS_FIX_HOME) && gpsConfig()->gps_set_home_point_once) {
         return;
     }
-    if (STATE(GPS_FIX) && gpsSol.numSat >= 5) {
+    if (STATE(GPS_FIX) && gpsSol.numSat >= gnssGetMinSats()) {
         GPS_home[LAT] = gpsSol.llh.lat;
         GPS_home[LON] = gpsSol.llh.lon;
         GPS_calc_longitude_scaling(gpsSol.llh.lat); // need an initial value for distance and bearing calc
@@ -2147,7 +2174,8 @@ static void GPS_calc_velocity(void) {
     static int16_t speed_old[2] = { 0, 0 };
     static int32_t last_coord[2] = { 0, 0 };
     static uint8_t init = 0;
-    if (init) {
+    // two position frames handled in one millisecond give dTnav 0
+    if (init && dTnav > 0.0f) {
         float tmp = 1.0f / dTnav;
         actual_speed[GPS_X] = (float)(gpsSol.llh.lon - last_coord[LON]) * GPS_scaleLonDown * tmp;
         actual_speed[GPS_Y] = (float)(gpsSol.llh.lat - last_coord[LAT]) * tmp;
@@ -2162,13 +2190,9 @@ static void GPS_calc_velocity(void) {
 }
 
 void onGpsNewData(void) {
-    if (!(STATE(GPS_FIX) && gpsSol.numSat >= 5)) {
+    if (!STATE(GPS_FIX)) {
         return;
     }
-    if (!ARMING_FLAG(ARMED) && !gpsConfig()->gps_set_home_point_once)
-        DISABLE_STATE(GPS_FIX_HOME);
-    if (!STATE(GPS_FIX_HOME) && ARMING_FLAG(ARMED))
-        GPS_reset_home_position();
     // Apply moving average filter to GPS data
 #if defined(GPS_FILTERING)
     GPS_filter_index = (GPS_filter_index + 1) % GPS_FILTER_VECTOR_LENGTH;
