@@ -79,6 +79,13 @@ static void startFreshRescue(void)
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_ON;
     gpsRescueConfigMutable()->throttleMin = 1200; // the hover throttle is clamped to these; each test sets them itself
     gpsRescueConfigMutable()->throttleMax = 1600;
+    // Non-zero gains: with zero gains the controller adds nothing, so a test could pass with the guard removed.
+    gpsRescueConfigMutable()->throttleP = 150;
+    gpsRescueConfigMutable()->throttleI = 20;
+    gpsRescueConfigMutable()->throttleD = 50;
+    gpsRescueConfigMutable()->velP = 80;
+    gpsRescueConfigMutable()->velI = 20;
+    gpsRescueConfigMutable()->velD = 15;
     testRescueSetCrashRecovery(false);
     targetSpeed = CRUISE_SPEED;
     ENABLE_STATE(GPS_FIX);
