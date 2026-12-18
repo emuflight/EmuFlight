@@ -60,11 +60,15 @@ void testRescueSetCrashRecovery(bool active)
 }
 
 bool crashRecoveryModeActive(void) { return testCrashRecovery; }
-bool failsafeIsActive(void) { return false; }
+static bool testFailsafe;
+static int testDisarmCount;
+
+void testRescueSetFailsafe(bool active) { testFailsafe = active; }
+int testRescueDisarmCount(void) { return testDisarmCount; }
+bool failsafeIsActive(void) { return testFailsafe; }
 bool isAltitudeOffset(void) { return true; }
 int32_t getEstimatedAltitude(void) { return 0; }
-void GPS_reset_home_position(void) {}
-void disarm(void) {}
+void disarm(void) { testDisarmCount++; }
 
 // Unused by the sanity checks and the sensor update: the linker needs them.
 int16_t debug[DEBUG16_VALUE_COUNT];
@@ -74,6 +78,7 @@ float rcCommand[4];
 rxConfig_t rxConfig_System;
 rcControlsConfig_t rcControlsConfig_System;
 failsafeConfig_t failsafeConfig_System;
+gpsConfig_t gpsConfig_System;
 
 bool isModeActivationConditionPresent(boxId_e boxId) { (void)boxId; return false; }
 float getCosTiltAngle(void) { return 1.0f; }
