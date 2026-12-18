@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-17 | Commit: `4cffb8b68` | Firmware: `0.5.0` | MSP: `1.55.2`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-18 | Commit: `34f99d60e` | Firmware: `0.5.0` | MSP: `1.55.3`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
