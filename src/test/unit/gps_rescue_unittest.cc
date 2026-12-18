@@ -77,6 +77,8 @@ static void startFreshRescue(void)
 {
     gpsRescueConfigMutable()->minSats = MIN_SATS;
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_ON;
+    gpsRescueConfigMutable()->throttleMin = 1200; // the hover throttle is clamped to these; each test sets them itself
+    gpsRescueConfigMutable()->throttleMax = 1600;
     testRescueSetCrashRecovery(false);
     targetSpeed = CRUISE_SPEED;
     ENABLE_STATE(GPS_FIX);
