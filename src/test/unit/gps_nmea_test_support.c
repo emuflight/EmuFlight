@@ -20,6 +20,11 @@
 
 #include "io/gps.c"
 
+// Rescue setting storage: only the minimum satellite count is read, the rescue code is not linked.
+gpsRescueConfig_t gpsRescueConfig_System = {0};
+
+void rescueNewGpsData(void) {}
+
 // Clock stub: the parser reads millis() to age the last GSA fix mode.
 static uint32_t testMillis;
 
@@ -40,6 +45,10 @@ void testGpsNmeaReset(void)
     gpsNewFrameNMEA('\r');
     gpsNewFrameNMEA('$');
     DISABLE_STATE(GPS_FIX);
+    DISABLE_STATE(GPS_FIX_HOME);
+    memset(GPS_home, 0, sizeof(GPS_home));
+    gpsRescueConfigMutable()->minSats = 0;
+    gpsConfigMutable()->gps_set_home_point_once = false;
     nmeaFixMode = NMEA_FIX_MODE_UNKNOWN;
     nmeaFixModeTimeMs = 0;
     testMillis = 0;
