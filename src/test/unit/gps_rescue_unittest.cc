@@ -316,3 +316,60 @@ TEST(GpsRescueHomeTest, MaxAltitudeResetsWhileDisarmedWhenHomeIsNotKept)
     idleTasks();
     EXPECT_EQ(0, rescueState.sensor.maxAltitude);
 }
+
+// A rescue that starts without a home point cannot fly back. The sanity check disarms; with it off the aircraft holds level.
+static void startRescueWithHome(bool homeSet)
+{
+    startFreshRescue();
+    ENABLE_ARMING_FLAG(ARMED);
+    ENABLE_FLIGHT_MODE(GPS_RESCUE_MODE);
+    if (homeSet) {
+        ENABLE_STATE(GPS_FIX_HOME);
+    } else {
+        DISABLE_STATE(GPS_FIX_HOME);
+    }
+    rescueState.sensor.distanceToHome = 500;
+    rescueState.intent.targetAltitude = 9999;
+    rescueState.intent.targetGroundspeed = 1234;
+    rescueState.intent.maxAngleDeg = 30;
+}
+
+static void endRescue(void)
+{
+    DISABLE_FLIGHT_MODE(GPS_RESCUE_MODE);
+    DISABLE_ARMING_FLAG(ARMED);
+    DISABLE_STATE(GPS_FIX_HOME);
+}
+
+TEST(GpsRescueHomeTest, NoHomePointAbortsTheRescueWhenSanityChecksAreOn)
+{
+    startRescueWithHome(false);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_NO_HOME_POINT, rescueState.failure);
+    EXPECT_EQ(RESCUE_ABORT, rescueState.phase);
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointHoldsLevelWhenSanityChecksAreOff)
+{
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_NO_HOME_POINT, rescueState.failure);
+    EXPECT_EQ(RESCUE_INITIALIZE, rescueState.phase);
+    EXPECT_EQ(0, rescueState.intent.targetGroundspeed);
+    EXPECT_EQ(rescueState.sensor.currentAltitude, rescueState.intent.targetAltitude);
+    EXPECT_NE(9999, rescueState.intent.targetAltitude);
+    EXPECT_EQ(0, rescueState.intent.maxAngleDeg);
+    EXPECT_FALSE(rescueState.intent.crosstrack);
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, RescueWithAHomePointStartsAndStaysHealthy)
+{
+    startRescueWithHome(true);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
+    EXPECT_EQ(RESCUE_ATTAIN_ALT, rescueState.phase);
+    endRescue();
+}

@@ -736,7 +736,7 @@ TEST_F(GpsNmeaTest, ClearProviderDataClearsTheDopValuesAndTheSatelliteTable)
     EXPECT_EQ(0, GPS_svinfo_cno[11]);
 }
 
-// Settings of the 0 to 50 CLI range: 0 disables the minimum, then the below-floor, default, BF default and maximum values.
+// Settings of the 0 to 50 CLI range: 0 disables the minimum, then the below-floor, default and maximum values.
 static const uint8_t minSatsSettings[] = {0, GPS_MIN_SAT_COUNT, 5, 8, 50};
 enum { TEST_MIN_SATS = 6, TEST_BELOW_MIN_SATS = TEST_MIN_SATS - 1 };
 

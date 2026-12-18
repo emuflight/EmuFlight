@@ -70,7 +70,8 @@ typedef enum {
     RESCUE_HEALTHY,
     RESCUE_FLYAWAY,
     RESCUE_CRASH_DETECTED,
-    RESCUE_TOO_CLOSE
+    RESCUE_TOO_CLOSE,
+    RESCUE_NO_HOME_POINT
 } rescueFailureState_e;
 
 typedef struct {

@@ -115,6 +115,17 @@ void updateGPSRescueState(void) {
         if (hoverThrottle == 0) { //no actual throttle data yet, let's use the default.
             hoverThrottle = gpsRescueConfig()->throttleHover;
         }
+        if (!STATE(GPS_FIX_HOME)) {
+            // No home point was set at arming. The sanity check disarms; with it off, or for a rescue switch outside a
+            // failsafe, hold level where the aircraft is, as there is nothing to fly back to.
+            rescueState.failure = RESCUE_NO_HOME_POINT;
+            rescueState.intent.targetGroundspeed = 0;
+            rescueState.intent.targetAltitude = rescueState.sensor.currentAltitude;
+            rescueState.intent.crosstrack = false;
+            rescueState.intent.minAngleDeg = 0;
+            rescueState.intent.maxAngleDeg = 0;
+            break;
+        }
         // Minimum distance detection (100m).  Disarm regardless of sanity check configuration.  Rescue too close is never a good idea.
         if (rescueState.sensor.distanceToHome < 100) {
             // Never allow rescue mode to engage as a failsafe within 100 meters or when disarmed.
