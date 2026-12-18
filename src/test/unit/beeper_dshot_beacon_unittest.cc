@@ -250,6 +250,22 @@ TEST(BeeperNameTest, CrashFlipUsesAnUnderscore)
     EXPECT_TRUE(found);
 }
 
+// Betaflight 4.5-maintenance and the Configurator use the name CAM_CONNECTION_CLOSE.
+TEST(BeeperNameTest, CamConnectionCloseMatchesBetaflightSpelling)
+{
+    bool found = false;
+    for (int i = 0; i < beeperTableEntryCount(); i++) {
+        const char *name = beeperNameForTableIndex(i);
+        if (name && strcmp(name, "CAM_CONNECTION_CLOSE") == 0) {
+            found = true;
+            EXPECT_EQ(BEEPER_CAM_CONNECTION_CLOSE, beeperModeForTableIndex(i));
+        }
+        // adversarial: the old EF spelling must not be accepted as a name
+        EXPECT_NE(0, name ? strcmp(name, "CAM_CONNECTION_CLOSED") : 1) << "old EF spelling is back";
+    }
+    EXPECT_TRUE(found);
+}
+
 // Betaflight 4.5 has ARMING_GPS_NO_FIX after RC_SMOOTHING_INIT_FAIL and before ALL (enum 24, flag bit 23).
 // Existing stored beeper_off_flags bits 0 to 22 must keep their meaning.
 TEST(BeeperNameTest, ArmingGpsNoFixIsListedWithTheBetaflightBit)
@@ -270,7 +286,7 @@ TEST(BeeperNameTest, StoredBitsDoNotMove)
 {
     const struct { const char *name; unsigned bit; } expected[] = {
         {"GYRO_CALIBRATED", 0}, {"ARMING", 4}, {"ARMING_GPS_FIX", 5}, {"BAT_CRIT_LOW", 6},
-        {"CRASH_FLIP", 19}, {"CAM_CONNECTION_CLOSED", 21}, {"RC_SMOOTHING_INIT_FAIL", 22},
+        {"CRASH_FLIP", 19}, {"CAM_CONNECTION_CLOSE", 21}, {"RC_SMOOTHING_INIT_FAIL", 22},
     };
     for (const auto &e : expected) {
         bool found = false;
