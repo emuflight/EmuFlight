@@ -440,6 +440,8 @@ TEST(GpsRescueHomeTest, NoHomePointKeepsTheHoverThrottleWithNewDataAndAltitudeHi
     startRescueWithHome(false);
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
     for (int i = 0; i < 3; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
         rescueNewGpsData();
         updateGPSRescueState();
         EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle()) << "update " << i;
@@ -475,7 +477,10 @@ TEST(GpsRescueHomeTest, NoHomePointOutputsSurviveALaterFailureAndCrashRecovery)
         EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle()) << "second " << i;
     }
     EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
+    gpsSol.numSat = HEALTHY_SATS; // a healthy count lets the crash failure stand; the flyaway counter only counts down
     testRescueSetCrashRecovery(true);
+    nowUs += SECOND_US;
+    testRescueSetMicros(nowUs);
     rescueNewGpsData();
     updateGPSRescueState();
     EXPECT_EQ(RESCUE_CRASH_DETECTED, rescueState.failure);
