@@ -209,7 +209,8 @@ void updateGPSRescueState(void) {
         break;
     }
     performSanityChecks();
-    if (rescueState.phase != RESCUE_IDLE) {
+    // Without a home point the outputs set at initialization stay: the controller would add its stored altitude history
+    if (rescueState.phase != RESCUE_IDLE && rescueState.failure != RESCUE_NO_HOME_POINT) {
         rescueAttainPosition();
     }
     newGPSData = false;

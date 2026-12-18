@@ -421,3 +421,27 @@ TEST(GpsRescueHomeTest, FailsafeOnlySanityChecksAbortOnlyDuringAFailsafe)
     testRescueSetFailsafe(false);
     endRescue();
 }
+
+TEST(GpsRescueHomeTest, NoHomePointKeepsTheHoverThrottleWithNewDataAndAltitudeHistory)
+{
+    startRescueWithHome(true);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    hoverThrottle = 1280;
+    // A rescue with home and an altitude error leaves integral and previous-error history in the controller.
+    rescueState.intent.targetAltitude = 4000;
+    rescueState.intent.targetGroundspeed = 0;
+    for (int i = 0; i < 5; i++) {
+        rescueNewGpsData();
+        updateGPSRescueState();
+    }
+    endRescue();
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    for (int i = 0; i < 3; i++) {
+        rescueNewGpsData();
+        updateGPSRescueState();
+        EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle()) << "update " << i;
+        EXPECT_EQ(0, gpsRescueAngle[AI_PITCH]);
+    }
+    endRescue();
+}
