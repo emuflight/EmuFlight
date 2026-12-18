@@ -75,12 +75,9 @@ typedef struct ptnFilter_s {
 
 typedef enum {
     FILTER_PT1 = 0,
-    FILTER_SVF,      // replaces FILTER_BIQUAD at index 1 — same EEPROM value, CLI string renamed to "SVF"
     FILTER_PT2,
     FILTER_PT3,
-    FILTER_PT4,
 } lowpassFilterType_e;
-#define FILTER_BIQUAD FILTER_SVF  // backwards-compat alias for EF-specific code
 
 typedef enum {
     FILTER_LPF,    // 2nd order Butterworth section
