@@ -431,6 +431,8 @@ TEST(GpsRescueHomeTest, NoHomePointKeepsTheHoverThrottleWithNewDataAndAltitudeHi
     rescueState.intent.targetAltitude = 4000;
     rescueState.intent.targetGroundspeed = 0;
     for (int i = 0; i < 5; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
         rescueNewGpsData();
         updateGPSRescueState();
     }
@@ -454,6 +456,8 @@ TEST(GpsRescueHomeTest, NoHomePointOutputsSurviveALaterFailureAndCrashRecovery)
     rescueState.intent.targetAltitude = 4000;
     rescueState.intent.targetGroundspeed = 0;
     for (int i = 0; i < 5; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
         rescueNewGpsData();
         updateGPSRescueState();
     }
@@ -461,7 +465,7 @@ TEST(GpsRescueHomeTest, NoHomePointOutputsSurviveALaterFailureAndCrashRecovery)
     startRescueWithHome(false);
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
     gpsSol.numSat = LOW_SATS;
-    DISABLE_STATE(GPS_FIX);
+    ENABLE_STATE(GPS_FIX); // a valid fix with a count below the minimum, the normal low-satellite path
     // After the fifth low-satellite second the failure changes from no home to flyaway
     for (int i = 0; i < GPS_RESCUE_LOW_SAT_SECONDS + 2; i++) {
         nowUs += SECOND_US;
