@@ -358,7 +358,7 @@ void beeperWarningBeeps(uint8_t beepCount) {
 static void beeperGpsStatus(void) {
     if (!(beeperConfigMutable()->beeper_off_flags & BEEPER_GET_FLAG(BEEPER_GPS_STATUS))) {
         // if GPS fix then beep out number of satellites
-        if (STATE(GPS_FIX) && gpsSol.numSat >= 5) {
+        if (STATE(GPS_FIX) && gpsSol.numSat > GPS_MIN_SAT_COUNT) {
             uint8_t i = 0;
             do {
                 beep_multiBeeps[i++] = 5;
