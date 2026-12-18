@@ -819,6 +819,7 @@ gps_nmea_unittest_SRC := \
 
 gps_nmea_unittest_DEFINES := \
 		USE_GPS_NMEA \
+        USE_GPS_RESCUE \
 		USE_RTC_TIME
 
 # Compile the whole GPS translation unit, keep only the NMEA parser paths.
