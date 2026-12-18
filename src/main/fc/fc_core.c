@@ -231,8 +231,8 @@ void updateArmingStatus(void) {
             }
         }
 #ifdef USE_GPS_RESCUE
-        if (isModeActivationConditionPresent(BOXGPSRESCUE)) {
-            if (!gpsRescueConfig()->minSats || STATE(GPS_FIX_HOME) || ARMING_FLAG(WAS_EVER_ARMED)) {
+        if (gpsRescueIsConfigured()) {
+            if (gpsRescueArmingAllowed(IS_RC_MODE_ACTIVE(BOXFLIPOVERAFTERCRASH))) {
                 unsetArmingDisabled(ARMING_DISABLED_GPS);
             } else {
                 setArmingDisabled(ARMING_DISABLED_GPS);
@@ -351,7 +351,8 @@ void tryArm(void) {
         //beep to indicate arming
 #ifdef USE_GPS
         if (feature(FEATURE_GPS)) {
-            if (STATE(GPS_FIX) && gpsSol.numSat >= 5) {
+            GPS_reset_home_position();
+            if (STATE(GPS_FIX) && gpsSol.numSat >= gnssGetMinSats()) {
                 beeper(BEEPER_ARMING_GPS_FIX);
             } else {
                 beeper(BEEPER_ARMING_GPS_NO_FIX);

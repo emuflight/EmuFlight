@@ -28,6 +28,7 @@ extern "C" {
 #include "common/gps_conversion.h"
 #include "common/time.h"
 #include "fc/runtime_config.h"
+#include "flight/gps_rescue.h"
 #include "io/gps.h"
 
 void testGpsNmeaReset(void);
@@ -734,3 +735,136 @@ TEST_F(GpsNmeaTest, ClearProviderDataClearsTheDopValuesAndTheSatelliteTable)
     EXPECT_EQ(0, GPS_svinfo_svid[3]);
     EXPECT_EQ(0, GPS_svinfo_cno[11]);
 }
+
+// Settings of the 0 to 50 CLI range: 0 disables the minimum, then the below-floor, default and maximum values.
+static const uint8_t minSatsSettings[] = {0, GPS_MIN_SAT_COUNT, 5, 8, 50};
+enum { TEST_MIN_SATS = 6, TEST_BELOW_MIN_SATS = TEST_MIN_SATS - 1 };
+
+// Arming, home point, LED and arming beep read this count.
+TEST_F(GpsNmeaTest, MinSatsFollowsTheRescueSetting)
+{
+    for (uint8_t value : minSatsSettings) {
+        gpsRescueConfigMutable()->minSats = value;
+        EXPECT_EQ(value, gnssGetMinSats());
+    }
+}
+
+TEST_F(GpsNmeaTest, HomePointNeedsTheConfiguredSatelliteCount)
+{
+    gpsSol.llh.lat = 481173000;
+    gpsSol.llh.lon = 115166666;
+    ENABLE_STATE(GPS_FIX);
+    gpsRescueConfigMutable()->minSats = TEST_MIN_SATS;
+    gpsSol.numSat = TEST_BELOW_MIN_SATS;
+    GPS_reset_home_position();
+    EXPECT_FALSE(STATE(GPS_FIX_HOME));
+    gpsSol.numSat = TEST_MIN_SATS;
+    GPS_reset_home_position();
+    EXPECT_TRUE(STATE(GPS_FIX_HOME));
+}
+
+// The home point is dropped between arms without a fix, unless the first one is kept (as the reference firmware does).
+TEST_F(GpsNmeaTest, HomeIsDroppedWhileDisarmedWithoutAFix)
+{
+    gpsConfigMutable()->gps_set_home_point_once = false;
+    ENABLE_STATE(GPS_FIX_HOME);
+    DISABLE_STATE(GPS_FIX);
+    gpsSol.numSat = 0;
+    GPS_drop_home_while_disarmed();
+    EXPECT_FALSE(STATE(GPS_FIX_HOME));
+}
+
+TEST_F(GpsNmeaTest, FirstHomeStaysWhileDisarmedWhenKept)
+{
+    gpsConfigMutable()->gps_set_home_point_once = true;
+    ENABLE_STATE(GPS_FIX_HOME);
+    GPS_drop_home_while_disarmed();
+    EXPECT_TRUE(STATE(GPS_FIX_HOME));
+}
+
+// Land, disarm and rearm after a lost fix and a relock: the first home point is not replaced.
+TEST_F(GpsNmeaTest, FirstHomeSurvivesRearmAndRelock)
+{
+    gpsConfigMutable()->gps_set_home_point_once = true;
+    gpsRescueConfigMutable()->minSats = TEST_MIN_SATS;
+    gpsSol.llh.lat = 481173000;
+    gpsSol.llh.lon = 115166666;
+    gpsSol.numSat = TEST_MIN_SATS;
+    ENABLE_STATE(GPS_FIX);
+    GPS_reset_home_position();
+    EXPECT_TRUE(STATE(GPS_FIX_HOME));
+    const int32_t firstLat = GPS_home[LAT];
+    DISABLE_STATE(GPS_FIX);
+    GPS_drop_home_while_disarmed();
+    ENABLE_STATE(GPS_FIX);
+    gpsSol.llh.lat = 481200000;
+    GPS_reset_home_position();
+    EXPECT_TRUE(STATE(GPS_FIX_HOME));
+    EXPECT_EQ(firstLat, GPS_home[LAT]);
+}
+
+// The home point is set at arming and gyro calibration only; a new GPS frame in flight never sets it.
+TEST_F(GpsNmeaTest, NewGpsDataDoesNotSetHomeWhileArmed)
+{
+    ENABLE_ARMING_FLAG(ARMED);
+    DISABLE_STATE(GPS_FIX_HOME);
+    ENABLE_STATE(GPS_FIX);
+    gpsSol.numSat = 12;
+    gpsSol.llh.lat = 481173000;
+    gpsSol.llh.lon = 115166666;
+    gpsRescueConfigMutable()->minSats = TEST_MIN_SATS;
+    onGpsNewData();
+    EXPECT_FALSE(STATE(GPS_FIX_HOME));
+    DISABLE_ARMING_FLAG(ARMED);
+}
+
+// Two position frames handled in one millisecond make the navigation time step 0; the speed must not be computed from it.
+// The arming requirement with a rescue configured, minimum 8
+TEST_F(GpsNmeaTest, ArmingRequirementNeedsAFixAndTheMinimumCount)
+{
+    gpsRescueConfigMutable()->minSats = 8;
+    DISABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    ENABLE_STATE(GPS_FIX);
+    gpsSol.numSat = 7;
+    EXPECT_FALSE(gpsRescueArmingAllowed(false));
+    gpsSol.numSat = 8;
+    EXPECT_TRUE(gpsRescueArmingAllowed(false));
+    DISABLE_STATE(GPS_FIX);
+    EXPECT_FALSE(gpsRescueArmingAllowed(false)); // a count with no fix does not count
+}
+
+TEST_F(GpsNmeaTest, ArmingRequirementBypasses)
+{
+    gpsRescueConfigMutable()->minSats = 8;
+    DISABLE_STATE(GPS_FIX);
+    gpsSol.numSat = 0;
+    DISABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    EXPECT_TRUE(gpsRescueArmingAllowed(true));   // crash-flip switch
+    EXPECT_FALSE(gpsRescueArmingAllowed(false));
+    ENABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    EXPECT_TRUE(gpsRescueArmingAllowed(false));  // later arms
+    DISABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    gpsRescueConfigMutable()->minSats = 0;
+    EXPECT_TRUE(gpsRescueArmingAllowed(false));  // 0 disables the minimum
+}
+
+TEST_F(GpsNmeaTest, VelocityIsNotComputedWhenTwoFramesShareAMillisecond)
+{
+    ENABLE_STATE(GPS_FIX);
+    gpsSol.numSat = GPS_MIN_SAT_COUNT + 1;
+    gpsSol.llh.lat = 481173000;
+    gpsSol.llh.lon = 115166666;
+    testGpsNmeaSetMillis(1000);
+    onGpsNewData();
+    actual_speed[GPS_X] = 123;
+    actual_speed[GPS_Y] = 456;
+    gpsSol.llh.lat += 1000;
+    gpsSol.llh.lon += 1000;
+    onGpsNewData();
+    EXPECT_EQ(123, actual_speed[GPS_X]);
+    EXPECT_EQ(456, actual_speed[GPS_Y]);
+    actual_speed[GPS_X] = 0;
+    actual_speed[GPS_Y] = 0;
+}
+
+static_assert(GPS_MIN_SAT_COUNT == 4, "the GPS beeper and heading correction need more than four satellites");
