@@ -1065,7 +1065,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
 #else
         sbufWriteU8(dst, 0);
 #endif
-        // Added in MSP API 1.55.2
+        // Added in MSP API 1.55.3
 #ifdef USE_RX_EXPRESSLRS
         sbufWriteData(dst, rxExpressLrsSpiConfig()->UID, sizeof(rxExpressLrsSpiConfig()->UID));
 #else
@@ -2262,7 +2262,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         sbufReadU8(src);
 #endif
         }
-        // Added in MSP API 1.55.2
+        // Added in MSP API 1.55.3
         if (sbufBytesRemaining(src) >= 6) {
 #ifdef USE_RX_EXPRESSLRS
             sbufReadData(src, rxExpressLrsSpiConfigMutable()->UID, sizeof(rxExpressLrsSpiConfig()->UID));
