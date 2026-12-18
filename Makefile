@@ -93,9 +93,9 @@ include $(ROOT)/make/targets.mk
 TARGET_ID       := $(TARGET)
 ELRS_BUILD_ALL  :=
 ifneq ($(call pp_defined,USE_RX_EXPRESSLRS),)
-ifneq ($(findstring -DUSE_ELRSV4,$(EXTRA_FLAGS)),)
+ifneq ($(or $(findstring -DUSE_ELRSV4,$(EXTRA_FLAGS)),$(filter USE_ELRSV4,$(OPTIONS))),)
 ifeq ($(ELRS),3)
-$(error ELRS=3 conflicts with -DUSE_ELRSV4 in EXTRA_FLAGS)
+$(error ELRS=3 conflicts with USE_ELRSV4 in EXTRA_FLAGS or OPTIONS)
 endif
 ELRS            := 4
 endif

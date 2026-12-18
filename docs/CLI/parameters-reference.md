@@ -212,8 +212,6 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 |-----------|------|-------|----------------|----------|
 | `expresslrs_uid` | uint8 | master | array\[6\] | `USE_RX_EXPRESSLRS` |
 | `expresslrs_domain` | uint8 | master | `AU433`, `AU915`, `EU433`, `EU868`, `IN866`, `FCC915`, `ISM2400`, `CE2400` | `USE_RX_EXPRESSLRS` |
-| `expresslrs_rate_index` | uint8 | master | `0` – `ELRS_RATE_MAX - 1` | `USE_RX_EXPRESSLRS` |
-| `expresslrs_switch_mode` | uint8 | master | `WIDE`, `HYBRID` | `USE_RX_EXPRESSLRS` |
 | `expresslrs_model_id` | uint8 | master | `0` – `255` | `USE_RX_EXPRESSLRS` |
 
 ## ADC Config
