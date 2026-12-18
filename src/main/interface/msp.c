@@ -1729,7 +1729,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         gpsRescueConfigMutable()->throttleMax = sbufReadU16(src);
         gpsRescueConfigMutable()->throttleHover = sbufReadU16(src);
         gpsRescueConfigMutable()->sanityChecks = sbufReadU8(src);
-        gpsRescueConfigMutable()->minSats = sbufReadU8(src);
+        gpsRescueConfigMutable()->minSats = constrain(sbufReadU8(src), GPS_RESCUE_MIN_SATS_MIN, GPS_RESCUE_MIN_SATS_MAX);
         break;
     case MSP_SET_GPS_RESCUE_PIDS:
         gpsRescueConfigMutable()->throttleP = sbufReadU16(src);
