@@ -110,6 +110,10 @@ TARGET_ID       := $(TARGET)_ELRSv$(ELRS_VERSION)
 ifeq ($(ELRS_VERSION),4)
 TARGET_FLAGS    += -DUSE_ELRSV4
 endif
+include $(ROOT)/make/elrs_uid.mk
+ifneq ($(ELRS_UID_BYTES),)
+TARGET_FLAGS    += -DELRS_UID_BYTES=$(ELRS_UID_BYTES)
+endif
 endif
 
 # build number - default for local builds

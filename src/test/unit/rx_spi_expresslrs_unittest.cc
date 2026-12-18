@@ -570,3 +570,12 @@ extern "C" {
     int8_t meanAccumulatorCalc(meanAccumulator_t * , const int8_t defaultValue) { return defaultValue; };
     void meanAccumulatorInit(meanAccumulator_t * ) {};
 }
+
+extern "C" const rxExpressLrsSpiConfig_t pgResetTemplate_rxExpressLrsSpiConfig;
+
+TEST(ExpressLrsUidDefaultTest, NoBindingPhraseLeavesTheUidZero)
+{
+    for (int i = 0; i < 6; i++) {
+        EXPECT_EQ(0, pgResetTemplate_rxExpressLrsSpiConfig.UID[i]);
+    }
+}
