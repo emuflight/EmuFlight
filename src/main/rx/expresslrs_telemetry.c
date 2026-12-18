@@ -297,7 +297,7 @@ static void bufferMspResponse(uint8_t *payload)
     mspFrameSize = getCrsfMspFrame(tlmBuffer, payload, CRSF_FRAME_TX_MSP_FRAME_SIZE);
 }
 
-// Runs buffered requests in task context and builds the next reply chunk
+// Runs buffered requests and builds the next reply chunk; the caller is the radio telemetry callback
 static bool nextMspReplyChunk(void)
 {
     mspFrameSize = 0;
