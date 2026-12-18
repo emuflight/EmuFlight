@@ -128,6 +128,7 @@
 #define USE_SERIAL_4WAY_BLHELI_INTERFACE
 
 
+// PC6 and PC7 share DMA2 Stream 2; PC7's other option is DMA2 Stream 3, which the IMUF9001 uses for SPI1, so with DShot burst off one motor gets no DMA
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB6 , 1,  0) /* CAMERA_CONTROL_PIN */ \
     TIMER_PIN_MAP( 1, PB14 , 3, -1) \

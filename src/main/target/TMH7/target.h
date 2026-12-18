@@ -140,14 +140,15 @@
 
 // Burst DShot shares one TIM_UP stream per timer, so motors need no per-channel stream
 #define ENABLE_DSHOT_DMAR true
+// PA0, PA1, PA2 and PA3 share DMA1 Stream 0 on option 0; motors 2 to 4 use options 1, 2 and 3 (DMA1 Streams 1, 2 and 3) so motors 1 to 4 have their own streams with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PA8 , 1,  0) /* led strip */ \
     TIMER_PIN_MAP( 1, PB8 , 1,  0) /* cam ctrl */ \
     TIMER_PIN_MAP( 2, PB9 , 1,  0) /* ppm */ \
     TIMER_PIN_MAP( 3, PA0 , 2,  0) /* motor 1 */ \
-    TIMER_PIN_MAP( 4, PA1 , 2,  0) /* motor 2 */ \
-    TIMER_PIN_MAP( 5, PA2 , 2,  0) /* motor 3 */ \
-    TIMER_PIN_MAP( 6, PA3 , 2,  0) /* motor 4 */ \
+    TIMER_PIN_MAP( 4, PA1 , 2,  1) /* motor 2 */ \
+    TIMER_PIN_MAP( 5, PA2 , 2,  2) /* motor 3 */ \
+    TIMER_PIN_MAP( 6, PA3 , 2,  3) /* motor 4 */ \
     TIMER_PIN_MAP( 7, PB0 , 2,  0) /* motor 5 */ \
     TIMER_PIN_MAP( 8, PB1 , 2,  0) /* motor 6 */ \
     TIMER_PIN_MAP( 9, PC8 , 2,  0) /* motor 7 */ \

@@ -142,6 +142,7 @@
 // IO Ports
 
 // timers
+// PB9 sits on TIM4 CH4, which has no DMA request, so DShot cannot drive it with burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PA3 , 3, -1) /* RX 2 */ \
     TIMER_PIN_MAP( 1, PB6 , 1,  0) /* D1-ST0                   MOTOR1 */ \

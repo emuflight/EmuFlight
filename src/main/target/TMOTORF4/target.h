@@ -150,6 +150,7 @@
 #define DEFAULT_RX_FEATURE      FEATURE_RX_SERIAL
 
 
+// PB9 sits on TIM4 CH4, which has no DMA request, so DShot cannot drive it with burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB6 , 1,  0) /* M1 */ \
     TIMER_PIN_MAP( 1, PB7 , 1,  0) /* M2 */ \

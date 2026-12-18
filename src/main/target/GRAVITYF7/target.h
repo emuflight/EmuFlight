@@ -170,10 +170,12 @@
 /*---------------------------------*/
 
 
+// PA9 and PA8 share DMA2 Stream 6 on option 0; PA8 uses option 1 (DMA2 Stream 1) so motors 1 to 4 have their own streams with DShot burst off
+// PA9 stays on option 0, which shares DMA2 Stream 6 channel 0 with TIM1 CH1 requests; its other option is DMA2 Stream 2, held by PC8 whose other option is ADC1's DMA2 Stream 4
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB7 , 1,  0) /* PPM&SBUS */ \
     TIMER_PIN_MAP( 1, PA9 , 1,  0) /* S1 (2,1) */ \
-    TIMER_PIN_MAP( 2, PA8 , 1,  0) /* S2 (2,1) */ \
+    TIMER_PIN_MAP( 2, PA8 , 1,  1) /* S2 (2,1) */ \
     TIMER_PIN_MAP( 3, PC8 , 2,  0) /* S3 (2,5) */ \
     TIMER_PIN_MAP( 4, PC9 , 2,  0) /* S4 (2,5) */ \
     TIMER_PIN_MAP( 5, PA15 , 1,  0) /* LED STRIP(1,5) */ \

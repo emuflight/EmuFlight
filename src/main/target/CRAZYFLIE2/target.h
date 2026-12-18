@@ -35,6 +35,7 @@
 #define USBD_PRODUCT_STRING     "Crazyflie 2.0"
 
 
+// PB9 sits on TIM4 CH4, which has no DMA request, so DShot cannot drive it with burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB11 , 1,  0) /* PWM1 - OUT1 (Motor 1) */ \
     TIMER_PIN_MAP( 1, PA1 , 1,  0) /* PWM2 - OUT2 (Motor 2) */ \
