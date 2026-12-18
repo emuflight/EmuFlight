@@ -133,10 +133,15 @@ static void configureReceiver(const char *hw)
     }
 }
 
+// UBX-CFG-VALSET for the SBAS mode: 4-byte header plus six one-byte keys of 5 bytes each plus the 12-byte scan mask item.
+// Written out here, not read from gps.c, so a change of the builder shows in the tests.
+static const size_t kSbasValsetPayloadLength = 4 + 6 * 5 + 12;
+
 class GpsUbloxTest : public ::testing::Test {
 protected:
     void SetUp() override {
         gpsConfigMutable()->provider = GPS_UBLOX;
+        gpsConfigMutable()->sbasMode = SBAS_AUTO;   // the production default: no mode from an earlier test
         gpsInit();                       // forgets the generation of an earlier test
         configureReceiver(NULL);
         // NAV-STATUS without a fix resets the parser's static next_fix through the real path
@@ -771,7 +776,8 @@ TEST_F(GpsUbloxConfigTest, ValsetFramesHaveVersionZeroRamLayerAndZeroReservedByt
     run("000A0000");
     int frames = 0;
     for (size_t i = 0; i + 17 <= tx.size(); i++) {
-        if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A) {
+        // the multi-key SBAS frame (its payload is kSbasValsetPayloadLength bytes) has its own test (GpsUbloxSbasTest)
+        if (tx[i] == 0xB5 && tx[i + 1] == 0x62 && tx[i + 2] == 0x06 && tx[i + 3] == 0x8A && tx[i + 4] != kSbasValsetPayloadLength) {
             frames++;
             EXPECT_EQ(0x09, tx[i + 4]);
             EXPECT_EQ(0x00, tx[i + 5]);   // length high byte
@@ -1812,4 +1818,230 @@ TEST_F(GpsUbloxTest, NavSvinfoAfterNavSatDropsBackToLegacyTable)
     }
     feed(ubxFrame(0x01, 0x30, navSvinfoPayload(24, 24, 1)));   // NAV-SVINFO never reports more than 16
     EXPECT_EQ(GPS_SV_MAXSATS_LEGACY, GPS_numCh);
+}
+
+// SBAS configuration: CFG-VALSET from M9, UBX-CFG-SBAS before (Betaflight 4.5 and master send the same frames).
+class GpsUbloxSbasTest : public GpsUbloxConfigTest {
+protected:
+    // payload of the first tx frame with this class and id whose first payload bytes start with `lead` (offset 0 = payload start)
+    std::vector<uint8_t> findFrame(uint8_t cls, uint8_t id, const std::vector<uint8_t> &lead, size_t leadOffset) const {
+        for (size_t i = 0; i + 8 <= tx.size(); i++) {
+            if (tx[i] != 0xB5 || tx[i + 1] != 0x62 || tx[i + 2] != cls || tx[i + 3] != id) {
+                continue;
+            }
+            const size_t len = (size_t)tx[i + 4] | ((size_t)tx[i + 5] << 8);
+            if (i + 8 + len > tx.size() || len < leadOffset + lead.size()) {
+                continue;
+            }
+            std::vector<uint8_t> p(tx.begin() + i + 6, tx.begin() + i + 6 + len);
+            if (std::equal(lead.begin(), lead.end(), p.begin() + leadOffset)) {
+                return p;
+            }
+        }
+        return {};
+    }
+    std::vector<uint8_t> valsetWithTestMode() const { return findFrame(0x06, 0x8A, {0x02, 0x00, 0x36, 0x10}, 4); }
+    std::vector<uint8_t> legacySbas() const { return findFrame(0x06, 0x16, {}, 0); }
+};
+
+TEST_F(GpsUbloxSbasTest, M10WaasSendsTheFlagsAndTheScanMaskInOneValset)
+{
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    run("000A0000");
+    const std::vector<uint8_t> expected = {
+        0x00, 0x01, 0x00, 0x00,                     // version 0, layer RAM
+        0x02, 0x00, 0x36, 0x10, 0x01,               // CFG-SBAS-USE_TESTMODE = 1
+        0x03, 0x00, 0x36, 0x10, 0x01,               // USE_RANGING
+        0x04, 0x00, 0x36, 0x10, 0x01,               // USE_DIFFCORR
+        0x05, 0x00, 0x36, 0x10, 0x00,               // USE_INTEGRITY = 0, the receiver default
+        0x20, 0x00, 0x31, 0x10, 0x01,               // CFG-SIGNAL-SBAS_ENA
+        0x05, 0x00, 0x31, 0x10, 0x01,               // CFG-SIGNAL-SBAS_L1CA_ENA
+        0x06, 0x00, 0x36, 0x50,                     // PRNSCANMASK (X8): PRN 131, 133, 135, 138 = 0x4A800
+        0x00, 0xA8, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00
+    };
+    EXPECT_EQ(expected, valsetWithTestMode());
+    EXPECT_TRUE(legacySbas().empty());
+}
+
+TEST_F(GpsUbloxSbasTest, M10NoneClearsTheTestModeFlagAndTheScanMask)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    run("000A0000");
+    const std::vector<uint8_t> p = valsetWithTestMode();
+    ASSERT_EQ(kSbasValsetPayloadLength, p.size());
+    EXPECT_EQ(0x00, p[8]);                                           // USE_TESTMODE = 0
+    EXPECT_EQ(0x00, p[28]);                                          // CFG-SIGNAL-SBAS_ENA = 0: the SBAS signal is off
+    EXPECT_EQ(0x00, p[33]);                                          // CFG-SIGNAL-SBAS_L1CA_ENA = 0
+    EXPECT_EQ(std::vector<uint8_t>(8, 0), std::vector<uint8_t>(p.end() - 8, p.end()));
+}
+
+TEST_F(GpsUbloxSbasTest, M8AutoSendsTheLegacyFrameWithAnEmptyScanMask)
+{
+    gpsConfigMutable()->sbasMode = SBAS_AUTO;
+    run("00080000");
+    EXPECT_EQ((std::vector<uint8_t>{0x03, 0x07, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00}), legacySbas());
+    EXPECT_TRUE(valsetWithTestMode().empty());
+}
+
+TEST_F(GpsUbloxSbasTest, M8EgnosSendsPrn123And126And136)
+{
+    gpsConfigMutable()->sbasMode = SBAS_EGNOS;
+    run("00080000");
+    EXPECT_EQ((std::vector<uint8_t>{0x03, 0x07, 0x03, 0x00, 0x48, 0x00, 0x01, 0x00}), legacySbas());
+}
+
+TEST_F(GpsUbloxSbasTest, M8NoneKeepsTestModeButClearsTheEnableBit)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    run("00080000");
+    EXPECT_EQ((std::vector<uint8_t>{0x02, 0x07, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00}), legacySbas());
+}
+
+// NMEA mode with auto config sends the SBAS mode too: the VALSET frame for M9 and later, then the legacy frame for M8 and
+// older. A receiver of either generation ignores the frame of the other (the version is not known in NMEA mode).
+TEST_F(GpsUbloxSbasTest, NmeaModeSendsTheSbasModeByValsetAndByTheLegacyFrame)
+{
+    gpsConfigMutable()->sbasMode = SBAS_EGNOS;
+    runNmeaInit();
+    EXPECT_EQ(4, gpsData.state);                                     // GPS_RECEIVING_DATA
+    const std::vector<uint8_t> v = valsetWithTestMode();
+    ASSERT_EQ(kSbasValsetPayloadLength, v.size());
+    EXPECT_EQ(0x01, v[8]);                                           // USE_TESTMODE = 1
+    EXPECT_EQ((std::vector<uint8_t>{0x48, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00}), std::vector<uint8_t>(v.end() - 8, v.end()));  // PRN 123, 126, 136
+    EXPECT_EQ((std::vector<uint8_t>{0x03, 0x07, 0x03, 0x00, 0x48, 0x00, 0x01, 0x00}), legacySbas());
+}
+
+TEST_F(GpsUbloxSbasTest, NmeaModeSendsNoSbasFrameWithAutoConfigOff)
+{
+    gpsConfigMutable()->autoConfig = GPS_AUTOCONFIG_OFF;
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    runNmeaInit();
+    EXPECT_TRUE(valsetWithTestMode().empty());
+    EXPECT_TRUE(legacySbas().empty());
+}
+
+// The SBAS signal keys change the receiver's GNSS configuration: nothing may follow them, and a CFG-GNSS frame (Galileo ON)
+// before them cannot switch SBAS back on after NONE.
+TEST_F(GpsUbloxSbasTest, M10NoneComesAfterTheGalileoFrame)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    run("000A0000");
+    size_t gnss = tx.size(), sbas = tx.size();
+    for (size_t i = 0; i + 8 <= tx.size(); i++) {
+        if (tx[i] != 0xB5 || tx[i + 1] != 0x62) continue;
+        if (tx[i + 2] == 0x06 && tx[i + 3] == 0x3E && gnss == tx.size()) gnss = i;
+        if (tx[i + 2] == 0x06 && tx[i + 3] == 0x8A && i + 10 < tx.size() && tx[i + 6] == 0x00 && tx[i + 7] == 0x01 &&
+            tx[i + 10] == 0x02 && tx[i + 11] == 0x00 && tx[i + 12] == 0x36 && tx[i + 13] == 0x10) sbas = i;
+    }
+    ASSERT_NE(tx.size(), gnss);
+    ASSERT_NE(tx.size(), sbas);
+    EXPECT_LT(gnss, sbas);
+    EXPECT_EQ(sbas + 6 + kSbasValsetPayloadLength + 2, tx.size());      // the SBAS VALSET frame is the last frame sent
+}
+
+TEST_F(GpsUbloxSbasTest, NmeaModeSendsTheVersionedVALSETFrameLast)
+{
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    runNmeaInit();
+    ASSERT_EQ(4, gpsData.state);
+    const std::vector<uint8_t> v = valsetWithTestMode();
+    ASSERT_EQ(kSbasValsetPayloadLength, v.size());
+    EXPECT_EQ(std::vector<uint8_t>(tx.end() - 2 - kSbasValsetPayloadLength, tx.end() - 2), v);   // the last frame sent, before its checksum
+}
+
+// The SBAS signal keys (and the CFG-GNSS frame of Galileo ON) reset the receiver's GNSS subsystem: the next frame waits for the
+// ACK and then 0.5 s (M9 and M10 interface descriptions, CFG-SIGNAL group).
+// Waits after a frame that changes the GNSS signals (CFG-SIGNAL rule of the M9 and M10 manuals): 0.5 s after the ACK, or
+// 0.5 s after the 150 ms ACK timeout when no ACK comes. The slack covers one 10 ms test step, with margin.
+static const uint32_t kWaitAfterAckMs = 500;
+static const uint32_t kWaitWithoutAckMs = 150 + 500;
+static const uint32_t kWaitAfterAckSlackMs = 30;
+
+class GpsUbloxSignalWaitTest : public GpsUbloxSbasTest {
+protected:
+    // Clock values at which the driver acted: gpsInitUblox() runs at `now`, the clock then advances 10 ms.
+    uint32_t galileoDoneAt, sbasSentAt, leftAt, galileoAckAt, sbasAckAt;
+    // The version poll is answered as an M10. A delay > 0 makes the receiver ACK that frame that many ms after its last byte.
+    void runFine(uint32_t sbasAckDelay = 0, uint32_t galileoAckDelay = 0) {
+        galileoDoneAt = sbasSentAt = leftAt = galileoAckAt = sbasAckAt = 0;
+        for (int i = 0; i < 2000 && gpsData.state == 3; i++) {
+            const uint32_t now = testMillis;
+            gpsInitUblox();
+            if (gpsData.state != 3) {
+                leftAt = now;
+            }
+            for (size_t k = 0; k + 8 <= tx.size(); k++) {
+                if (tx[k] != 0xB5 || tx[k + 1] != 0x62 || tx[k + 2] != 0x06) continue;
+                if (!galileoDoneAt && tx[k + 3] == 0x3E && tx[k + 4] == 0x3C && k + 8 + 60 <= tx.size()) galileoDoneAt = now;
+                if (!sbasSentAt && tx[k + 3] == 0x8A && tx[k + 4] == kSbasValsetPayloadLength && k + 8 + kSbasValsetPayloadLength <= tx.size()) sbasSentAt = now;
+            }
+            testMillis += 10;
+            if (!tx.empty() && gpsData.messageState == GPS_MESSAGE_STATE_VERSION && gpsData.platformVersion == UBX_VERSION_UNDEF) {
+                feed(ubxFrame(0x0A, 0x04, monVerPayload("000A0000")));
+            }
+            if (galileoAckDelay && galileoDoneAt && !galileoAckAt && testMillis >= galileoDoneAt + galileoAckDelay) {
+                feed(ubxFrame(0x05, 0x01, {0x06, 0x3E}));
+                galileoAckAt = testMillis;
+            }
+            if (sbasAckDelay && sbasSentAt && !sbasAckAt && testMillis >= sbasSentAt + sbasAckDelay) {
+                feed(ubxFrame(0x05, 0x01, {0x06, 0x8A}));
+                sbasAckAt = testMillis;
+            }
+        }
+    }
+};
+
+TEST_F(GpsUbloxSignalWaitTest, InitEndsHalfASecondAfterTheSbasSignalKeysWithoutAnAck)
+{
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    runFine();
+    ASSERT_NE(3, gpsData.state);                 // init ended
+    ASSERT_NE(0u, sbasSentAt);
+    EXPECT_GE(leftAt - sbasSentAt, kWaitWithoutAckMs);        // ACK timeout 150 ms + 500 ms
+}
+
+TEST_F(GpsUbloxSignalWaitTest, InitEndsHalfASecondAfterTheAck)
+{
+    gpsConfigMutable()->sbasMode = SBAS_WAAS;
+    runFine(100);                                // the ACK arrives 100 ms after the frame, inside the ACK timeout
+    ASSERT_NE(3, gpsData.state);
+    ASSERT_NE(0u, sbasAckAt);
+    EXPECT_GE(leftAt - sbasAckAt, kWaitAfterAckMs);
+    EXPECT_LE(leftAt - sbasAckAt, kWaitAfterAckMs + kWaitAfterAckSlackMs);         // measured from the ACK, not from the send time
+}
+
+TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoFrameWithoutAnAck)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    runFine();
+    ASSERT_NE(3, gpsData.state);
+    ASSERT_NE(0u, galileoDoneAt);
+    ASSERT_NE(0u, sbasSentAt);
+    EXPECT_GE(sbasSentAt - galileoDoneAt, kWaitWithoutAckMs);
+}
+
+TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterTheGalileoAck)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    runFine(0, 100);                             // the Galileo frame is ACKed 100 ms after its last byte
+    ASSERT_NE(3, gpsData.state);
+    ASSERT_NE(0u, galileoAckAt);
+    ASSERT_NE(0u, sbasSentAt);
+    EXPECT_GE(sbasSentAt - galileoAckAt, kWaitAfterAckMs);
+    EXPECT_LE(sbasSentAt - galileoAckAt, kWaitAfterAckMs + kWaitAfterAckSlackMs);
+}
+
+TEST_F(GpsUbloxSignalWaitTest, SbasWaitsHalfASecondAfterAGalileoAckThatArrivesBeforeTheNextCall)
+{
+    gpsConfigMutable()->sbasMode = SBAS_NONE;
+    gpsConfigMutable()->gps_ublox_use_galileo = true;
+    runFine(0, 10);                              // the ACK is read right after the call that wrote the last byte
+    ASSERT_NE(3, gpsData.state);
+    ASSERT_NE(0u, galileoAckAt);
+    ASSERT_NE(0u, sbasSentAt);
+    EXPECT_GE(sbasSentAt - galileoAckAt, kWaitAfterAckMs);
+    EXPECT_LE(sbasSentAt - galileoAckAt, kWaitAfterAckMs + kWaitAfterAckSlackMs);  // an ignored ACK would leave 650 ms or more
 }
