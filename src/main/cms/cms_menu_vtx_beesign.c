@@ -54,7 +54,7 @@ CMS_Menu cmsx_menuVtxBeesign; // Forward
 static void bs_Vtx_ConfigRead(void) {
     uint8_t band = vtxSettingsConfig()->band;
     uint8_t channel = vtxSettingsConfig()->channel;
-    if (band == 0 && !vtx58_Freq2Bandchan(vtxSettingsConfig()->freq, &band, &channel)) {
+    if (band == 0 && !vtx58_Freq2BandchanMax(vtxSettingsConfig()->freq, BEESIGN_BAND_COUNT, &band, &channel)) {
         band = VTX_SETTINGS_DEFAULT_BAND;
         channel = VTX_SETTINGS_DEFAULT_CHANNEL;
     }
