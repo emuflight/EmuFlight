@@ -445,3 +445,37 @@ TEST(GpsRescueHomeTest, NoHomePointKeepsTheHoverThrottleWithNewDataAndAltitudeHi
     }
     endRescue();
 }
+
+TEST(GpsRescueHomeTest, NoHomePointOutputsSurviveALaterFailureAndCrashRecovery)
+{
+    startRescueWithHome(true);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    hoverThrottle = 1280;
+    rescueState.intent.targetAltitude = 4000;
+    rescueState.intent.targetGroundspeed = 0;
+    for (int i = 0; i < 5; i++) {
+        rescueNewGpsData();
+        updateGPSRescueState();
+    }
+    endRescue();
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    gpsSol.numSat = LOW_SATS;
+    DISABLE_STATE(GPS_FIX);
+    // After the fifth low-satellite second the failure changes from no home to flyaway
+    for (int i = 0; i < GPS_RESCUE_LOW_SAT_SECONDS + 2; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
+        rescueNewGpsData();
+        updateGPSRescueState();
+        EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle()) << "second " << i;
+    }
+    EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
+    testRescueSetCrashRecovery(true);
+    rescueNewGpsData();
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_CRASH_DETECTED, rescueState.failure);
+    EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle());
+    testRescueSetCrashRecovery(false);
+    endRescue();
+}
