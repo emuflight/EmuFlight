@@ -42,6 +42,7 @@
 
 #include "config/feature.h"
 #include "pg/pg.h"
+#include "pg/rx.h"
 
 #include "fc/config.h"
 #include "fc/controlrate_profile.h"
@@ -50,6 +51,8 @@
 
 #include "flight/mixer.h"
 #include "flight/pid.h"
+
+#include "interface/settings.h"
 
 #include "sensors/battery.h"
 #include "sensors/gyro.h"
@@ -883,6 +886,53 @@ CMS_Menu cmsx_menuCopyProfile = {
 
 #endif
 
+#ifdef USE_RC_SMOOTHING_FILTER
+static uint8_t rxConfig_rc_smoothing_type;
+static uint8_t rxConfig_rc_smoothing_input_type;
+// Labels and counts come from the CLI lookup tables, set in onEnter.
+static OSD_TAB_t cmsx_rcSmoothingTypeTab = { &rxConfig_rc_smoothing_type, 0, NULL };
+static OSD_TAB_t cmsx_rcSmoothingInputTypeTab = { &rxConfig_rc_smoothing_input_type, 0, NULL };
+
+static long cmsx_menuRcSmoothing_onEnter(void) {
+    rxConfig_rc_smoothing_type = rxConfig()->rc_smoothing_type;
+    rxConfig_rc_smoothing_input_type = rxConfig()->rc_smoothing_input_type;
+    cmsx_rcSmoothingTypeTab.names = lookupTables[TABLE_RC_SMOOTHING_TYPE].values;
+    cmsx_rcSmoothingTypeTab.max = lookupTables[TABLE_RC_SMOOTHING_TYPE].valueCount - 1;
+    cmsx_rcSmoothingInputTypeTab.names = lookupTables[TABLE_RC_SMOOTHING_INPUT_TYPE].values;
+    cmsx_rcSmoothingInputTypeTab.max = lookupTables[TABLE_RC_SMOOTHING_INPUT_TYPE].valueCount - 1;
+    return 0;
+}
+
+static long cmsx_menuRcSmoothing_onExit(const OSD_Entry *self) {
+    UNUSED(self);
+    rxConfigMutable()->rc_smoothing_type = rxConfig_rc_smoothing_type;
+    rxConfigMutable()->rc_smoothing_input_type = rxConfig_rc_smoothing_input_type;
+    return 0;
+}
+
+static OSD_Entry cmsx_menuRcSmoothingEntries[] = {
+    { "-- RC SMOOTH --", OME_Label, NULL, NULL, 0 },
+    { "-- CHANGES REQUIRE REBOOT --", OME_Label, NULL, NULL, 0 },
+
+    { "TYPE",         OME_TAB,    NULL, &cmsx_rcSmoothingTypeTab, 0 },
+    { "INPUT FILTER", OME_TAB,    NULL, &cmsx_rcSmoothingInputTypeTab, 0 },
+
+    { "SAVE&REBOOT",  OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVEREBOOT, 0},
+    { "BACK", OME_Back, NULL, NULL, 0 },
+    { NULL, OME_END, NULL, NULL, 0 }
+};
+
+static CMS_Menu cmsx_menuRcSmoothing = {
+#ifdef CMS_MENU_DEBUG
+    .GUARD_text = "XRCSMTH",
+    .GUARD_type = OME_MENU,
+#endif
+    .onEnter = cmsx_menuRcSmoothing_onEnter,
+    .onExit = cmsx_menuRcSmoothing_onExit,
+    .entries = cmsx_menuRcSmoothingEntries,
+};
+#endif // USE_RC_SMOOTHING_FILTER
+
 static OSD_Entry cmsx_menuImuEntries[] = {
     { "-- PROFILE --", OME_Label, NULL, NULL, 0},
 
@@ -895,6 +945,9 @@ static OSD_Entry cmsx_menuImuEntries[] = {
     {"RATE",      OME_Submenu, cmsMenuChange,                 &cmsx_menuRateProfile,                                         0},
 
     {"FILT GLB",  OME_Submenu, cmsMenuChange,                 &cmsx_menuFilterGlobal,                                        0},
+#ifdef USE_RC_SMOOTHING_FILTER
+    {"RC SMOOTH", OME_Submenu, cmsMenuChange,                 &cmsx_menuRcSmoothing,                                         0},
+#endif
 #ifdef USE_EXTENDED_CMS_MENUS
 #if defined(USE_GYRO_IMUF9001)
     {"IMUF",      OME_Submenu, cmsMenuChange,                 &cmsx_menuImuf,                                                0},
