@@ -180,7 +180,7 @@ void hottPrepareGPSResponse(HOTT_GPS_MSG_t *hottGPSMessage) {
         hottGPSMessage->gps_fix_char = GPS_FIX_CHAR_NONE;
         return;
     }
-    if (gpsSol.numSat >= 5) {
+    if (gpsSol.numSat >= GPS_MIN_SAT_COUNT) {
         hottGPSMessage->gps_fix_char = GPS_FIX_CHAR_3D;
     } else {
         hottGPSMessage->gps_fix_char = GPS_FIX_CHAR_2D;

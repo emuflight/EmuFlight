@@ -73,7 +73,7 @@ PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
                   .throttleMax = 1600,
                   .throttleHover = 1280,
                   .sanityChecks = RESCUE_SANITY_ON,
-                  .minSats = 8
+                  .minSats = GPS_RESCUE_MIN_SATS_DEFAULT
                  );
 
 static uint16_t rescueThrottle;
@@ -90,12 +90,9 @@ static bool newGPSData = false;
 rescueState_s rescueState;
 
 /*
- If we have new GPS data, update home heading
- if possible and applicable.
+ Flag new GPS data for the rescue state machine. The home point is set at arming, not here.
 */
 void rescueNewGpsData(void) {
-    if (!ARMING_FLAG(ARMED))
-        GPS_reset_home_position();
     newGPSData = true;
 }
 
@@ -117,6 +114,22 @@ void updateGPSRescueState(void) {
     case RESCUE_INITIALIZE:
         if (hoverThrottle == 0) { //no actual throttle data yet, let's use the default.
             hoverThrottle = gpsRescueConfig()->throttleHover;
+        }
+        if (!STATE(GPS_FIX_HOME)) {
+            // No home point was set at arming. The sanity check disarms; with it off, or for a rescue switch outside a
+            // failsafe, hold level where the aircraft is, as there is nothing to fly back to.
+            rescueState.failure = RESCUE_NO_HOME_POINT;
+            rescueState.intent.targetGroundspeed = 0;
+            rescueState.intent.targetAltitude = rescueState.sensor.currentAltitude;
+            rescueState.intent.crosstrack = false;
+            rescueState.intent.minAngleDeg = 0;
+            rescueState.intent.maxAngleDeg = 0;
+            // outputs of an earlier rescue stay in use until the next calculation, so reset them too
+            rescueYaw = 0;
+            gpsRescueAngle[AI_PITCH] = 0;
+            gpsRescueAngle[AI_ROLL] = 0;
+            rescueThrottle = constrain(hoverThrottle, gpsRescueConfig()->throttleMin, gpsRescueConfig()->throttleMax);
+            break;
         }
         // Minimum distance detection (100m).  Disarm regardless of sanity check configuration.  Rescue too close is never a good idea.
         if (rescueState.sensor.distanceToHome < 100) {
@@ -196,7 +209,9 @@ void updateGPSRescueState(void) {
         break;
     }
     performSanityChecks();
-    if (rescueState.phase != RESCUE_IDLE) {
+    // Without a home point the outputs set at initialization stay: the controller would add its stored altitude history.
+    // The home flag is tested, not the failure: a later sanity check can replace the failure.
+    if (rescueState.phase != RESCUE_IDLE && STATE(GPS_FIX_HOME)) {
         rescueAttainPosition();
     }
     newGPSData = false;
@@ -286,7 +301,10 @@ void rescueStop() {
 void idleTasks() {
     // Do not calculate any of the idle task values when we are not flying
     if (!ARMING_FLAG(ARMED)) {
-        rescueState.sensor.maxAltitude = 0;
+        // with gps_set_home_point_once the first home point stays, so the highest altitude seen stays until power-off
+        if (!gpsConfig()->gps_set_home_point_once) {
+            rescueState.sensor.maxAltitude = 0;
+        }
         rescueState.sensor.maxDistanceToHome = 0;
         return;
     }
