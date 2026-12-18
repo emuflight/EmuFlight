@@ -433,6 +433,7 @@ extern "C" {
     void blackboxUpdate(timeUs_t) {}
     void transponderUpdate(timeUs_t) {}
     void GPS_reset_home_position(void) {}
+    uint8_t gnssGetMinSats(void) { return 4; } // GPS_MIN_SAT_COUNT: these tests build without GPS rescue
     void accSetCalibrationCycles(uint16_t) {}
     void baroSetCalibrationCycles(uint16_t) {}
     void changePidProfile(uint8_t) {}

@@ -34,6 +34,10 @@ typedef enum {
 #define GPS_RESCUE_STALL_SECONDS       30  // seconds stalled in the crosstrack phase that trip the crash check
 #define GPS_RESCUE_LOW_SAT_SECONDS     5   // seconds with no fix or too few satellites that trip the flyaway check
 
+#define GPS_RESCUE_MIN_SATS_MIN        0   // 0 disables the minimum
+#define GPS_RESCUE_MIN_SATS_MAX        50
+#define GPS_RESCUE_MIN_SATS_DEFAULT    8   // default for gps_rescue_min_sats: satellites needed to arm, set home and keep rescue healthy
+
 typedef struct gpsRescue_s {
     uint16_t angle; //degrees
     uint16_t initialAltitude; //meters
@@ -66,7 +70,8 @@ typedef enum {
     RESCUE_HEALTHY,
     RESCUE_FLYAWAY,
     RESCUE_CRASH_DETECTED,
-    RESCUE_TOO_CLOSE
+    RESCUE_TOO_CLOSE,
+    RESCUE_NO_HOME_POINT
 } rescueFailureState_e;
 
 typedef struct {
