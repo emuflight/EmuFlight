@@ -35,6 +35,7 @@
 #define GPS_MIN_SAT_COUNT 4 // tested as numSat > this (5 or more) by the beeper and heading; the minimum in builds without a rescue setting
 
 uint8_t gnssGetMinSats(void);
+bool gpsRescueArmingAllowed(bool crashFlipActive);
 
 typedef enum {
     GPS_NMEA = 0,

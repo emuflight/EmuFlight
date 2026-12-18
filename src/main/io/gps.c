@@ -895,6 +895,16 @@ uint8_t gnssGetMinSats(void) {
 #endif
 }
 
+// The GPS arming requirement when a rescue is configured: no minimum, a fix with enough satellites, a first arm already done, or the crash-flip switch
+bool gpsRescueArmingAllowed(bool crashFlipActive) {
+#ifdef USE_GPS_RESCUE
+    return !gpsRescueConfig()->minSats || (STATE(GPS_FIX) && gpsSol.numSat >= gnssGetMinSats()) || ARMING_FLAG(WAS_EVER_ARMED) || crashFlipActive;
+#else
+    UNUSED(crashFlipActive);
+    return true;
+#endif
+}
+
 static void updateGpsIndicator(timeUs_t currentTimeUs) {
     static uint32_t GPSLEDTime;
     if ((int32_t)(currentTimeUs - GPSLEDTime) >= 0 && STATE(GPS_FIX) && (gpsSol.numSat >= gnssGetMinSats())) {

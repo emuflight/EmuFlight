@@ -819,6 +819,35 @@ TEST_F(GpsNmeaTest, NewGpsDataDoesNotSetHomeWhileArmed)
 }
 
 // Two position frames handled in one millisecond make the navigation time step 0; the speed must not be computed from it.
+// The arming requirement with a rescue configured, minimum 8
+TEST_F(GpsNmeaTest, ArmingRequirementNeedsAFixAndTheMinimumCount)
+{
+    gpsRescueConfigMutable()->minSats = 8;
+    DISABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    ENABLE_STATE(GPS_FIX);
+    gpsSol.numSat = 7;
+    EXPECT_FALSE(gpsRescueArmingAllowed(false));
+    gpsSol.numSat = 8;
+    EXPECT_TRUE(gpsRescueArmingAllowed(false));
+    DISABLE_STATE(GPS_FIX);
+    EXPECT_FALSE(gpsRescueArmingAllowed(false)); // a count with no fix does not count
+}
+
+TEST_F(GpsNmeaTest, ArmingRequirementBypasses)
+{
+    gpsRescueConfigMutable()->minSats = 8;
+    DISABLE_STATE(GPS_FIX);
+    gpsSol.numSat = 0;
+    DISABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    EXPECT_TRUE(gpsRescueArmingAllowed(true));   // crash-flip switch
+    EXPECT_FALSE(gpsRescueArmingAllowed(false));
+    ENABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    EXPECT_TRUE(gpsRescueArmingAllowed(false));  // later arms
+    DISABLE_ARMING_FLAG(WAS_EVER_ARMED);
+    gpsRescueConfigMutable()->minSats = 0;
+    EXPECT_TRUE(gpsRescueArmingAllowed(false));  // 0 disables the minimum
+}
+
 TEST_F(GpsNmeaTest, VelocityIsNotComputedWhenTwoFramesShareAMillisecond)
 {
     ENABLE_STATE(GPS_FIX);
