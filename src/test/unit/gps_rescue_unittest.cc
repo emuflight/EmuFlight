@@ -32,6 +32,9 @@ extern "C" {
 
     void testRescueSetMicros(uint32_t us);
     void testRescueSetCrashRecovery(bool active);
+    void testRescueSetFailsafe(bool active);
+    extern uint16_t hoverThrottle;
+    int testRescueDisarmCount(void);
 }
 
 #include "unittest_macros.h"
@@ -371,5 +374,50 @@ TEST(GpsRescueHomeTest, RescueWithAHomePointStartsAndStaysHealthy)
     updateGPSRescueState();
     EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
     EXPECT_EQ(RESCUE_ATTAIN_ALT, rescueState.phase);
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointClearsOutputsLeftByAnEarlierRescue)
+{
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    setBearing(90); // leaves a yaw rate behind, as an earlier rescue would
+    ASSERT_NE(0.0f, gpsRescueGetYawRate());
+    gpsRescueAngle[AI_PITCH] = 1500;
+    gpsRescueAngle[AI_ROLL] = 700;
+    hoverThrottle = 1280;
+    updateGPSRescueState();
+    EXPECT_EQ(0.0f, gpsRescueGetYawRate());
+    EXPECT_EQ(0, gpsRescueAngle[AI_PITCH]);
+    EXPECT_EQ(0, gpsRescueAngle[AI_ROLL]);
+    EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle());
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointDisarmsOnTheNextUpdateWhenSanityChecksAreOn)
+{
+    startRescueWithHome(false);
+    const int before = testRescueDisarmCount();
+    updateGPSRescueState();
+    EXPECT_EQ(before, testRescueDisarmCount());
+    updateGPSRescueState();
+    EXPECT_EQ(before + 1, testRescueDisarmCount());
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, FailsafeOnlySanityChecksAbortOnlyDuringAFailsafe)
+{
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_FS_ONLY;
+    testRescueSetFailsafe(false);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_INITIALIZE, rescueState.phase);
+    endRescue();
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_FS_ONLY;
+    testRescueSetFailsafe(true);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_ABORT, rescueState.phase);
+    testRescueSetFailsafe(false);
     endRescue();
 }

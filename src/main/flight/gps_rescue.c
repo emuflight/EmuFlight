@@ -124,6 +124,11 @@ void updateGPSRescueState(void) {
             rescueState.intent.crosstrack = false;
             rescueState.intent.minAngleDeg = 0;
             rescueState.intent.maxAngleDeg = 0;
+            // outputs of an earlier rescue stay in use until the next calculation, so reset them too
+            rescueYaw = 0;
+            gpsRescueAngle[AI_PITCH] = 0;
+            gpsRescueAngle[AI_ROLL] = 0;
+            rescueThrottle = constrain(hoverThrottle, gpsRescueConfig()->throttleMin, gpsRescueConfig()->throttleMax);
             break;
         }
         // Minimum distance detection (100m).  Disarm regardless of sanity check configuration.  Rescue too close is never a good idea.

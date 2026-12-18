@@ -60,10 +60,15 @@ void testRescueSetCrashRecovery(bool active)
 }
 
 bool crashRecoveryModeActive(void) { return testCrashRecovery; }
-bool failsafeIsActive(void) { return false; }
+static bool testFailsafe;
+static int testDisarmCount;
+
+void testRescueSetFailsafe(bool active) { testFailsafe = active; }
+int testRescueDisarmCount(void) { return testDisarmCount; }
+bool failsafeIsActive(void) { return testFailsafe; }
 bool isAltitudeOffset(void) { return true; }
 int32_t getEstimatedAltitude(void) { return 0; }
-void disarm(void) {}
+void disarm(void) { testDisarmCount++; }
 
 // Unused by the sanity checks and the sensor update: the linker needs them.
 int16_t debug[DEBUG16_VALUE_COUNT];
