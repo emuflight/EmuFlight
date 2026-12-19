@@ -211,6 +211,8 @@ static volatile uint8_t mspCurrentPackage;
 static volatile bool mspConfirm;
 
 STATIC_UNIT_TESTED volatile bool deviceInfoReplyPending;
+static volatile uint8_t mspReplySize; // set by the RX task after the frame is complete, cleared by the radio interrupt
+static bool mspReplyHasMore = false;
 
 void mspReceiverResetState(void)
 {
@@ -218,6 +220,8 @@ void mspReceiverResetState(void)
     mspCurrentPackage = 1;
     mspConfirm = false;
     deviceInfoReplyPending = false;
+    mspReplySize = 0;
+    mspReplyHasMore = false;
 }
 
 bool getCurrentMspConfirm(void)
@@ -289,26 +293,20 @@ void mspReceiverUnlock(void)
     }
 }
 
+#define ELRS_MSP_REQ_RING_SIZE 4
+
+static uint8_t mspReqRing[ELRS_MSP_REQ_RING_SIZE][CRSF_FRAME_RX_MSP_FRAME_SIZE];
+static volatile uint8_t mspReqHead;  // written by the radio interrupt
+static volatile uint8_t mspReqTail;  // written by the RX task
+static uint8_t mspReplyFrame[CRSF_FRAME_SIZE_MAX];
 static uint8_t mspFrameSize = 0;
-static bool mspReplyHasMore = false;
 
 static void bufferMspResponse(uint8_t *payload)
 {
-    mspFrameSize = getCrsfMspFrame(tlmBuffer, payload, CRSF_FRAME_TX_MSP_FRAME_SIZE);
+    mspFrameSize = getCrsfMspFrame(mspReplyFrame, payload, CRSF_FRAME_TX_MSP_FRAME_SIZE);
 }
 
-// Runs buffered requests and builds the next reply chunk; the caller is the radio telemetry callback
-static bool nextMspReplyChunk(void)
-{
-    mspFrameSize = 0;
-    // Both calls return true while more chunks remain, not when a chunk is ready
-    mspReplyHasMore = mspReplyHasMore
-        ? sendMspReply(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse)
-        : handleCrsfMspFrameBuffer(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse);
-    return mspFrameSize > 0;
-}
-
-// Called from the radio interrupt: it only buffers the request
+// Called from the radio interrupt: it only queues the request fragment for the RX task
 void processMspPacket(uint8_t *packet)
 {
     switch (packet[2]) {
@@ -316,14 +314,43 @@ void processMspPacket(uint8_t *packet)
         deviceInfoReplyPending = true;
         break;
     case CRSF_FRAMETYPE_MSP_REQ:
-    case CRSF_FRAMETYPE_MSP_WRITE:
-        // The shared MSP buffers are set up only when telemetry is enabled
-        if (feature(FEATURE_TELEMETRY)) {
-            bufferCrsfMspFrame(&packet[ELRS_MSP_PACKET_OFFSET], CRSF_FRAME_RX_MSP_FRAME_SIZE);
+    case CRSF_FRAMETYPE_MSP_WRITE: {
+        const uint8_t head = mspReqHead;
+        const uint8_t next = (head + 1) % ELRS_MSP_REQ_RING_SIZE;
+        // A full ring drops the fragment; the MSP sequence check restarts the request
+        if (next != mspReqTail) {
+            memcpy(mspReqRing[head], &packet[ELRS_MSP_PACKET_OFFSET], CRSF_FRAME_RX_MSP_FRAME_SIZE);
+            __asm__ volatile ("" ::: "memory");
+            mspReqHead = next;
         }
         break;
+    }
     default:
         break;
+    }
+}
+
+// Runs from the RX task: handles one queued fragment and builds at most one reply frame.
+// MSP commands (including EEPROM writes) never run in the radio interrupt.
+void expressLrsTelemetryTask(void)
+{
+    // The shared MSP buffers are set up only when telemetry is enabled
+    if (mspReplySize || !feature(FEATURE_TELEMETRY)) {
+        return;
+    }
+    mspFrameSize = 0;
+    if (mspReplyHasMore) {
+        mspReplyHasMore = sendMspReply(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse);
+    } else if (mspReqTail != mspReqHead) {
+        const uint8_t tail = mspReqTail;
+        bufferCrsfMspFrame(mspReqRing[tail], CRSF_FRAME_RX_MSP_FRAME_SIZE);
+        mspReqTail = (tail + 1) % ELRS_MSP_REQ_RING_SIZE;
+        // Both calls return true while more chunks remain, not when a chunk is ready
+        mspReplyHasMore = handleCrsfMspFrameBuffer(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse);
+    }
+    if (mspFrameSize > 0) {
+        __asm__ volatile ("" ::: "memory");
+        mspReplySize = mspFrameSize;
     }
 }
 #endif
@@ -377,9 +404,12 @@ bool getNextTelemetryPayload(uint8_t *nextPayloadSize, uint8_t **payloadData)
         *payloadData = tlmBuffer;
         deviceInfoReplyPending = false;
         return true;
-    } else if (nextMspReplyChunk()) {
-        *nextPayloadSize = mspFrameSize;
+    } else if (mspReplySize) {
+        const uint8_t size = mspReplySize;
+        memcpy(tlmBuffer, mspReplyFrame, size);
+        *nextPayloadSize = size;
         *payloadData = tlmBuffer;
+        mspReplySize = 0;
         return true;
     } else
 #endif

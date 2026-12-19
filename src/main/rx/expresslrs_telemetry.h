@@ -57,6 +57,7 @@ void confirmCurrentTelemetryPayload(const bool telemetryConfirmValue);
 void updateTelemetryRate(const uint16_t airRate, const uint8_t tlmRatio, const uint8_t tlmBurst);
 
 void mspReceiverResetState(void);
+void expressLrsTelemetryTask(void);
 bool getCurrentMspConfirm(void);
 void setMspDataToReceive(const uint8_t maxLength, uint8_t* dataToReceive);
 void receiveMspData(const uint8_t packageIndex, const volatile uint8_t* const receiveData);

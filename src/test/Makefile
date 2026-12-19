@@ -1081,6 +1081,14 @@ rx_spi_expresslrs_uid_unittest_DEFINES := \
         USE_RX_SX1280= \
         ELRS_UID_BYTES=1,2,3,4,5,6 \
 
+rx_spi_expresslrs_telemetry_unittest_SRC := \
+        $(USER_DIR)/rx/expresslrs_telemetry.c \
+
+rx_spi_expresslrs_telemetry_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_MSP_OVER_TELEMETRY= \
+
 rx_spi_expresslrs_v4_unittest_SRC := \
         $(USER_DIR)/pg/rx_spi_expresslrs.c \
         $(USER_DIR)/rx/expresslrs_common.c \
