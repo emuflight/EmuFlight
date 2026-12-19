@@ -77,5 +77,7 @@ const char * const debugModeNames[DEBUG_COUNT] = {
     "IMU",
     "KALMAN",
     "ANGLE",
-    "HORIZON"
+    "HORIZON",
+    "RX_EXPRESSLRS_SPI",
+    "RX_EXPRESSLRS_PHASELOCK",
 };
