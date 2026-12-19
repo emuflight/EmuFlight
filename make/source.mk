@@ -456,7 +456,15 @@ SRC += \
             rx/nrf24_h8_3d.c \
             rx/nrf24_inav.c \
             rx/nrf24_syma.c \
-            rx/nrf24_v202.c
+            rx/nrf24_v202.c \
+            rx/rx_spi_common.c \
+            drivers/rx/expresslrs_driver.c \
+            drivers/rx/rx_sx127x.c \
+            drivers/rx/rx_sx1280.c \
+            pg/rx_spi_expresslrs.c \
+            rx/expresslrs.c \
+            rx/expresslrs_common.c \
+            rx/expresslrs_telemetry.c
 endif
 
 # Every target compiles the compass and barometer drivers; USE_MAG_* / USE_BARO_* select the chips.
