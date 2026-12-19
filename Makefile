@@ -110,6 +110,19 @@ TARGET_ID       := $(TARGET)_ELRSv$(ELRS_VERSION)
 ifeq ($(ELRS_VERSION),4)
 TARGET_FLAGS    += -DUSE_ELRSV4
 endif
+include $(ROOT)/make/elrs_uid.mk
+ifneq ($(ELRS_UID_BYTES),)
+TARGET_FLAGS    += -DELRS_UID_BYTES=$(ELRS_UID_BYTES)
+endif
+
+# Rebuild the object holding the default UID when the phrase changes or is removed (same scheme as REVISION_STAMP).
+ELRS_UID_STAMP  := $(OBJECT_DIR)/$(TARGET_ID)/pg/.elrs_uid_stamp
+$(OBJECT_DIR)/$(TARGET_ID)/pg/rx_spi_expresslrs.o : $(ELRS_UID_STAMP)
+
+$(ELRS_UID_STAMP): check_elrs_uid_stamp ; $(V1) mkdir -p $(dir $@) && { { [ -f $@ ] && [ "$$(cat $@)" = "$(ELRS_UID_BYTES)" ]; } || echo "$(ELRS_UID_BYTES)" > $@; }
+
+.PHONY: check_elrs_uid_stamp
+check_elrs_uid_stamp:
 endif
 
 # build number - default for local builds

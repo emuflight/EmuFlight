@@ -39,10 +39,15 @@
 
 PG_REGISTER_WITH_RESET_TEMPLATE(rxExpressLrsSpiConfig_t, rxExpressLrsSpiConfig, PG_RX_EXPRESSLRS_SPI_CONFIG, 0);
 
+// A build-time binding phrase supplies the default UID; a zero UID leaves the receiver in binding mode.
+#ifndef ELRS_UID_BYTES
+#define ELRS_UID_BYTES 0, 0, 0, 0, 0, 0
+#endif
+
 PG_RESET_TEMPLATE(rxExpressLrsSpiConfig_t, rxExpressLrsSpiConfig,
     .resetIoTag = IO_TAG(RX_EXPRESSLRS_SPI_RESET_PIN),
     .busyIoTag = IO_TAG(RX_EXPRESSLRS_SPI_BUSY_PIN),
-    .UID = {0, 0, 0, 0, 0, 0},
+    .UID = {ELRS_UID_BYTES},
     .switchMode = 0,
     .domain = 0,
     .rateIndex = 0,
