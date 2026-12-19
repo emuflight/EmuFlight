@@ -142,6 +142,8 @@ extern uint8_t __config_end;
 #include "pg/pg_ids.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
+#include "rx/rx_spi_common.h"
 #include "pg/rx_pwm.h"
 #if defined(STM32F4) || defined(STM32F7) || defined(STM32H7)
 #include "drivers/serial_uart.h"
@@ -2459,6 +2461,12 @@ void cliRxBind(char *cmdline) {
         cliPrintf("Binding...");
         break;
 #endif
+#ifdef USE_RX_EXPRESSLRS
+    case RX_SPI_EXPRESSLRS:
+        rxSpiBind();
+        cliPrintf("Binding...");
+        break;
+#endif
     default:
         cliPrint("Not supported.");
         break;
@@ -3945,6 +3953,11 @@ const cliResourceValue_t resourceTable[] = {
 #ifdef USE_RX_SPI
     DEFS( OWNER_RX_SPI_CS,     PG_RX_SPI_CONFIG, rxSpiConfig_t, csnTag ),
     DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
+#ifdef USE_RX_EXPRESSLRS
+    DEFS( OWNER_RX_SPI_EXTI,   PG_RX_SPI_CONFIG, rxSpiConfig_t, extiIoTag ),
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_RESET, PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, resetIoTag ),
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_BUSY,  PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, busyIoTag ),
+#endif
 #endif
 };
 
@@ -5173,7 +5186,7 @@ const clicmd_t cmdTable[] = {
     CLI_COMMAND_DEF("flash_write", NULL, "<address> <message>", cliFlashWrite),
 #endif
 #endif
-#ifdef USE_RX_CC2500_BIND
+#if defined(USE_RX_CC2500_BIND) || defined(USE_RX_EXPRESSLRS)
     CLI_COMMAND_DEF("bind", "initiate binding for RX", NULL, cliRxBind),
 #endif
     CLI_COMMAND_DEF("get", "get variable value", "[name]", cliGet),

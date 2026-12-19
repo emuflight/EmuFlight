@@ -91,6 +91,17 @@ typedef enum {
 
 typedef float (*filterApplyFnPtr)(filter_t *filter, float input);
 
+typedef struct simpleLowpassFilter_s {
+    int32_t fp;
+    int32_t beta;
+    int32_t fpShift;
+} simpleLowpassFilter_t;
+
+typedef struct meanAccumulator_s {
+    int32_t accumulator;
+    int32_t count;
+} meanAccumulator_t;
+
 float nullFilterApply(filter_t *filter, float input);
 
 void biquadFilterInitLPF(biquadFilter_t *filter, float filterFreq, uint32_t refreshRate);
@@ -124,3 +135,11 @@ float alphaBetaGammaApply(alphaBetaGammaFilter_t *filter, float input);
 void ptnFilterInit(ptnFilter_t *filter, uint8_t order, uint16_t f_cut, float dT);
 void ptnFilterUpdate(ptnFilter_t *filter, float f_cut, float ScaleF, float dt);
 float ptnFilterApply(ptnFilter_t *filter, float input);
+
+// Integer filters used by the ExpressLRS receiver
+void simpleLPFilterInit(simpleLowpassFilter_t *filter, int32_t beta, int32_t fpShift);
+int32_t simpleLPFilterUpdate(simpleLowpassFilter_t *filter, int32_t newVal);
+
+void meanAccumulatorInit(meanAccumulator_t *filter);
+void meanAccumulatorAdd(meanAccumulator_t *filter, const int8_t newVal);
+int8_t meanAccumulatorCalc(meanAccumulator_t *filter, const int8_t defaultValue);
