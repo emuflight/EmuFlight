@@ -137,14 +137,17 @@ static void crsfFinalize(sbuf_t *dst) {
     crsfRxWriteTelemetryData(sbufPtr(dst), sbufBytesRemaining(dst));
 }
 
+// The caller buffer holds the frame while it is built: no scratch shared with the radio interrupt.
+static void crsfInitializeFrameIn(sbuf_t *dst, uint8_t *frame) {
+    dst->ptr = frame;
+    dst->end = frame + CRSF_FRAME_SIZE_MAX;
+    sbufWriteU8(dst, CRSF_SYNC_BYTE);
+}
+
 static int crsfFinalizeBuf(sbuf_t *dst, uint8_t *frame) {
-    crc8_dvb_s2_sbuf_append(dst, &crsfFrame[2]); // start at byte 2, since CRC does not include device address and frame length
-    sbufSwitchToReader(dst, crsfFrame);
-    const int frameSize = sbufBytesRemaining(dst);
-    for (int ii = 0; sbufBytesRemaining(dst); ++ii) {
-        frame[ii] = sbufReadU8(dst);
-    }
-    return frameSize;
+    crc8_dvb_s2_sbuf_append(dst, &frame[2]); // start at byte 2, since CRC does not include device address and frame length
+    sbufSwitchToReader(dst, frame);
+    return sbufBytesRemaining(dst);
 }
 
 /*
@@ -554,7 +557,7 @@ void handleCrsfTelemetry(timeUs_t currentTimeUs) {
 int getCrsfFrame(uint8_t *frame, crsfFrameType_e frameType) {
     sbuf_t crsfFrameBuf;
     sbuf_t *sbuf = &crsfFrameBuf;
-    crsfInitializeFrame(sbuf);
+    crsfInitializeFrameIn(sbuf, frame);
     switch (frameType) {
     default:
     case CRSF_FRAMETYPE_ATTITUDE:
@@ -571,8 +574,27 @@ int getCrsfFrame(uint8_t *frame, crsfFrameType_e frameType) {
         crsfFrameGps(sbuf);
         break;
 #endif
+#if defined(USE_MSP_OVER_TELEMETRY)
+    case CRSF_FRAMETYPE_DEVICE_INFO:
+        crsfFrameDeviceInfo(sbuf);
+        break;
+#endif
     }
     const int frameSize = crsfFinalizeBuf(sbuf, frame);
     return frameSize;
 }
+
+#if defined(USE_MSP_OVER_TELEMETRY)
+int getCrsfMspFrame(uint8_t *frame, const uint8_t *payload, const uint8_t payloadSize) {
+    sbuf_t crsfFrameBuf;
+    sbuf_t *sbuf = &crsfFrameBuf;
+    crsfInitializeFrameIn(sbuf, frame);
+    sbufWriteU8(sbuf, payloadSize + CRSF_FRAME_LENGTH_EXT_TYPE_CRC);
+    sbufWriteU8(sbuf, CRSF_FRAMETYPE_MSP_RESP);
+    sbufWriteU8(sbuf, CRSF_ADDRESS_RADIO_TRANSMITTER);
+    sbufWriteU8(sbuf, CRSF_ADDRESS_FLIGHT_CONTROLLER);
+    sbufWriteData(sbuf, payload, payloadSize);
+    return crsfFinalizeBuf(sbuf, frame);
+}
+#endif
 #endif

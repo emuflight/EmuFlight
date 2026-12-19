@@ -143,6 +143,7 @@
 #define PG_EMUFLIGHT_START 551
 #define PG_POSITION_CONFIG 551
 #define PG_SERIAL_UART_CONFIG 552
+#define PG_RX_EXPRESSLRS_SPI_CONFIG 555 // same id as the reference firmware
 
 // OSD configuration (subject to change)
 #define PG_OSD_FONT_CONFIG 2047
