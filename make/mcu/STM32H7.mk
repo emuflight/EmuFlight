@@ -307,8 +307,8 @@ DEVICE_FLAGS += -DARM_MATH_MATRIX_CHECK -DARM_MATH_ROUNDING -D__FPU_PRESENT=1 -D
 
 # STM32H7 vendor HAL/LL sources have identical branches that GCC flags.
 # Suppress -Wduplicated-branches only for those files; EF source keeps the check.
-$(OBJECT_DIR)/$(TARGET)/stm32h7xx_hal_%.o: CFLAGS += -Wno-duplicated-branches
-$(OBJECT_DIR)/$(TARGET)/stm32h7xx_ll_%.o:  CFLAGS += -Wno-duplicated-branches
+$(OBJECT_DIR)/$(TARGET_ID)/stm32h7xx_hal_%.o: CFLAGS += -Wno-duplicated-branches
+$(OBJECT_DIR)/$(TARGET_ID)/stm32h7xx_ll_%.o:  CFLAGS += -Wno-duplicated-branches
 
 # Use -isystem for the CMSIS device headers so GCC suppresses redefinition
 # warnings that arise because the Makefile also defines FLASH_SIZE via -D.

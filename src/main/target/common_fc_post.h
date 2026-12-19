@@ -164,7 +164,7 @@
 #define USE_RX_CC2500_BIND
 #endif
 
-#if defined(USE_RX_CC2500_BIND) || defined(USE_RX_FLYSKY)
+#if defined(USE_RX_CC2500_BIND) || defined(USE_RX_FLYSKY) || defined(USE_RX_EXPRESSLRS)
 #define USE_RX_BIND
 #endif
 

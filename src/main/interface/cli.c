@@ -142,6 +142,8 @@ extern uint8_t __config_end;
 #include "pg/pg_ids.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
+#include "rx/rx_spi_common.h"
 #include "pg/rx_pwm.h"
 #if defined(STM32F4) || defined(STM32F7) || defined(STM32H7)
 #include "drivers/serial_uart.h"
@@ -3938,6 +3940,10 @@ const cliResourceValue_t resourceTable[] = {
     DEFS( OWNER_RX_SPI_EXTI,   PG_RX_SPI_CONFIG, rxSpiConfig_t, extiIoTag ),
     DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
     DEFS( OWNER_RX_SPI_LED,    PG_RX_SPI_CONFIG, rxSpiConfig_t, ledIoTag ),
+#ifdef USE_RX_EXPRESSLRS
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_RESET, PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, resetIoTag ),
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_BUSY,  PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, busyIoTag ),
+#endif
 #endif
 };
 

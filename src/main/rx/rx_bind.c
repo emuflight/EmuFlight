@@ -51,6 +51,9 @@ bool startRxBind(void)
     case RX_SPI_A7105_FLYSKY:
     case RX_SPI_A7105_FLYSKY_2A:
 #endif
+#ifdef USE_RX_EXPRESSLRS
+    case RX_SPI_EXPRESSLRS:
+#endif
         rxSpiBind();
         return true;
     }

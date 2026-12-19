@@ -32,6 +32,9 @@ extern "C" {
 
     void testRescueSetMicros(uint32_t us);
     void testRescueSetCrashRecovery(bool active);
+    void testRescueSetFailsafe(bool active);
+    extern uint16_t hoverThrottle;
+    int testRescueDisarmCount(void);
 }
 
 #include "unittest_macros.h"
@@ -74,6 +77,15 @@ static void startFreshRescue(void)
 {
     gpsRescueConfigMutable()->minSats = MIN_SATS;
     gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_ON;
+    gpsRescueConfigMutable()->throttleMin = 1200; // the hover throttle is clamped to these; each test sets them itself
+    gpsRescueConfigMutable()->throttleMax = 1600;
+    // Non-zero gains: with zero gains the controller adds nothing, so a test could pass with the guard removed.
+    gpsRescueConfigMutable()->throttleP = 150;
+    gpsRescueConfigMutable()->throttleI = 20;
+    gpsRescueConfigMutable()->throttleD = 50;
+    gpsRescueConfigMutable()->velP = 80;
+    gpsRescueConfigMutable()->velI = 20;
+    gpsRescueConfigMutable()->velD = 15;
     testRescueSetCrashRecovery(false);
     targetSpeed = CRUISE_SPEED;
     ENABLE_STATE(GPS_FIX);
@@ -286,4 +298,202 @@ TEST(GpsRescueSensorTest, LostReceiverAbortsTheRescueEndToEnd)
     sensorUpdate();
     performSanityChecks();
     EXPECT_EQ(RESCUE_ABORT, rescueState.phase);
+}
+
+// New configs need eight satellites to arm, set home and keep rescue healthy.
+enum { EXPECTED_DEFAULT_MIN_SATS = 8 };
+
+TEST(GpsRescueConfigTest, MinSatsDefaultIsEight)
+{
+    gpsRescueConfigMutable()->minSats = 0;
+    pgResetAll();
+    EXPECT_EQ(EXPECTED_DEFAULT_MIN_SATS, gpsRescueConfig()->minSats);
+}
+
+// The first home point stays until power-off with gps_set_home_point_once, so the highest altitude seen stays too.
+TEST(GpsRescueHomeTest, MaxAltitudeStaysWhileDisarmedWhenTheFirstHomeIsKept)
+{
+    DISABLE_ARMING_FLAG(ARMED);
+    gpsConfigMutable()->gps_set_home_point_once = true;
+    rescueState.sensor.maxAltitude = 5000;
+    idleTasks();
+    EXPECT_EQ(5000, rescueState.sensor.maxAltitude);
+}
+
+TEST(GpsRescueHomeTest, MaxAltitudeResetsWhileDisarmedWhenHomeIsNotKept)
+{
+    DISABLE_ARMING_FLAG(ARMED);
+    gpsConfigMutable()->gps_set_home_point_once = false;
+    rescueState.sensor.maxAltitude = 5000;
+    idleTasks();
+    EXPECT_EQ(0, rescueState.sensor.maxAltitude);
+}
+
+// A rescue that starts without a home point cannot fly back. The sanity check disarms; with it off the aircraft holds level.
+static void startRescueWithHome(bool homeSet)
+{
+    startFreshRescue();
+    ENABLE_ARMING_FLAG(ARMED);
+    ENABLE_FLIGHT_MODE(GPS_RESCUE_MODE);
+    if (homeSet) {
+        ENABLE_STATE(GPS_FIX_HOME);
+    } else {
+        DISABLE_STATE(GPS_FIX_HOME);
+    }
+    rescueState.sensor.distanceToHome = 500;
+    rescueState.intent.targetAltitude = 9999;
+    rescueState.intent.targetGroundspeed = 1234;
+    rescueState.intent.maxAngleDeg = 30;
+}
+
+static void endRescue(void)
+{
+    DISABLE_FLIGHT_MODE(GPS_RESCUE_MODE);
+    DISABLE_ARMING_FLAG(ARMED);
+    DISABLE_STATE(GPS_FIX_HOME);
+}
+
+TEST(GpsRescueHomeTest, NoHomePointAbortsTheRescueWhenSanityChecksAreOn)
+{
+    startRescueWithHome(false);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_NO_HOME_POINT, rescueState.failure);
+    EXPECT_EQ(RESCUE_ABORT, rescueState.phase);
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointHoldsLevelWhenSanityChecksAreOff)
+{
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_NO_HOME_POINT, rescueState.failure);
+    EXPECT_EQ(RESCUE_INITIALIZE, rescueState.phase);
+    EXPECT_EQ(0, rescueState.intent.targetGroundspeed);
+    EXPECT_EQ(rescueState.sensor.currentAltitude, rescueState.intent.targetAltitude);
+    EXPECT_NE(9999, rescueState.intent.targetAltitude);
+    EXPECT_EQ(0, rescueState.intent.maxAngleDeg);
+    EXPECT_FALSE(rescueState.intent.crosstrack);
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, RescueWithAHomePointStartsAndStaysHealthy)
+{
+    startRescueWithHome(true);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_HEALTHY, rescueState.failure);
+    EXPECT_EQ(RESCUE_ATTAIN_ALT, rescueState.phase);
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointClearsOutputsLeftByAnEarlierRescue)
+{
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    setBearing(90); // leaves a yaw rate behind, as an earlier rescue would
+    ASSERT_NE(0.0f, gpsRescueGetYawRate());
+    gpsRescueAngle[AI_PITCH] = 1500;
+    gpsRescueAngle[AI_ROLL] = 700;
+    hoverThrottle = 1280;
+    updateGPSRescueState();
+    EXPECT_EQ(0.0f, gpsRescueGetYawRate());
+    EXPECT_EQ(0, gpsRescueAngle[AI_PITCH]);
+    EXPECT_EQ(0, gpsRescueAngle[AI_ROLL]);
+    EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle());
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointDisarmsOnTheNextUpdateWhenSanityChecksAreOn)
+{
+    startRescueWithHome(false);
+    const int before = testRescueDisarmCount();
+    updateGPSRescueState();
+    EXPECT_EQ(before, testRescueDisarmCount());
+    updateGPSRescueState();
+    EXPECT_EQ(before + 1, testRescueDisarmCount());
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, FailsafeOnlySanityChecksAbortOnlyDuringAFailsafe)
+{
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_FS_ONLY;
+    testRescueSetFailsafe(false);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_INITIALIZE, rescueState.phase);
+    endRescue();
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_FS_ONLY;
+    testRescueSetFailsafe(true);
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_ABORT, rescueState.phase);
+    testRescueSetFailsafe(false);
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointKeepsTheHoverThrottleWithNewDataAndAltitudeHistory)
+{
+    startRescueWithHome(true);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    hoverThrottle = 1280;
+    // A rescue with home and an altitude error leaves integral and previous-error history in the controller.
+    rescueState.intent.targetAltitude = 4000;
+    rescueState.intent.targetGroundspeed = 0;
+    for (int i = 0; i < 5; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
+        rescueNewGpsData();
+        updateGPSRescueState();
+    }
+    endRescue();
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    for (int i = 0; i < 3; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
+        rescueNewGpsData();
+        updateGPSRescueState();
+        EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle()) << "update " << i;
+        EXPECT_EQ(0, gpsRescueAngle[AI_PITCH]);
+    }
+    endRescue();
+}
+
+TEST(GpsRescueHomeTest, NoHomePointOutputsSurviveALaterFailureAndCrashRecovery)
+{
+    startRescueWithHome(true);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    hoverThrottle = 1280;
+    rescueState.intent.targetAltitude = 4000;
+    rescueState.intent.targetGroundspeed = 0;
+    for (int i = 0; i < 5; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
+        rescueNewGpsData();
+        updateGPSRescueState();
+    }
+    endRescue();
+    startRescueWithHome(false);
+    gpsRescueConfigMutable()->sanityChecks = RESCUE_SANITY_OFF;
+    gpsSol.numSat = LOW_SATS;
+    ENABLE_STATE(GPS_FIX); // a valid fix with a count below the minimum, the normal low-satellite path
+    // After the fifth low-satellite second the failure changes from no home to flyaway
+    for (int i = 0; i < GPS_RESCUE_LOW_SAT_SECONDS + 2; i++) {
+        nowUs += SECOND_US;
+        testRescueSetMicros(nowUs);
+        rescueNewGpsData();
+        updateGPSRescueState();
+        EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle()) << "second " << i;
+    }
+    EXPECT_EQ(RESCUE_FLYAWAY, rescueState.failure);
+    gpsSol.numSat = HEALTHY_SATS; // a healthy count lets the crash failure stand; the flyaway counter only counts down
+    testRescueSetCrashRecovery(true);
+    nowUs += SECOND_US;
+    testRescueSetMicros(nowUs);
+    rescueNewGpsData();
+    updateGPSRescueState();
+    EXPECT_EQ(RESCUE_CRASH_DETECTED, rescueState.failure);
+    EXPECT_FLOAT_EQ(0.28f, gpsRescueGetThrottle());
+    testRescueSetCrashRecovery(false);
+    endRescue();
 }
