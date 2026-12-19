@@ -330,7 +330,7 @@ void processMspPacket(uint8_t *packet)
     }
 }
 
-// Runs from the RX task: handles one queued fragment and builds at most one reply frame.
+// Runs from the RX task: handles the queued fragments and builds at most one reply frame.
 // MSP commands (including EEPROM writes) never run in the radio interrupt.
 void expressLrsTelemetryTask(void)
 {
@@ -341,12 +341,16 @@ void expressLrsTelemetryTask(void)
     mspFrameSize = 0;
     if (mspReplyHasMore) {
         mspReplyHasMore = sendMspReply(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse);
-    } else if (mspReqTail != mspReqHead) {
-        const uint8_t tail = mspReqTail;
-        bufferCrsfMspFrame(mspReqRing[tail], CRSF_FRAME_RX_MSP_FRAME_SIZE);
-        mspReqTail = (tail + 1) % ELRS_MSP_REQ_RING_SIZE;
-        // Both calls return true while more chunks remain, not when a chunk is ready
-        mspReplyHasMore = handleCrsfMspFrameBuffer(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse);
+    } else {
+        // Drain every queued fragment: several radio packets can arrive between two task runs.
+        // The loop ends when a reply frame is ready or the ring is empty.
+        while (mspReqTail != mspReqHead && mspFrameSize == 0 && !mspReplyHasMore) {
+            const uint8_t tail = mspReqTail;
+            bufferCrsfMspFrame(mspReqRing[tail], CRSF_FRAME_RX_MSP_FRAME_SIZE);
+            mspReqTail = (tail + 1) % ELRS_MSP_REQ_RING_SIZE;
+            // Both calls return true while more chunks remain, not when a chunk is ready
+            mspReplyHasMore = handleCrsfMspFrameBuffer(CRSF_FRAME_TX_MSP_FRAME_SIZE, &bufferMspResponse);
+        }
     }
     if (mspFrameSize > 0) {
         __asm__ volatile ("" ::: "memory");
