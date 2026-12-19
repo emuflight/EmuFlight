@@ -1249,6 +1249,10 @@ rx_spi_received_e expressLrsDataReceived(uint8_t *payloadBuffer)
         enterBindingMode();
     }
 
+#ifdef USE_MSP_OVER_TELEMETRY
+    expressLrsTelemetryTask();
+#endif
+
     const uint32_t timeStampMs = millis();
     handleConnectionStateUpdate(timeStampMs);
     handleConfigUpdate(timeStampMs);
