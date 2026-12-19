@@ -57,7 +57,6 @@
 #include "config/feature.h"
 
 #include "fc/fc_init.h"
-#include "fc/runtime_config.h"
 
 #include "io/osd.h"
 
@@ -1138,8 +1137,7 @@ static void handleConfigUpdate(const uint32_t timeStampMs)
 {
     if ((timeStampMs - receiver.configCheckedAtMs) > ELRS_CONFIG_CHECK_MS) {
         receiver.configCheckedAtMs = timeStampMs;
-        // The flash write stalls the CPU and drops the link, so it waits for disarm
-        if (receiver.configChanged && !ARMING_FLAG(ARMED)) {
+        if (receiver.configChanged) {
             saveConfigAndNotify();
             receiver.initializeReceiverPending = true;
             receiver.configChanged = false;

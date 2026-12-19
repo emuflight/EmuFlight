@@ -479,7 +479,6 @@ extern "C" {
     void IOLo(IO_t ) {}
 
     void saveConfigAndNotify(void) {}
-    uint8_t armingFlags = 0;
     void CRSFsetRSSI(uint8_t) {}
     void CRSFsetSnR(uint16_t) {}
     void CRSFsetTXPower(uint16_t) {}
