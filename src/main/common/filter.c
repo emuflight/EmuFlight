@@ -343,3 +343,45 @@ FAST_CODE float ptnFilterApply(ptnFilter_t *filter, float input) {
 
 	  return filter->state[filter->order];
 } // ptnFilterApply
+
+// Integer filters used by the ExpressLRS receiver
+void simpleLPFilterInit(simpleLowpassFilter_t *filter, int32_t beta, int32_t fpShift)
+{
+    filter->fp = 0;
+    filter->beta = beta;
+    filter->fpShift = fpShift;
+}
+
+int32_t simpleLPFilterUpdate(simpleLowpassFilter_t *filter, int32_t newVal)
+{
+    filter->fp = (filter->fp << filter->beta) - filter->fp;
+    filter->fp += newVal << filter->fpShift;
+    filter->fp >>= filter->beta;
+    int32_t result = filter->fp >> filter->fpShift;
+    return result;
+}
+
+
+// Mean accumulator
+
+void meanAccumulatorInit(meanAccumulator_t *filter)
+{
+    filter->accumulator = 0;
+    filter->count = 0;
+}
+
+void meanAccumulatorAdd(meanAccumulator_t *filter, const int8_t newVal)
+{
+    filter->accumulator += newVal;
+    filter->count++;
+}
+
+int8_t meanAccumulatorCalc(meanAccumulator_t *filter, const int8_t defaultValue)
+{
+    if (filter->count) {
+        int8_t retVal = filter->accumulator / filter->count;
+        meanAccumulatorInit(filter);
+        return retVal;
+    }
+    return defaultValue;
+}
