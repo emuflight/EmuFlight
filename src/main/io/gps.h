@@ -32,6 +32,11 @@
 #define GPS_X 1
 #define GPS_Y 0
 
+#define GPS_MIN_SAT_COUNT 4 // tested as numSat > this (5 or more) by the beeper and heading; the minimum in builds without a rescue setting
+
+uint8_t gnssGetMinSats(void);
+bool gpsRescueArmingAllowed(bool crashFlipActive);
+
 typedef enum {
     GPS_NMEA = 0,
     GPS_UBLOX
@@ -42,10 +47,11 @@ typedef enum {
     SBAS_EGNOS,
     SBAS_WAAS,
     SBAS_MSAS,
-    SBAS_GAGAN
+    SBAS_GAGAN,
+    SBAS_NONE
 } sbasMode_e;
 
-#define SBAS_MODE_MAX SBAS_GAGAN
+#define SBAS_MODE_MAX SBAS_NONE
 
 typedef enum {
     GPS_BAUDRATE_115200 = 0,
@@ -117,8 +123,8 @@ typedef enum {
     GPS_MESSAGE_STATE_INIT,
     GPS_MESSAGE_STATE_VERSION,
     GPS_MESSAGE_STATE_MESSAGES,
-    GPS_MESSAGE_STATE_SBAS,
     GPS_MESSAGE_STATE_GALILEO,
+    GPS_MESSAGE_STATE_SBAS, // last: the SBAS signal keys must not be changed by a later CFG-GNSS frame
     GPS_MESSAGE_STATE_ENTRY_COUNT
 } gpsMessageState_e;
 
@@ -196,5 +202,6 @@ struct serialPort_s;
 void gpsEnablePassthrough(struct serialPort_s *gpsPassthroughPort);
 void onGpsNewData(void);
 void GPS_reset_home_position(void);
+void GPS_drop_home_while_disarmed(void);
 void GPS_calc_longitude_scaling(int32_t lat);
 void GPS_distance_cm_bearing(int32_t *currentLat1, int32_t *currentLon1, int32_t *destinationLat2, int32_t *destinationLon2, uint32_t *dist, int32_t *bearing);
