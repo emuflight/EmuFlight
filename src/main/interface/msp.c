@@ -108,6 +108,7 @@
 #include "pg/pg_ids.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
 #include "pg/usb.h"
 #include "pg/vcd.h"
 
@@ -1063,6 +1064,14 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         sbufWriteU8(dst, usbDevConfig()->type);
 #else
         sbufWriteU8(dst, 0);
+#endif
+        // Added in MSP API 1.55.3
+#ifdef USE_RX_EXPRESSLRS
+        sbufWriteData(dst, rxExpressLrsSpiConfig()->UID, sizeof(rxExpressLrsSpiConfig()->UID));
+#else
+        for (unsigned i = 0; i < 6; i++) {
+            sbufWriteU8(dst, 0);
+        }
 #endif
         break;
     case MSP_FAILSAFE_CONFIG:
@@ -2251,6 +2260,14 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         usbDevConfigMutable()->type = sbufReadU8(src);
 #else
         sbufReadU8(src);
+#endif
+        }
+        // Added in MSP API 1.55.3
+        if (sbufBytesRemaining(src) >= 6) {
+#ifdef USE_RX_EXPRESSLRS
+            sbufReadData(src, rxExpressLrsSpiConfigMutable()->UID, sizeof(rxExpressLrsSpiConfig()->UID));
+#else
+            sbufAdvance(src, 6);
 #endif
         }
         break;
