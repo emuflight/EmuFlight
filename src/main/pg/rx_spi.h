@@ -40,6 +40,7 @@ typedef struct rxSpiConfig_s {
     uint8_t ledInversion;
 
     ioTag_t extiIoTag;
+
 } rxSpiConfig_t;
 
 PG_DECLARE(rxSpiConfig_t, rxSpiConfig);

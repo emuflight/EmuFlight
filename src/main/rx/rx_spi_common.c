@@ -28,14 +28,14 @@
 #include "drivers/io.h"
 #include "drivers/time.h"
 
-#include "pg/rx_spi.h"
+#include "rx/rx_spi.h"
 
-#include "rx/rx_spi_common.h"
+#include "rx_spi_common.h"
 
-static IO_t ledPin = IO_NONE;
-static bool ledInversion;
+static IO_t ledPin;
+static bool ledInversion = false;
 
-static IO_t bindPin = IO_NONE;
+static IO_t bindPin;
 static bool bindRequested;
 static bool lastBindPinStatus;
 
@@ -84,19 +84,36 @@ void rxSpiLedToggle(void)
 
 void rxSpiLedBlink(timeMs_t blinkMs)
 {
-    static bool ledIsOn = true;
     static timeMs_t ledBlinkMs = 0;
 
     if ((ledBlinkMs + blinkMs) > millis()) {
         return;
     }
     ledBlinkMs = millis();
-    if (ledIsOn) {
-        rxSpiLedOff();
-    } else {
-        rxSpiLedOn();
+
+    rxSpiLedToggle();
+}
+
+void rxSpiLedBlinkRxLoss(rx_spi_received_e result)
+{
+    static timeMs_t rxLossMs = 0;
+
+    if (ledPin) {
+        if (result == RX_SPI_RECEIVED_DATA) {
+            rxSpiLedOn();
+        } else {
+            if ((rxLossMs + INTERVAL_RX_LOSS_MS) > millis()) {
+                return;
+            }
+            rxSpiLedToggle();
+        }
+        rxLossMs = millis();
     }
-    ledIsOn = !ledIsOn;
+}
+
+void rxSpiLedBlinkBind(void)
+{
+    rxSpiLedBlink(INTERVAL_RX_BIND_MS);
 }
 
 void rxSpiBind(void)
@@ -107,7 +124,7 @@ void rxSpiBind(void)
 bool rxSpiCheckBindRequested(bool reset)
 {
     if (bindPin) {
-        const bool bindPinStatus = IORead(bindPin);
+        bool bindPinStatus = IORead(bindPin);
         if (lastBindPinStatus && !bindPinStatus) {
             bindRequested = true;
         }
@@ -116,10 +133,12 @@ bool rxSpiCheckBindRequested(bool reset)
 
     if (!bindRequested) {
         return false;
+    } else {
+        if (reset) {
+            bindRequested = false;
+        }
+
+        return true;
     }
-    if (reset) {
-        bindRequested = false;
-    }
-    return true;
 }
 #endif

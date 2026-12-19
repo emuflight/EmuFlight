@@ -79,6 +79,10 @@
 #include "pg/piniobox.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
+#ifdef USE_RX_EXPRESSLRS
+#include "rx/expresslrs_common.h"
+#endif
 #include "pg/rx_pwm.h"
 #include "pg/sdcard.h"
 #include "pg/vcd.h"
@@ -252,7 +256,19 @@ static const char * const lookupTableRxSpi[] = {
     "FLYSKY_2A",
     "KN",
     "SFHSS",
-    "REDPINE"
+    "REDPINE",
+    "EXPRESSLRS"
+};
+#endif
+
+#ifdef USE_RX_EXPRESSLRS
+static const char * const lookupTableFreqDomain[] = {
+#ifdef USE_RX_SX127X
+    "AU433", "AU915", "EU433", "EU868", "IN866", "FCC915",
+#endif
+#ifdef USE_RX_SX1280
+    "ISM2400", "CE2400"
+#endif
 };
 #endif
 
@@ -497,6 +513,9 @@ const lookupTableEntry_t lookupTables[] = {
 #endif
     LOOKUP_TABLE_ENTRY(lookupTableMixerImplType),
     LOOKUP_TABLE_ENTRY(lookupTableDynNotchAxisType),
+#ifdef USE_RX_EXPRESSLRS
+    LOOKUP_TABLE_ENTRY(lookupTableFreqDomain),
+#endif
 };
 
 #undef LOOKUP_TABLE_ENTRY
@@ -662,6 +681,13 @@ const clivalue_t valueTable[] = {
     { "rx_spi_protocol",            VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_RX_SPI }, PG_RX_SPI_CONFIG, offsetof(rxSpiConfig_t, rx_spi_protocol) },
     { "rx_spi_bus",                 VAR_UINT8  | MASTER_VALUE, .config.minmax = { 0, SPIDEV_COUNT }, PG_RX_SPI_CONFIG, offsetof(rxSpiConfig_t, spibus) },
     { "rx_spi_led_inversion",       VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_OFF_ON }, PG_RX_SPI_CONFIG, offsetof(rxSpiConfig_t, ledInversion) },
+#endif
+
+// PG_RX_EXPRESSLRS_SPI_CONFIG
+#ifdef USE_RX_EXPRESSLRS
+    { "expresslrs_uid",             VAR_UINT8  | MASTER_VALUE | MODE_ARRAY, .config.array.length = 6, PG_RX_EXPRESSLRS_SPI_CONFIG, offsetof(rxExpressLrsSpiConfig_t, UID) },
+    { "expresslrs_domain",          VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_FREQ_DOMAIN }, PG_RX_EXPRESSLRS_SPI_CONFIG, offsetof(rxExpressLrsSpiConfig_t, domain) },
+    { "expresslrs_model_id",        VAR_UINT8  | MASTER_VALUE, .config.minmax = { 0, 255 }, PG_RX_EXPRESSLRS_SPI_CONFIG, offsetof(rxExpressLrsSpiConfig_t, modelId) },
 #endif
 
 // PG_ADC_CONFIG
@@ -889,7 +915,7 @@ const clivalue_t valueTable[] = {
     { "gps_rescue_throttle_max",    VAR_UINT16 | MASTER_VALUE, .config.minmax = { 1000, 2000 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, throttleMax) },
     { "gps_rescue_throttle_hover",  VAR_UINT16 | MASTER_VALUE, .config.minmax = { 1000, 2000 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, throttleHover) },
     { "gps_rescue_sanity_checks",   VAR_UINT8  | MASTER_VALUE | MODE_LOOKUP, .config.lookup = { TABLE_GPS_RESCUE }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, sanityChecks) },
-    { "gps_rescue_min_sats",        VAR_UINT8  | MASTER_VALUE, .config.minmax = { 0, 50 }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, minSats) },
+    { "gps_rescue_min_sats",        VAR_UINT8  | MASTER_VALUE, .config.minmax = { GPS_RESCUE_MIN_SATS_MIN, GPS_RESCUE_MIN_SATS_MAX }, PG_GPS_RESCUE, offsetof(gpsRescueConfig_t, minSats) },
 #endif
 #endif
 

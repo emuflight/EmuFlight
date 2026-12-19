@@ -20,11 +20,10 @@
 
 #pragma once
 
-#include <stdbool.h>
-
-#include "common/time.h"
-
 #include "rx/rx_spi.h"
+
+#define INTERVAL_RX_LOSS_MS 1000
+#define INTERVAL_RX_BIND_MS 250
 
 void rxSpiCommonIOInit(const rxSpiConfig_t *rxSpiConfig);
 
@@ -32,6 +31,8 @@ void rxSpiLedOn(void);
 void rxSpiLedOff(void);
 void rxSpiLedToggle(void);
 void rxSpiLedBlink(timeMs_t blinkMs);
+void rxSpiLedBlinkRxLoss(rx_spi_received_e result);
+void rxSpiLedBlinkBind(void);
 
 void rxSpiBind(void);
 bool rxSpiCheckBindRequested(bool reset);

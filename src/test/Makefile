@@ -819,6 +819,7 @@ gps_nmea_unittest_SRC := \
 
 gps_nmea_unittest_DEFINES := \
 		USE_GPS_NMEA \
+        USE_GPS_RESCUE \
 		USE_RTC_TIME
 
 # Compile the whole GPS translation unit, keep only the NMEA parser paths.
@@ -1058,6 +1059,48 @@ rx_ranges_unittest_SRC := \
 		$(USER_DIR)/pg/pg.c \
 		$(USER_DIR)/pg/rx.c
 
+
+rx_spi_expresslrs_unittest_SRC := \
+        $(USER_DIR)/pg/rx_spi_expresslrs.c \
+        $(USER_DIR)/rx/expresslrs_common.c \
+        $(USER_DIR)/rx/expresslrs.c \
+        $(TEST_DIR)/atomic_stubs.c \
+
+rx_spi_expresslrs_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_RX_SX1280= \
+        USE_RX_SX127X= \
+
+rx_spi_expresslrs_uid_unittest_SRC := \
+        $(USER_DIR)/pg/rx_spi_expresslrs.c \
+
+rx_spi_expresslrs_uid_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_RX_SX1280= \
+        ELRS_UID_BYTES=1,2,3,4,5,6 \
+
+rx_spi_expresslrs_telemetry_unittest_SRC := \
+        $(USER_DIR)/rx/expresslrs_telemetry.c \
+
+rx_spi_expresslrs_telemetry_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_MSP_OVER_TELEMETRY= \
+
+rx_spi_expresslrs_v4_unittest_SRC := \
+        $(USER_DIR)/pg/rx_spi_expresslrs.c \
+        $(USER_DIR)/rx/expresslrs_common.c \
+        $(USER_DIR)/rx/expresslrs.c \
+        $(TEST_DIR)/atomic_stubs.c \
+
+rx_spi_expresslrs_v4_unittest_DEFINES := \
+        USE_RX_SPI= \
+        USE_RX_EXPRESSLRS= \
+        USE_RX_SX1280= \
+        USE_RX_SX127X= \
+        USE_ELRSV4= \
 
 rx_rx_unittest_SRC := \
 		$(USER_DIR)/rx/rx.c \
@@ -1299,7 +1342,11 @@ include ../../make/build_verbosity.mk
 # House-keeping build targets.
 
 ## test        : Build and run the Unit Tests (default goal)
-test: $(TESTS:%=test_%)
+test: $(TESTS:%=test_%) test_elrs_uid
+
+## test_elrs_uid : Check the ExpressLRS binding phrase build flag (make/elrs_uid.mk).
+.PHONY: test_elrs_uid
+test_elrs_uid: ; sh $(TEST_DIR)/../elrs_uid_test.sh
 
 ## junittest   : Build and run the Unit Tests, producing Junit XML result files."
 junittest: EXEC_OPTS = "--gtest_output=xml:$<_results.xml"
