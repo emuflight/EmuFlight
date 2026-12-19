@@ -158,7 +158,7 @@ extern uint8_t __config_end;
 #include "rx/spektrum.h"
 #include "rx/cc2500_frsky_common.h"
 #include "rx/cc2500_frsky_x.h"
-#include "rx/cc2500_common.h"
+#include "rx/rx_spi_common.h"
 
 #include "scheduler/scheduler.h"
 
@@ -2457,7 +2457,7 @@ void cliRxBind(char *cmdline) {
     case RX_SPI_FRSKY_X:
     case RX_SPI_REDPINE:
     case RX_SPI_SFHSS:
-        cc2500SpiBind();
+        rxSpiBind();
         cliPrintf("Binding...");
         break;
 #endif
@@ -3952,9 +3952,10 @@ const cliResourceValue_t resourceTable[] = {
 #endif
 #ifdef USE_RX_SPI
     DEFS( OWNER_RX_SPI_CS,     PG_RX_SPI_CONFIG, rxSpiConfig_t, csnTag ),
-    DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
-#ifdef USE_RX_EXPRESSLRS
     DEFS( OWNER_RX_SPI_EXTI,   PG_RX_SPI_CONFIG, rxSpiConfig_t, extiIoTag ),
+    DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
+    DEFS( OWNER_RX_SPI_LED,    PG_RX_SPI_CONFIG, rxSpiConfig_t, ledIoTag ),
+#ifdef USE_RX_EXPRESSLRS
     DEFS( OWNER_RX_SPI_EXPRESSLRS_RESET, PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, resetIoTag ),
     DEFS( OWNER_RX_SPI_EXPRESSLRS_BUSY,  PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, busyIoTag ),
 #endif
