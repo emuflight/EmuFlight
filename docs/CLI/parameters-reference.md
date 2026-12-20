@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-18 | Commit: `34f99d60e` | Firmware: `0.5.0` | MSP: `1.55.3`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-19 | Commit: `512880ec5` | Firmware: `0.5.0` | MSP: `1.55.3`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -205,6 +205,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 |-----------|------|-------|----------------|----------|
 | `rx_spi_protocol` | uint8 | master | `V202_250K`, `V202_1M`, `SYMA_X`, `SYMA_X5C`, `CX10`, `CX10A`, `H8_3D`, `INAV`, `FRSKY_D`, `FRSKY_X`, `FLYSKY`, `FLYSKY_2A`, `KN`, `SFHSS`, `REDPINE`, `EXPRESSLRS` | `USE_RX_SPI` |
 | `rx_spi_bus` | uint8 | master | `0` – `SPIDEV_COUNT` | `USE_RX_SPI` |
+| `rx_spi_led_inversion` | uint8 | master | `OFF`, `ON` | `USE_RX_SPI` |
 
 ## RX Expresslrs SPI Config
 
