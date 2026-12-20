@@ -65,6 +65,7 @@ int classicCompleteCalls;
 uint8_t bbSupportedInversionArg;
 timerHardware_t fakeTimerHardware[MOTORS + 1];
 uint32_t fakeMicros;
+motorDmaOutput_t fakeMotorDmaOutputs[MAX_SUPPORTED_MOTORS];
 
 void resetFakes() {
     classicConfigCalls = allocCalls = bbMotorInitCalls = bbPostInitCalls = bbRestoreCalls = bbWriteCalls = bbCompleteCalls = 0;
@@ -80,6 +81,7 @@ void resetFakes() {
     memset(bbMotorInitReordered, 0xFF, sizeof(bbMotorInitReordered));
     memset(bbMotorInitTag, 0, sizeof(bbMotorInitTag));
     memset(fakeTimerHardware, 0, sizeof(fakeTimerHardware));
+    memset(fakeMotorDmaOutputs, 0, sizeof(fakeMotorDmaOutputs));
 }
 
 void initMotors(uint8_t mode, uint8_t protocol, uint8_t inversion = 0) {
@@ -356,7 +358,7 @@ volatile timCCR_t *timerChCCR(const timerHardware_t *) { static timCCR_t ccr; re
 void timerOCInit(TIM_TypeDef *, uint8_t, TIM_OCInitTypeDef *) {}
 void timerOCPreloadConfig(TIM_TypeDef *, uint8_t, uint16_t) {}
 void timerForceOverflow(TIM_TypeDef *) {}
-motorDmaOutput_t *getMotorDmaOutput(uint8_t) { static motorDmaOutput_t motor; return &motor; }
+motorDmaOutput_t *getMotorDmaOutput(uint8_t index) { return &fakeMotorDmaOutputs[index]; }
 void IOConfigGPIO(IO_t, ioConfig_t) {}
 void TIM_Cmd(TIM_TypeDef *, FunctionalState) {}
 void TIM_CtrlPWMOutputs(TIM_TypeDef *, FunctionalState) {}

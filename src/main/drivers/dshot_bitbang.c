@@ -465,6 +465,17 @@ bool dshotBitbangPostInit(const motorDevConfig_t *motorConfig, uint8_t motorCoun
     return true;
 }
 
+// Sets up the DMA stream of a stopped port again. The pacer timer is not touched: other ports may
+// have a frame running on it.
+static void bbPortRebuild(bbPort_t *bbPort)
+{
+    bbDMAPreconfigure(bbPort);
+    bbDMASaveRegs(bbPort);
+    bbDMAClearFlags(bbPort);
+    bbPort->startUs = 0;
+    bbPort->rebuildPending = false;
+}
+
 // Passthrough leaves the motor pins, pacer timers and DMA streams in other modes: set them up again.
 void dshotBitbangRestore(void)
 {
@@ -483,17 +494,19 @@ void dshotBitbangRestore(void)
             IOLo(bbMotors[i].io);
         }
     }
+    // ESC serial reconfigures the timer of a motor pin, which can be a pacer timer. Every pacer request
+    // is off here, so no frame runs while the timers are set up again, also for ports still pending.
     for (int i = 0; i < usedMotorPorts; i++) {
-        bbPort_t *bbPort = &bbPorts[i];
-
-        if (!stopped[i]) {
-            continue; // the next update sees it as busy and handles it
+        bbTimerChannelInit(&bbPorts[i]);
+    }
+    for (int i = 0; i < usedMotorPorts; i++) {
+        if (stopped[i]) {
+            bbPortRebuild(&bbPorts[i]);
+        } else {
+            // the update path waits until the stream stops, then rebuilds the stream before its next frame
+            bbPorts[i].startUs = micros(); // the stall check counts from here, not from before passthrough
+            bbPorts[i].rebuildPending = true;
         }
-        bbTimerChannelInit(bbPort);
-        bbDMAPreconfigure(bbPort);
-        bbDMASaveRegs(bbPort);
-        bbDMAClearFlags(bbPort);
-        bbPort->startUs = 0;
     }
 }
 
@@ -504,6 +517,8 @@ void dshotBitbangWriteInt(uint8_t motorIndex, uint16_t value)
     if (!bbRunning || !bbMotor->configured) {
         return;
     }
+
+    bbMotor->written = true;
 
     // rewriting the buffer under a running frame would corrupt it; this motor repeats its packet
     if (bbPortIsBusy(bbMotor->bbPort)) {
@@ -531,11 +546,28 @@ void dshotBitbangUpdateComplete(uint8_t motorCount)
         return;
     }
 
+    // A targeted blocking command writes only its target motor. The port buffer keeps the
+    // packets of earlier writes, so send a stop packet to every motor not written this update.
+    for (int i = 0; i < MAX_SUPPORTED_MOTORS; i++) {
+        bbMotor_t *const bbMotor = &bbMotors[i];
+
+        if (bbMotor->configured && !bbMotor->written && !bbPortIsBusy(bbMotor->bbPort)) {
+            motorDmaOutput_t *const motor = getMotorDmaOutput(i);
+            motor->value = DSHOT_CMD_MOTOR_STOP;
+            motor->requestTelemetry = false;
+            dshotBitbangOutputDataSet(bbMotor->bbPort->portOutputBuffer, bbMotor->pinIndex, prepareDshotPacket(motor));
+        }
+        bbMotor->written = false;
+    }
+
     for (int i = 0; i < usedMotorPorts; i++) {
         bbPort_t *bbPort = &bbPorts[i];
 
         if (bbPortIsBusy(bbPort)) {
             continue; // the frame in flight finishes; this update is skipped for the port
+        }
+        if (bbPort->rebuildPending) {
+            bbPortRebuild(bbPort);
         }
 
         bbDMAClearFlags(bbPort);

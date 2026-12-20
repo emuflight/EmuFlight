@@ -3768,11 +3768,17 @@ static void cliStatus(char *cmdline) {
     }
     cliPrintLinefeed();
 #ifdef USE_DSHOT_BITBANG
-    if (motorConfig()->dev.useDshotBitbang == DSHOT_BITBANG_ON) {
-        if (dshotBitbangProtocolSupported(motorConfig()->dev.motorPwmProtocol)) {
-            cliPrintLinef("DShot bitbang: %s, status %d, failed frames %u", dshotBitbangIsRunning() ? "on" : "off", dshotBitbangGetStatus(), (unsigned)dshotBitbangGetFailedFrames());
+    // the running backend comes first: an unsaved or unrebooted setting does not change it
+    const bool bitbangRunning = dshotBitbangIsRunning();
+    if (bitbangRunning || motorConfig()->dev.useDshotBitbang == DSHOT_BITBANG_ON) {
+        if (bitbangRunning || dshotBitbangProtocolSupported(motorConfig()->dev.motorPwmProtocol)) {
+            cliPrintLinef("DShot bitbang: %s, status %d, failed frames %u", bitbangRunning ? "on" : "off", dshotBitbangGetStatus(), (unsigned)dshotBitbangGetFailedFrames());
         } else {
             cliPrintLine("DShot bitbang: off, protocol");
+        }
+        if (bitbangRunning && !(dshotBitbangIsActiveFor(motorConfig()->dev.useDshotBitbang, motorConfig()->dev.motorPwmProtocol)
+                                 && !motorConfig()->dev.motorPwmInversion)) { // dshotBitbangSupported() would store a driver status
+            cliPrintLine("DShot bitbang: off after save and reboot");
         }
     }
 #endif
