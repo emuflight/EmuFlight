@@ -46,6 +46,7 @@
 
 #include "fc/config.h"
 
+#include "rx/rx_spi_common.h"
 #include "rx/cc2500_common.h"
 #include "rx/cc2500_frsky_common.h"
 #include "rx/cc2500_frsky_shared.h"
@@ -175,7 +176,7 @@ rx_spi_received_e frSkyDHandlePacket(uint8_t * const packet, uint8_t * const pro
     case STATE_UPDATE:
         lastPacketReceivedTime = currentPacketReceivedTime;
         *protocolState = STATE_DATA;
-        if (cc2500checkBindRequested(false)) {
+        if (rxSpiCheckBindRequested(false)) {
             lastPacketReceivedTime = 0;
             timeoutUs = 50;
             missingPackets = 0;
@@ -197,7 +198,7 @@ rx_spi_received_e frSkyDHandlePacket(uint8_t * const packet, uint8_t * const pro
                     if (packet[0] == 0x11) {
                         if ((packet[1] == rxFrSkySpiConfig()->bindTxId[0]) &&
                                 (packet[2] == rxFrSkySpiConfig()->bindTxId[1])) {
-                            cc2500LedOn();
+                            rxSpiLedOn();
                             nextChannel(1);
                             cc2500setRssiDbm(packet[18]);
 #if defined(USE_RX_FRSKY_SPI_TELEMETRY)
@@ -239,9 +240,9 @@ rx_spi_received_e frSkyDHandlePacket(uint8_t * const packet, uint8_t * const pro
                 nextChannel(1);
             } else {
                 if (ledIsOn) {
-                    cc2500LedOff();
+                    rxSpiLedOff();
                 } else {
-                    cc2500LedOn();
+                    rxSpiLedOn();
                 }
                 ledIsOn = !ledIsOn;
                 setRssi(0, RSSI_SOURCE_RX_PROTOCOL);
