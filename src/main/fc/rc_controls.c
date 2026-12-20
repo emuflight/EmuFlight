@@ -126,15 +126,20 @@ throttleStatus_e calculateThrottleStatus(void) {
 }
 
 #define ARM_DELAY_MS        500
-#define STICK_DELAY_MS      50
+#define STICK_DELAY_MS      500
+#define CAMERA_KEY_REPEAT_MS 150
+// time the sticks are maintained
+static int16_t rcDelayMs;
+
+bool rcSticksHeldForCommand(void) {
+    return rcDelayMs > STICK_DELAY_MS;
+}
 #define STICK_AUTOREPEAT_MS 250
 #define repeatAfter(t) { \
     rcDelayMs -= (t); \
     doNotRepeat = false; \
 }
 void processRcStickPositions() {
-    // time the sticks are maintained
-    static int16_t rcDelayMs;
     // hold sticks position for command combos
     static uint8_t rcSticks;
     // an extra guard for disarming through switch to prevent that one frame can disarm it
@@ -341,19 +346,19 @@ void processRcStickPositions() {
 #ifdef USE_CAMERA_CONTROL
     if (rcSticks == THR_CE + YAW_HI + PIT_CE + ROL_CE) {
         cameraControlKeyPress(CAMERA_CONTROL_KEY_ENTER, 0);
-        repeatAfter(3 * STICK_DELAY_MS);
+        repeatAfter(CAMERA_KEY_REPEAT_MS);
     } else if (rcSticks == THR_CE + YAW_CE + PIT_CE + ROL_LO) {
         cameraControlKeyPress(CAMERA_CONTROL_KEY_LEFT, 0);
-        repeatAfter(3 * STICK_DELAY_MS);
+        repeatAfter(CAMERA_KEY_REPEAT_MS);
     } else if (rcSticks == THR_CE + YAW_CE + PIT_HI + ROL_CE) {
         cameraControlKeyPress(CAMERA_CONTROL_KEY_UP, 0);
-        repeatAfter(3 * STICK_DELAY_MS);
+        repeatAfter(CAMERA_KEY_REPEAT_MS);
     } else if (rcSticks == THR_CE + YAW_CE + PIT_CE + ROL_HI) {
         cameraControlKeyPress(CAMERA_CONTROL_KEY_RIGHT, 0);
-        repeatAfter(3 * STICK_DELAY_MS);
+        repeatAfter(CAMERA_KEY_REPEAT_MS);
     } else if (rcSticks == THR_CE + YAW_CE + PIT_LO + ROL_CE) {
         cameraControlKeyPress(CAMERA_CONTROL_KEY_DOWN, 0);
-        repeatAfter(3 * STICK_DELAY_MS);
+        repeatAfter(CAMERA_KEY_REPEAT_MS);
     } else if (rcSticks == THR_LO + YAW_CE + PIT_HI + ROL_CE) {
         cameraControlKeyPress(CAMERA_CONTROL_KEY_UP, 2000);
     }
