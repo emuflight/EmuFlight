@@ -160,6 +160,7 @@ bool areUsingSticksToArm(void);
 bool areSticksInApModePosition(uint16_t ap_mode);
 throttleStatus_e calculateThrottleStatus(void);
 void processRcStickPositions();
+bool rcSticksHeldForCommand(void);
 
 bool isUsingSticksForArming(void);
 
