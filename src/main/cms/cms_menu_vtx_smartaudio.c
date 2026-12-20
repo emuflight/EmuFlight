@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -201,6 +201,10 @@ static long saCmsConfigChanByGvar(displayPort_t *pDisp, const void *self) {
         // Bounce back; no going back to undef state
         saCmsChan = 1;
         return 0;
+    }
+    if (saCmsBand == 0) {
+        // Band 0 is custom-frequency mode: pick the first band so the table lookup stays in range.
+        saCmsBand = 1;
     }
     if ((saCmsOpmodel == SACMS_OPMODEL_FREE) && !saDeferred)
         saSetBandAndChannel(saCmsBand - 1, saCmsChan - 1);

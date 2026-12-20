@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -70,7 +70,7 @@ void ms5611BusInit(extDevice_t *dev) {
         IOHi(dev->busType_u.spi.csnPin); // Disable
         IOInit(dev->busType_u.spi.csnPin, OWNER_BARO_CS, 0);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-        spiSetDivisor(dev->bus->busType_u.spi.instance, SPI_CLOCK_STANDARD); // XXX
+        spiSetClkDivisor(dev, SPI_CLOCK_STANDARD); // XXX
     }
 #else
     UNUSED(dev);

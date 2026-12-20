@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -96,5 +96,10 @@ const char * const ownerNames[OWNER_TOTAL_COUNT] = {
     "SPI_PREINIT_IPU",
     "SPI_PREINIT_OPU",
     "SWD",
+    "RX_SPI_BIND",
+    "RX_SPI_LED",
+    "RX_SPI_EXTI",
+    "RX_SPI_ELRS_RESET",
+    "RX_SPI_ELRS_BUSY",
     "DSHOT_BITBANG",
 };

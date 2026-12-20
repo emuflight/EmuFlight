@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight.
  *
  * Cleanflight is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -140,6 +140,7 @@ void delay(uint32_t) {}
 uint32_t micros(void) { return 0; }
 uint32_t millis(void) { return 0; }
 void saveConfigAndNotify(void) {}
+bool rcSticksHeldForCommand(void) { return true; }
 void stopMotors(void) {}
 void stopPwmAllMotors(void) {}
 void systemReset(void) {}

@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -58,7 +58,7 @@ void pgResetFn_sdcardConfig(sdcardConfig_t *config) {
 #endif
 #ifdef SDCARD_SPI_INSTANCE
     const SPIDevice spidevice = spiDeviceByInstance(SDCARD_SPI_INSTANCE);
-    config->device = spidevice;
+    config->device = SPI_DEV_TO_CFG(spidevice); // spiSetBusInstance() takes a 1-based id
     if (spidevice != SPIINVALID && config->chipSelectTag) {
         config->mode = SDCARD_MODE_SPI;
     }

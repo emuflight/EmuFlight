@@ -1,5 +1,5 @@
 /*
- * This file is part of EmuFlight. It is derived from Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * This is free software. You can redistribute this software
  * and/or modify this software under the terms of the GNU General
@@ -45,8 +45,8 @@
 #define USE_SPI
 #define USE_SPI_DEVICE_1
 #define SPI1_SCK_PIN         PA5
-#define SPI1_MISO_PIN        PA6
-#define SPI1_MOSI_PIN        PA7
+#define SPI1_SDI_PIN         PA6
+#define SPI1_SDO_PIN         PA7
 
 #define USE_SPI_GYRO
 #define USE_EXTI

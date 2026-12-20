@@ -47,7 +47,7 @@ TARGET_FLASH    := 1024
 else ifeq ($(TARGET),$(filter $(TARGET),$(AT32F435M_TARGETS)))
 DEVICE_FLAGS    = -DAT32F435Zx -DAT32F435ZMT7
 LD_SCRIPT       = $(LINKER_DIR)/at32_flash_f43xm.ld
-TARGET_FLASH    := 4096
+TARGET_FLASH    := 4032
 else
 $(error Unknown MCU for AT32F4 target)
 endif
@@ -90,5 +90,5 @@ DEVICE_FLAGS += -DARM_MATH_MATRIX_CHECK -DARM_MATH_ROUNDING -D__FPU_PRESENT=1U -
 
 # The AT32 vendor library and system file have identical branches that GCC flags.
 # Suppress -Wduplicated-branches only for those files; EF source keeps the check.
-$(OBJECT_DIR)/$(TARGET)/at32f435_437_%.o: CFLAGS += -Wno-duplicated-branches
-$(OBJECT_DIR)/$(TARGET)/startup/at32/system_at32f435_437.o: CFLAGS += -Wno-duplicated-branches
+$(OBJECT_DIR)/$(TARGET_ID)/at32f435_437_%.o: CFLAGS += -Wno-duplicated-branches
+$(OBJECT_DIR)/$(TARGET_ID)/startup/at32/system_at32f435_437.o: CFLAGS += -Wno-duplicated-branches

@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -423,13 +423,8 @@ uartPort_t *serialUART(UARTDevice_e device, uint32_t baudRate, portMode_e mode, 
         }
     }
 
-#ifdef USE_DMA
-    // Either side can fall back to IRQ-driven mode independently; enable the NVIC line whenever either does.
-    if (!s->rxDMAResource || !s->txDMAResource)
-#endif
-    {
-        nvic_irq_enable(hardware->irqn,NVIC_PRIORITY_BASE(hardware->rxPriority), NVIC_PRIORITY_SUB(hardware->rxPriority));
-    }
+    // The USART line stays on even with both directions on DMA: the TDC interrupt releases the TX pin.
+    nvic_irq_enable(hardware->irqn,NVIC_PRIORITY_BASE(hardware->rxPriority), NVIC_PRIORITY_SUB(hardware->rxPriority));
 
     return s;
 }

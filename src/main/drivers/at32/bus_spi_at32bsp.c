@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -162,6 +162,11 @@ void spiSetDivisor(SPI_TypeDef *instance, uint16_t divisor)
     spi_enable(instance, FALSE);
     spiSetDivisorBRreg(instance, divisor);
     spi_enable(instance, TRUE);
+    // Keep the cache spiSequenceStart() compares in step with the register.
+    busDevice_t *bus = spiBusByDevice(spiDeviceByInstance(instance));
+    if (bus) {
+        bus->busType_u.spi.speed = divisor;
+    }
 }
 
 uint8_t spiTransferByte(SPI_TypeDef *instance, uint8_t txByte)

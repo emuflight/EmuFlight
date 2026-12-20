@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight.
  *
  * Cleanflight is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -29,7 +29,7 @@
 #define USE_BARO
 #define USE_GPS
 #define USE_DASHBOARD
-#define USE_SERIAL_RX
+#define USE_SERIALRX
 #define USE_RX_MSP
 #define USE_SERIALRX_CRSF       // Team Black Sheep Crossfire protocol
 #define USE_SERIALRX_SPEKTRUM   // DSM2 and DSMX protocol

@@ -1,19 +1,19 @@
 /*
-  * This file is part of Cleanflight.
-  *
-  * Cleanflight is free software: you can redistribute it and/or modify
-  * it under the terms of the GNU General Public License as published by
-  * the Free Software Foundation, either version 3 of the License, or
-  * (at your option) any later version.
-  *
-  * Cleanflight is distributed in the hope that it will be useful,
-  * but WITHOUT ANY WARRANTY; without even the implied warranty of
-  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-  * GNU General Public License for more details.
-  *
-  * You should have received a copy of the GNU General Public License
-  * along with Cleanflight.  If not, see <http://www.gnu.org/licenses/>.
-  */
+ * This file is part of EmuFlight.
+ *
+ * EmuFlight is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * EmuFlight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with EmuFlight.  If not, see <http://www.gnu.org/licenses/>.
+ */
 
 #pragma once
 
@@ -100,8 +100,8 @@
 #define USE_SPI_DEVICE_1
 #define SPI1_NSS_PIN            PB1
 #define SPI1_SCK_PIN            PB3
-#define SPI1_MISO_PIN           PA6
-#define SPI1_MOSI_PIN           PA7
+#define SPI1_SDI_PIN            PA6
+#define SPI1_SDO_PIN            PA7
 
 
 #define USE_HAL_F7_CRC
@@ -109,19 +109,19 @@
 #define USE_SPI_DEVICE_2
 #define SPI2_NSS_PIN            PB12
 #define SPI2_SCK_PIN            PB13
-#define SPI2_MISO_PIN           PC2
-#define SPI2_MOSI_PIN           PC3
+#define SPI2_SDI_PIN            PC2
+#define SPI2_SDO_PIN            PC3
 
 #define USE_SPI_DEVICE_3
 #define SPI3_NSS_PIN            PA15
 #define SPI3_SCK_PIN            PC10
-#define SPI3_MISO_PIN           PB4
-#define SPI3_MOSI_PIN           PB5
+#define SPI3_SDI_PIN            PB4
+#define SPI3_SDO_PIN            PB5
 
 #define USE_I2C
 #define USE_I2C_DEVICE_2
-#define I2C2_SCL                NONE // PB10, UART3_TX
-#define I2C2_SDA                NONE // PB11, UART3_RX
+#define I2C2_SCL_PIN            NONE // PB10, UART3_TX
+#define I2C2_SDA_PIN            NONE // PB11, UART3_RX
 #define I2C_DEVICE              (I2CDEV_2)
 
 #define USE_TARGET_CONFIG

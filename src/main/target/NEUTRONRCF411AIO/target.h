@@ -1,5 +1,5 @@
 /*
- * This file is part of EmuFlight. It is derived from Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * This is free software. You can redistribute this software
  * and/or modify this software under the terms of the GNU General
@@ -54,12 +54,12 @@
 #define USE_SPI
 #define USE_SPI_DEVICE_1
 #define SPI1_SCK_PIN         PA5
-#define SPI1_MISO_PIN        PA6
-#define SPI1_MOSI_PIN        PA7
+#define SPI1_SDI_PIN         PA6
+#define SPI1_SDO_PIN         PA7
 #define USE_SPI_DEVICE_2
 #define SPI2_SCK_PIN         PB13
-#define SPI2_MISO_PIN        PB14
-#define SPI2_MOSI_PIN        PB15
+#define SPI2_SDI_PIN         PB14
+#define SPI2_SDO_PIN         PB15
 
 #define USE_SPI_GYRO
 #define USE_EXTI
@@ -100,8 +100,8 @@
 #define I2C_DEVICE_1      (I2CDEV_1)
 #define MAG_I2C_INSTANCE (I2CDEV_1)
 #define BARO_I2C_INSTANCE (I2CDEV_1)
-#define I2C1_SCL PB8
-#define I2C1_SDA PB9
+#define I2C1_SCL_PIN PB8
+#define I2C1_SDA_PIN PB9
 
 #define FLASH_CS_PIN         PB3
 #define FLASH_SPI_INSTANCE SPI2

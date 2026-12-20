@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -145,6 +145,8 @@ extern uint8_t __config_end;
 #include "pg/pg_ids.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
+#include "rx/rx_spi_common.h"
 #include "pg/rx_pwm.h"
 #if defined(STM32F4) || defined(STM32F7) || defined(STM32H7)
 #include "drivers/serial_uart.h"
@@ -159,7 +161,7 @@ extern uint8_t __config_end;
 #include "rx/spektrum.h"
 #include "rx/cc2500_frsky_common.h"
 #include "rx/cc2500_frsky_x.h"
-#include "rx/cc2500_common.h"
+#include "rx/rx_bind.h"
 
 #include "scheduler/scheduler.h"
 
@@ -185,7 +187,10 @@ static mspDescriptor_t cliMspDescriptor;
 #define CLI_OUT_BUFFER_SIZE 64
 
 static bufWriter_t *cliWriter;
-static uint8_t cliWriteBuffer[sizeof(*cliWriter) + CLI_OUT_BUFFER_SIZE];
+// bufWriterInit() casts this storage to bufWriter_t. A byte array has alignment 1, so the linker can place it at an
+// odd address, where the LDRD in bufWriterAppend()/bufWriterFlush() faults. Align it to the struct it holds.
+static uint8_t cliWriteBuffer[sizeof(*cliWriter) + CLI_OUT_BUFFER_SIZE] __attribute__((aligned(__alignof__(bufWriter_t))));
+STATIC_ASSERT(__alignof__(cliWriteBuffer) >= __alignof__(bufWriter_t), cli_write_buffer_misaligned);
 
 static char cliBuffer[CLI_IN_BUFFER_SIZE];
 static uint32_t bufferIndex = 0;
@@ -2047,6 +2052,18 @@ static void printVtx(uint8_t dumpMask, const vtxConfig_t *vtxConfig, const vtxCo
     }
 }
 
+// Highest aux power the active VTX accepts. Falls back to the build-time bound when no VTX is registered.
+// RTC6705 power indexes are zero-origin (0 to count - 1); SmartAudio, Tramp and Beesign are one-origin (1 to count).
+static int cliVtxMaxAuxPower(void)
+{
+    const vtxDevice_t *vtxDevice = vtxCommonDevice();
+    vtxDeviceCapability_t capability;
+    if (vtxDevice && vtxCommonGetDeviceCapability(vtxDevice, &capability)) {
+        return (vtxCommonGetDeviceType(vtxDevice) == VTXDEV_RTC6705) ? capability.powerCount - 1 : capability.powerCount;
+    }
+    return VTX_SETTINGS_MAX_AUX_POWER;
+}
+
 STATIC_UNIT_TESTED void cliVtx(char *cmdline) {
     const char *format = "vtx %u %u %u %u %u %u %u";
     int i, val = 0;
@@ -2094,9 +2111,8 @@ STATIC_UNIT_TESTED void cliVtx(char *cmdline) {
             ptr = nextArg(ptr);
             if (ptr) {
                 val = atoi(ptr);
-                // FIXME Use VTX API to get max
                 // We check for the min value in final validation below
-                if (val >= 0 && val <= VTX_SETTINGS_POWER_COUNT) {
+                if (val >= 0 && val <= cliVtxMaxAuxPower()) {
                     cac->power = val;
                     validArgumentCount++;
                 }
@@ -2167,30 +2183,45 @@ static void cliName(char *cmdline) {
 #if defined(USE_BOARD_INFO)
 
 #define ERROR_MESSAGE "%s cannot be changed. Current value: '%s'"
+#define NOTE_MESSAGE "# %s is fixed by the target, value ignored. Current value: '%s'"
+
+static void printBoardName(uint8_t dumpMask) {
+    if (!(dumpMask & DO_DIFF) || strlen(getBoardName())) {
+        cliPrintLinef("board_name %s", getBoardName());
+    }
+}
 
 static void cliBoardName(char *cmdline) {
     const unsigned int len = strlen(cmdline);
-    if (len > 0 && boardInformationIsSet() && (len != strlen(getBoardName()) || strncmp(getBoardName(), cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "board_name", getBoardName());
+    const char *boardName = getBoardName();
+    if (len > 0 && boardInformationIsSet() && (len != strlen(boardName) || strncmp(boardName, cmdline, len))) {
+        cliPrintLinef(NOTE_MESSAGE, "board_name", boardName);
     } else {
-        if (len > 0) {
-            setBoardName(cmdline);
+        if (len > 0 && !configIsInCopy && setBoardName(cmdline)) {
             boardInformationUpdated = true;
+            cliPrintHashLine("Set board_name.");
         }
-        cliPrintLinef("board_name %s", getBoardName());
+        printBoardName(DUMP_ALL);
+    }
+}
+
+static void printManufacturerId(uint8_t dumpMask) {
+    if (!(dumpMask & DO_DIFF) || strlen(getManufacturerId())) {
+        cliPrintLinef("manufacturer_id %s", getManufacturerId());
     }
 }
 
 static void cliManufacturerId(char *cmdline) {
     const unsigned int len = strlen(cmdline);
-    if (len > 0 && boardInformationIsSet() && (len != strlen(getManufacturerId()) || strncmp(getManufacturerId(), cmdline, len))) {
-        cliPrintErrorLinef(ERROR_MESSAGE, "manufacturer_id", getManufacturerId());
+    const char *manufacturerId = getManufacturerId();
+    if (len > 0 && boardInformationIsSet() && (len != strlen(manufacturerId) || strncmp(manufacturerId, cmdline, len))) {
+        cliPrintLinef(NOTE_MESSAGE, "manufacturer_id", manufacturerId);
     } else {
-        if (len > 0) {
-            setManufacturerId(cmdline);
+        if (len > 0 && !configIsInCopy && setManufacturerId(cmdline)) {
             boardInformationUpdated = true;
+            cliPrintHashLine("Set manufacturer_id.");
         }
-        cliPrintLinef("manufacturer_id %s", getManufacturerId());
+        printManufacturerId(DUMP_ALL);
     }
 }
 
@@ -2420,22 +2451,13 @@ static void cliBeeper(char *cmdline) {
 }
 #endif
 
-#ifdef USE_RX_SPI
+#ifdef USE_RX_BIND
 void cliRxBind(char *cmdline) {
     UNUSED(cmdline);
-    switch (rxSpiConfig()->rx_spi_protocol) {
-#ifdef USE_RX_CC2500_BIND
-    case RX_SPI_FRSKY_D:
-    case RX_SPI_FRSKY_X:
-    case RX_SPI_REDPINE:
-    case RX_SPI_SFHSS:
-        cc2500SpiBind();
-        cliPrintf("Binding...");
-        break;
-#endif
-    default:
+    if (startRxBind()) {
+        cliPrint("Binding...");
+    } else {
         cliPrint("Not supported.");
-        break;
     }
 }
 #endif
@@ -3969,6 +3991,13 @@ const cliResourceValue_t resourceTable[] = {
 #endif
 #ifdef USE_RX_SPI
     DEFS( OWNER_RX_SPI_CS,     PG_RX_SPI_CONFIG, rxSpiConfig_t, csnTag ),
+    DEFS( OWNER_RX_SPI_EXTI,   PG_RX_SPI_CONFIG, rxSpiConfig_t, extiIoTag ),
+    DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
+    DEFS( OWNER_RX_SPI_LED,    PG_RX_SPI_CONFIG, rxSpiConfig_t, ledIoTag ),
+#ifdef USE_RX_EXPRESSLRS
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_RESET, PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, resetIoTag ),
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_BUSY,  PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, busyIoTag ),
+#endif
 #endif
 };
 
@@ -4981,8 +5010,8 @@ static void printConfig(char *cmdline, bool doDiff) {
         cliVersion(NULL);
         cliPrintLinefeed();
 #if defined(USE_BOARD_INFO)
-        cliBoardName("");
-        cliManufacturerId("");
+        printBoardName(dumpMask);
+        printManufacturerId(dumpMask);
 #endif
         if (dumpMask & DUMP_ALL) {
             cliMcuId(NULL);
@@ -5203,7 +5232,7 @@ const clicmd_t cmdTable[] = {
     CLI_COMMAND_DEF("flash_write", NULL, "<address> <message>", cliFlashWrite),
 #endif
 #endif
-#ifdef USE_RX_CC2500_BIND
+#ifdef USE_RX_BIND
     CLI_COMMAND_DEF("bind", "initiate binding for RX", NULL, cliRxBind),
 #endif
     CLI_COMMAND_DEF("get", "get variable value", "[name]", cliGet),

@@ -182,6 +182,9 @@ def parse_value_table(c_text):
             current_pg = pg_m.group(1)
             continue
 
+        # Drop trailing // comments so they cannot hide an entry's closing brace
+        line = re.sub(r'\s*//.*$', '', line)
+
         # Preprocessor directives
         if re.match(r'#ifdef\s+(\w+)', line):
             ifdef_stack.append(re.match(r'#ifdef\s+(\w+)', line).group(1))
@@ -319,6 +322,264 @@ def _decode_config(flags_str, config_part):
 
 
 # ---------------------------------------------------------------------------
+# Constant lookup: resolve #define and enum names in ranges to their values
+# ---------------------------------------------------------------------------
+
+_STD_LIMITS = {
+    'UINT8_MAX': 255, 'INT8_MAX': 127, 'INT8_MIN': -128,
+    'UINT16_MAX': 65535, 'INT16_MAX': 32767, 'INT16_MIN': -32768,
+    'UINT32_MAX': 4294967295, 'INT32_MAX': 2147483647, 'INT32_MIN': -2147483648,
+}
+# A U suffix, or a hex literal of 0x80000000 to 0xFFFFFFFF (type unsigned int in C).
+_UNSIGNED_LIT_RE = re.compile(r'\b(?:(?:0[xX][0-9A-Fa-f]+|\d+)[lL]*[uU][uUlL]*|0[xX]0*[89A-Fa-f][0-9A-Fa-f]{7})\b')
+_CAST_RE = re.compile(r'\(\s*(?:const\s+)?(?:u?int\d+_t|int|unsigned(?:\s+int)?|long|short|size_t)\s*\)')
+
+
+def _strip_comments(text):
+    # One pass: C ends the input at whichever comment starts first, so `// see /* x`
+    # is a line comment and never opens a block comment.
+    return re.sub(r'/\*.*?\*/|//[^\n]*', ' ', text, flags=re.S)
+
+
+import ast
+import operator
+
+
+def _c_div(a, b):
+    """C integer division: truncates toward zero."""
+    if b == 0:
+        raise ValueError('division by zero')
+    q = abs(a) // abs(b)
+    return q if (a < 0) == (b < 0) else -q
+
+
+def _c_mod(a, b):
+    return a - b * _c_div(a, b)
+
+
+def _c_shift(op):
+    def shift(a, b):
+        if not 0 <= b < 32:
+            raise ValueError('shift count outside 0..31')
+        if a < 0 and op is operator.lshift:
+            raise ValueError('left shift of a negative value is undefined in C')
+        return op(a, b)
+    return shift
+
+
+_BIN_OPS = {
+    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
+    ast.Div: _c_div, ast.FloorDiv: _c_div, ast.Mod: _c_mod,
+    ast.LShift: _c_shift(operator.lshift), ast.RShift: _c_shift(operator.rshift),
+    ast.BitAnd: operator.and_, ast.BitOr: operator.or_, ast.BitXor: operator.xor,
+}
+_UNARY_OPS = {ast.USub: operator.neg, ast.UAdd: operator.pos, ast.Invert: operator.invert}
+
+
+def _c_eval(text):
+    """Integer value of a C constant expression of numbers, operators and parentheses, or None.
+
+    Division and remainder follow C (truncate toward zero). Comparisons, calls and names are refused.
+    """
+    def walk(node):
+        value = step(node)
+        if abs(value) >= 2 ** 32:
+            raise ValueError('intermediate result wider than 32 bits')
+        return value
+
+    def step(node):
+        if isinstance(node, ast.Expression):
+            return walk(node.body)
+        if type(node).__name__ in ('Constant', 'Num'):
+            # Python 3.6 and 3.7 parse a number as ast.Num (value in .n); 3.8+ use ast.Constant.
+            number = getattr(node, 'value', getattr(node, 'n', None))
+            if isinstance(number, int) and not isinstance(number, bool):
+                return number
+            raise ValueError('not an integer')
+        if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY_OPS:
+            return _UNARY_OPS[type(node.op)](walk(node.operand))
+        if isinstance(node, ast.BinOp) and type(node.op) in _BIN_OPS:
+            return _BIN_OPS[type(node.op)](walk(node.left), walk(node.right))
+        raise ValueError('not a plain integer expression')
+
+    try:
+        result = walk(ast.parse(text.strip(), mode='eval'))
+    except (ValueError, SyntaxError, RecursionError, MemoryError):
+        return None
+    return result if abs(result) < 2 ** 32 else None
+
+
+class SymbolTable:
+    """Constants from src/main (target/ and lib/ left out, so a name keeps its common definition).
+
+    A name with two different values, or one that cannot be reduced to an integer, is left
+    unresolved: the reference then prints the name, never a guessed value.
+    """
+
+    def __init__(self, src_main):
+        self.defs = {}      # name -> set of expression strings
+        self.enums = {}     # name -> list of (kind, text): ('expr', e) or ('next', prev) or ('first', '')
+        self.uncertain = set()
+        self._cache = {}
+        for path in sorted(src_main.rglob('*')):
+            if path.suffix not in ('.h', '.c') or not path.is_file():
+                continue
+            rel = path.relative_to(src_main).parts
+            if rel[0] in ('target', 'lib'):
+                continue
+            try:
+                text = path.read_text(errors='replace')
+            except OSError:
+                continue
+            self._scan(_strip_comments(text))
+
+    def _scan(self, text):
+        text = re.sub(r'\\\n', ' ', text)
+        for m in re.finditer(r'^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)(?![\w(])[ \t]+([^\n]+)$', text, re.M):
+            self.defs.setdefault(m.group(1), set()).add(m.group(2).strip())
+        for m in re.finditer(r'\benum\b[^{;]*\{([^}]*)\}', text):
+            body = m.group(1)
+            has_cond = bool(re.search(r'^\s*#', body, re.M))
+            body = re.sub(r'^\s*#[^\n]*$', ' ', body, flags=re.M)
+            prev = None
+            for item in body.split(','):
+                item = item.strip()
+                if not item:
+                    continue
+                mm = re.match(r'([A-Za-z_]\w*)\s*(?:=\s*(.+))?$', item, re.S)
+                if not mm:
+                    break
+                name, expr = mm.group(1), mm.group(2)
+                if expr is not None:
+                    entry = ('expr', ' '.join(expr.split()))
+                elif prev is None:
+                    entry = ('first', '')
+                else:
+                    entry = ('next', prev)
+                self.enums.setdefault(name, []).append(entry)
+                if has_cond:
+                    self.uncertain.add(name)
+                prev = name
+
+    def value(self, name, _stack=()):
+        if name in _STD_LIMITS:
+            return _STD_LIMITS[name]
+        if name in self._cache:
+            return self._cache[name]
+        if name in _stack:
+            return None
+        stack = _stack + (name,)
+        vals = set()
+        ok = True
+        for expr in self.defs.get(name, ()):
+            v = self.evaluate(expr, stack)
+            if v is None:
+                ok = False
+            else:
+                vals.add(v)
+        for kind, text in self.enums.get(name, ()):
+            if name in self.uncertain:
+                ok = False
+            elif kind == 'first':
+                vals.add(0)
+            elif kind == 'next':
+                pv = self.value(text, stack)
+                if pv is None:
+                    ok = False
+                else:
+                    vals.add(pv + 1)
+            else:
+                v = self.evaluate(text, stack)
+                if v is None:
+                    ok = False
+                else:
+                    vals.add(v)
+        result = vals.pop() if (ok and len(vals) == 1) else None
+        self._cache[name] = result
+        return result
+
+    def _is_unsigned(self, name, _stack=()):
+        """True when the constant is unsigned in C (a U literal, or built from one)."""
+        if name in ('UINT32_MAX', 'UINT64_MAX'):
+            return True
+        if name in _STD_LIMITS or name in _stack:
+            return False
+        exprs = list(self.defs.get(name, ()))
+        exprs += [t for kind, t in self.enums.get(name, ()) if kind == 'expr']
+        return any(self._expr_unsigned(e, _stack + (name,)) for e in exprs)
+
+    def _expr_unsigned(self, expr, _stack=()):
+        if _UNSIGNED_LIT_RE.search(expr):
+            return True
+        return any(self._is_unsigned(w, _stack) for w in re.findall(r'\b[A-Za-z_]\w*\b', expr))
+
+    def _bare_operator_body(self, name, _seen=()):
+        """True when a definition of name, or of a macro it aliases, has an operator
+        outside any parentheses."""
+        if name in _seen:
+            return True
+        for body in self.defs.get(name, ()):
+            if re.fullmatch(r'[A-Za-z_]\w*', body) and self._bare_operator_body(body, _seen + (name,)):
+                return True
+            depth = 0
+            for ch in body:
+                depth += (ch == '(') - (ch == ')')
+                if depth == 0 and ch in '-+*/%<>&|^~':
+                    return True
+        return False
+
+    def evaluate(self, expr, _stack=()):
+        """Integer value of a constant expression, or None."""
+        # A cast or an unsigned operand changes the C value (wrap-around and unsigned
+        # conversion), which this evaluator does not model. Leave such an expression as a
+        # name; a lone unsigned constant, with no operator, keeps its value.
+        if _CAST_RE.search(expr):
+            return None
+        if self._expr_unsigned(expr, _stack) and re.search(r'[-+*/%<>&|^~]', expr):
+            return None
+        text = re.sub(r'\b(0[xX][0-9A-Fa-f]+|\d+)[uUlL]+\b', r'\1', expr)
+        if re.search(r'\d\.\d|\bsizeof\b|[{}"\'?:]', text):
+            return None
+        bad = []
+
+        def repl(m):
+            word = m.group(0)
+            if re.fullmatch(r'0[xX][0-9A-Fa-f]+', word):
+                return str(int(word, 16))
+            if word.isdigit():
+                return word
+            # A macro body with a top-level operator and no outer parentheses expands as
+            # text in C, so its value cannot replace it inside a larger expression.
+            if word != expr.strip() and self._bare_operator_body(word):
+                bad.append(word)
+                return '0'
+            v = self.value(word, _stack)
+            if v is None:
+                bad.append(word)
+                return '0'
+            return str(v)
+
+        try:
+            text = re.sub(r'0[xX][0-9A-Fa-f]+|\b[A-Za-z_]\w*\b|\b\d+\b', repl, text)
+        except RecursionError:
+            return None
+        if bad or not re.fullmatch(r'[0-9()+\-*/%<>&|^~ ]+', text) or re.search(r'(?<![<>])[<>](?![<>])', text):
+            return None
+        return _c_eval(text)
+
+    def resolve(self, token):
+        """Value text for a range token, or the token itself when it cannot be resolved."""
+        if token is None:
+            return token
+        v = self.evaluate(token)
+        return str(v) if v is not None else token
+
+
+SYMBOLS = None
+UNRESOLVED = set()
+
+
+# ---------------------------------------------------------------------------
 # cmdTable[] parsing (CLI_COMMAND_DEF entries)
 # ---------------------------------------------------------------------------
 
@@ -446,6 +707,16 @@ def _anchor(text):
     return re.sub(r'[^a-z0-9-]', '', text.lower().replace(' ', '-'))
 
 
+def _value_text(token):
+    """Range token as a value when the constant lookup resolves it; the name otherwise (and noted)."""
+    if token is None or SYMBOLS is None:
+        return token
+    text = SYMBOLS.resolve(token)
+    if text == token and re.search(r'[A-Za-z_]', token):
+        UNRESOLVED.add(token)
+    return text
+
+
 def _format_range(entry, table_map):
     mode = entry['mode']
     if mode == 'lookup':
@@ -455,12 +726,12 @@ def _format_range(entry, table_map):
             return ', '.join(f'`{v}`' for v in values)
         return f'*{tn}*'
     if mode == 'direct':
-        mn, mx = entry['min'], entry['max']
+        mn, mx = _value_text(entry['min']), _value_text(entry['max'])
         if mn is not None and mx is not None:
             return f'`{mn}` – `{mx}`'
         return ''
     if mode == 'array':
-        base = f'array\\[{entry["array_len"]}\\]'
+        base = f'array\\[{_value_text(entry["array_len"])}\\]'
         note = ARRAY_NOTES.get(entry['name'])
         return f'{base}; {note}' if note else base
     if mode == 'bitset':
@@ -632,20 +903,25 @@ def _firmware_version(repo_root: Path):
 
 
 def _msp_version(repo_root: Path):
-    """Return 'PROTO.MAJOR.MINOR' MSP version from msp_protocol.h, or None."""
+    """Return the MSP API version 'MAJOR.MINOR.PATCH' from msp_protocol.h, or None.
+
+    This is the version the Configurator compares (API_VERSION_*); MSP_PROTOCOL_VERSION is
+    a separate frame-format number and is not part of it.
+    """
     mh = repo_root / 'src' / 'main' / 'interface' / 'msp_protocol.h'
     if not mh.exists():
         return None
     text = mh.read_text()
+
     def _def(name):
         m = re.search(rf'#define\s+{name}\s+(\d+)', text)
         return m.group(1) if m else None
-    proto = _def('MSP_PROTOCOL_VERSION')
+
     major = _def('API_VERSION_MAJOR')
     minor = _def('API_VERSION_MINOR')
-    if major and minor:
-        proto = proto or '0'
-        return f'{proto}.{major}.{minor}'
+    patch = _def('API_VERSION_PATCH')
+    if major and minor and patch:
+        return f'{major}.{minor}.{patch}'
     return None
 
 
@@ -727,6 +1003,10 @@ def main():
     if msp_version:
         print(f"MSP version:      {msp_version}")
 
+    global SYMBOLS
+    print("Reading constants (#define and enum) from src/main...")
+    SYMBOLS = SymbolTable(repo_root / 'src' / 'main')
+
     print("Parsing cmdTable[]...")
     cli_text = strip_block_comments(cli_path.read_text())
     cmd_entries = parse_cmd_table(cli_text)
@@ -740,6 +1020,10 @@ def main():
     md = generate_markdown(entries, table_map, str(c_path), cmd_entries, str(cli_path),
                            git_hash, fw_version=fw_version, msp_version=msp_version)
     out_path.write_text(md)
+
+    if UNRESOLVED:
+        print(f"  {len(UNRESOLVED)} range names stay as names (target-dependent or not a plain integer):")
+        print("    " + ", ".join(sorted(UNRESOLVED)))
 
     n_sections = len({e['pg'] for e in entries})
     n_pg_commands = len([n for n in PG_BACKED_COMMANDS if n in {e['name'] for e in cmd_entries}])

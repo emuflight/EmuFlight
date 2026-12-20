@@ -349,6 +349,11 @@ uint32_t CDC_Receive_BytesAvailable(void) {
     return rxAvailable;
 }
 
+// Bytes still queued for the host.
+uint32_t CDC_Send_BytesPending(void) {
+    return (APP_TX_DATA_SIZE - 1) - CDC_Send_FreeBytes();
+}
+
 uint32_t CDC_Send_FreeBytes(void) {
     /*
         return the bytes free in the circular buffer

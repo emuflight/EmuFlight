@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -96,6 +96,11 @@ typedef enum {
     OWNER_SPI_PREINIT_IPU,
     OWNER_SPI_PREINIT_OPU,
     OWNER_SWD,
+    OWNER_RX_SPI_BIND,
+    OWNER_RX_SPI_LED,
+    OWNER_RX_SPI_EXTI,
+    OWNER_RX_SPI_EXPRESSLRS_RESET,
+    OWNER_RX_SPI_EXPRESSLRS_BUSY,
     OWNER_DSHOT_BITBANG,
     OWNER_TOTAL_COUNT
 } resourceOwner_e;

@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -1185,7 +1185,7 @@ void osdInit(displayPort_t *osdDisplayPortToUse) {
     osdDrawLogo(leftScreen + 3, 1);
     char string_buffer[30];
     tfp_sprintf(string_buffer, "V%s", FC_VERSION_STRING);
-    displayWrite(osdDisplayPort, leftScreen + 20, 6, string_buffer);
+    displayWrite(osdDisplayPort, leftScreen + 17, 6, string_buffer);
 #ifdef USE_CMS
     displayWrite(osdDisplayPort, leftScreen + 7, 8,  CMS_STARTUP_HELP_TEXT1);
     displayWrite(osdDisplayPort, leftScreen + 11, 9, CMS_STARTUP_HELP_TEXT2);

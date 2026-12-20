@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -41,4 +41,6 @@ void crsfProcessDisplayPortCmd(uint8_t *frameStart);
 #if defined(USE_MSP_OVER_TELEMETRY)
 void initCrsfMspBuffer(void);
 bool bufferCrsfMspFrame(uint8_t *frameStart, int frameLength);
+bool handleCrsfMspFrameBuffer(uint8_t payloadSize, void (*responseFn)(uint8_t *payload));
+int getCrsfMspFrame(uint8_t *frame, const uint8_t *payload, const uint8_t payloadSize);
 #endif

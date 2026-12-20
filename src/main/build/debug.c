@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -77,5 +77,7 @@ const char * const debugModeNames[DEBUG_COUNT] = {
     "IMU",
     "KALMAN",
     "ANGLE",
-    "HORIZON"
+    "HORIZON",
+    "RX_EXPRESSLRS_SPI",
+    "RX_EXPRESSLRS_PHASELOCK",
 };

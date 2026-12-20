@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -86,19 +86,19 @@
 #define USE_I2C
 #define USE_I2C_DEVICE_1
 #define I2C_DEVICE              I2CDEV_1
-#define I2C1_SCL                PB6
-#define I2C1_SDA                PB9
+#define I2C1_SCL_PIN            PB6
+#define I2C1_SDA_PIN            PB9
 
 #define USE_SPI
 #define USE_SPI_DEVICE_1 //GYRO/ACC
 #define SPI1_SCK_PIN            PA5
-#define SPI1_MISO_PIN           PA6
-#define SPI1_MOSI_PIN           PA7
+#define SPI1_SDI_PIN            PA6
+#define SPI1_SDO_PIN            PA7
 
 #define USE_SPI_DEVICE_2 //MAX7456
 #define SPI2_SCK_PIN            PB13
-#define SPI2_MISO_PIN           PC2
-#define SPI2_MOSI_PIN           PC1
+#define SPI2_SDI_PIN            PC2
+#define SPI2_SDO_PIN            PC1
 
 #define USE_MAX7456
 #define MAX7456_SPI_INSTANCE    SPI2

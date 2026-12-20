@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -57,7 +57,7 @@
  *
  */
 
-#define VBAT_STABLE_MAX_DELTA 20
+#define VBAT_STABLE_MAX_DELTA 2 // 0.2V in 0.1V steps
 #define LVC_AFFECT_TIME 10000000 //10 secs for the LVC to slowly kick in
 
 // Battery monitoring stuff
