@@ -140,6 +140,7 @@ void delay(uint32_t) {}
 uint32_t micros(void) { return 0; }
 uint32_t millis(void) { return 0; }
 void saveConfigAndNotify(void) {}
+bool rcSticksHeldForCommand(void) { return true; }
 void stopMotors(void) {}
 void stopPwmAllMotors(void) {}
 void systemReset(void) {}
