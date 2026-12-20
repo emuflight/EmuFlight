@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight.
  *
  * Cleanflight is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -433,6 +433,7 @@ extern "C" {
     void blackboxUpdate(timeUs_t) {}
     void transponderUpdate(timeUs_t) {}
     void GPS_reset_home_position(void) {}
+    uint8_t gnssGetMinSats(void) { return 4; } // GPS_MIN_SAT_COUNT: these tests build without GPS rescue
     void accSetCalibrationCycles(uint16_t) {}
     void baroSetCalibrationCycles(uint16_t) {}
     void changePidProfile(uint8_t) {}

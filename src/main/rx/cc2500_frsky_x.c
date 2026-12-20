@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -47,6 +47,7 @@
 
 #include "fc/config.h"
 
+#include "rx/rx_spi_common.h"
 #include "rx/cc2500_common.h"
 #include "rx/cc2500_frsky_common.h"
 #include "rx/cc2500_frsky_shared.h"
@@ -310,7 +311,7 @@ rx_spi_received_e frSkyXHandlePacket(uint8_t * const packet, uint8_t * const pro
         *protocolState = STATE_DATA;
         frameReceived = false; // again set for receive
         receiveDelayUs = 5300;
-        if (cc2500checkBindRequested(false)) {
+        if (rxSpiCheckBindRequested(false)) {
             packetTimerUs = 0;
             timeoutUs = 50;
             missingPackets = 0;
@@ -339,7 +340,7 @@ rx_spi_received_e frSkyXHandlePacket(uint8_t * const packet, uint8_t * const pro
                             missingPackets = 0;
                             timeoutUs = 1;
                             receiveDelayUs = 0;
-                            cc2500LedOn();
+                            rxSpiLedOn();
                             if (skipChannels) {
                                 channelsToSkip = packet[5] << 2;
                                 if (packet[4] >= listLength) {
@@ -413,9 +414,9 @@ rx_spi_received_e frSkyXHandlePacket(uint8_t * const packet, uint8_t * const pro
         }
         if (cmpTimeUs(micros(), packetTimerUs) > timeoutUs * SYNC_DELAY_MAX) {
             if (ledIsOn) {
-                cc2500LedOff();
+                rxSpiLedOff();
             } else {
-                cc2500LedOn();
+                rxSpiLedOn();
             }
             ledIsOn = !ledIsOn;
             setRssiDirect(0, RSSI_SOURCE_RX_PROTOCOL);

@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -162,6 +162,10 @@
 #if defined(USE_RX_SFHSS_SPI)
 #define USE_RX_CC2500
 #define USE_RX_CC2500_BIND
+#endif
+
+#if defined(USE_RX_CC2500_BIND) || defined(USE_RX_FLYSKY) || defined(USE_RX_EXPRESSLRS)
+#define USE_RX_BIND
 #endif
 
 // Burst dshot to default off if not configured explicitly by target

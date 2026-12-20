@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -24,4 +24,4 @@
 #include <stdint.h>
 
 uint16_t XN297_UnscramblePayload(uint8_t* data, int len, const uint8_t *rxAddr);
-uint8_t XN297_WritePayload(uint8_t *data, int len, const uint8_t *rxAddr);
+void XN297_WritePayload(uint8_t *data, int len, const uint8_t *rxAddr);

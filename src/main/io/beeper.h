@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -56,6 +56,7 @@ typedef enum {
     BEEPER_CAM_CONNECTION_OPEN,     // When the 5 key simulation stated
     BEEPER_CAM_CONNECTION_CLOSE,    // When the 5 key simulation stop
     BEEPER_RC_SMOOTHING_INIT_FAIL,  // Warning beep pattern when armed and rc smoothing has not initialized filters
+    BEEPER_ARMING_GPS_NO_FIX,       // Beep a special tone when arming the board and GPS has no fix
     BEEPER_ALL,                     // Turn ON or OFF all beeper conditions
     // BEEPER_ALL must remain at the bottom of this enum
 } beeperMode_e;
@@ -68,6 +69,7 @@ typedef enum {
     | BEEPER_GET_FLAG(BEEPER_DISARMING) \
     | BEEPER_GET_FLAG(BEEPER_ARMING) \
     | BEEPER_GET_FLAG(BEEPER_ARMING_GPS_FIX) \
+    | BEEPER_GET_FLAG(BEEPER_ARMING_GPS_NO_FIX) \
     | BEEPER_GET_FLAG(BEEPER_BAT_CRIT_LOW) \
     | BEEPER_GET_FLAG(BEEPER_BAT_LOW) \
     | BEEPER_GET_FLAG(BEEPER_GPS_STATUS) \

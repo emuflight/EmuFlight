@@ -1,5 +1,5 @@
 /*
- * This file is part of Betaflight.
+ * This file is part of EmuFlight. It is derived from Betaflight.
  *
  * Betaflight is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -26,6 +26,7 @@
 
 #include "common/axis.h"
 #include "common/maths.h"
+#include "common/utils.h"
 
 #include "drivers/time.h"
 
@@ -72,7 +73,7 @@ PG_RESET_TEMPLATE(gpsRescueConfig_t, gpsRescueConfig,
                   .throttleMax = 1600,
                   .throttleHover = 1280,
                   .sanityChecks = RESCUE_SANITY_ON,
-                  .minSats = 8
+                  .minSats = GPS_RESCUE_MIN_SATS_DEFAULT
                  );
 
 static uint16_t rescueThrottle;
@@ -89,12 +90,9 @@ static bool newGPSData = false;
 rescueState_s rescueState;
 
 /*
- If we have new GPS data, update home heading
- if possible and applicable.
+ Flag new GPS data for the rescue state machine. The home point is set at arming, not here.
 */
 void rescueNewGpsData(void) {
-    if (!ARMING_FLAG(ARMED))
-        GPS_reset_home_position();
     newGPSData = true;
 }
 
@@ -116,6 +114,22 @@ void updateGPSRescueState(void) {
     case RESCUE_INITIALIZE:
         if (hoverThrottle == 0) { //no actual throttle data yet, let's use the default.
             hoverThrottle = gpsRescueConfig()->throttleHover;
+        }
+        if (!STATE(GPS_FIX_HOME)) {
+            // No home point was set at arming. The sanity check disarms; with it off, or for a rescue switch outside a
+            // failsafe, hold level where the aircraft is, as there is nothing to fly back to.
+            rescueState.failure = RESCUE_NO_HOME_POINT;
+            rescueState.intent.targetGroundspeed = 0;
+            rescueState.intent.targetAltitude = rescueState.sensor.currentAltitude;
+            rescueState.intent.crosstrack = false;
+            rescueState.intent.minAngleDeg = 0;
+            rescueState.intent.maxAngleDeg = 0;
+            // outputs of an earlier rescue stay in use until the next calculation, so reset them too
+            rescueYaw = 0;
+            gpsRescueAngle[AI_PITCH] = 0;
+            gpsRescueAngle[AI_ROLL] = 0;
+            rescueThrottle = constrain(hoverThrottle, gpsRescueConfig()->throttleMin, gpsRescueConfig()->throttleMax);
+            break;
         }
         // Minimum distance detection (100m).  Disarm regardless of sanity check configuration.  Rescue too close is never a good idea.
         if (rescueState.sensor.distanceToHome < 100) {
@@ -195,7 +209,9 @@ void updateGPSRescueState(void) {
         break;
     }
     performSanityChecks();
-    if (rescueState.phase != RESCUE_IDLE) {
+    // Without a home point the outputs set at initialization stay: the controller would add its stored altitude history.
+    // The home flag is tested, not the failure: a later sanity check can replace the failure.
+    if (rescueState.phase != RESCUE_IDLE && STATE(GPS_FIX_HOME)) {
         rescueAttainPosition();
     }
     newGPSData = false;
@@ -203,6 +219,8 @@ void updateGPSRescueState(void) {
 
 void sensorUpdate() {
     rescueState.sensor.currentAltitude = getEstimatedAltitude();
+    // The satellite count is read on every call, not only with new GPS data: a lost receiver sets it to 0 and sends no more data
+    rescueState.sensor.numSat = gpsSol.numSat;
     // Calculate altitude velocity
     static uint32_t previousTimeUs;
     static int32_t previousAltitude;
@@ -211,7 +229,6 @@ void sensorUpdate() {
     if (newGPSData) { // Calculate velocity at lowest common denominator
         rescueState.sensor.distanceToHome = GPS_distanceToHome;
         rescueState.sensor.directionToHome = GPS_directionToHome;
-        rescueState.sensor.numSat = gpsSol.numSat;
         rescueState.sensor.groundSpeed = gpsSol.groundSpeed;
         rescueState.sensor.zVelocity = (rescueState.sensor.currentAltitude - previousAltitude) * 1000000.0f / dTime;
         rescueState.sensor.zVelocityAvg = 0.8f * rescueState.sensor.zVelocityAvg + rescueState.sensor.zVelocity * 0.2f;
@@ -222,9 +239,15 @@ void sensorUpdate() {
     }
 }
 
+// Seconds of stalled movement and of too few satellites; each rescue attempt starts at 0, a good second counts one back down to 0
+static int8_t stalledSeconds;
+static int8_t lowSatSeconds;
+
 void performSanityChecks() {
     if (rescueState.phase == RESCUE_IDLE) {
         rescueState.failure = RESCUE_HEALTHY;
+        stalledSeconds = 0;
+        lowSatSeconds = 0;
         return;
     }
     // Do not abort until each of these items is fully tested
@@ -249,16 +272,19 @@ void performSanityChecks() {
     previousTimeUs = currentTimeUs;
     if (rescueState.phase == RESCUE_CROSSTRACK) {
         // Stalled movement detection
-        static int8_t gsI = 0;
-        gsI = constrain(gsI + (rescueState.sensor.groundSpeed < 150) ? 1 : -1, -10, 10);
-        if (gsI == 10) {
+        // The time limit is as long as Betaflight allows without progress, so a headwind has time to ease
+        // Stalled: slower than the limit, or than half the requested speed when that is lower (the setting goes down to 2 m/s)
+        const int32_t stallSpeed = MIN(GPS_RESCUE_STALL_SPEED_MAX_CMS, rescueState.intent.targetGroundspeed / 2);
+        stalledSeconds = constrain(stalledSeconds + ((rescueState.sensor.groundSpeed < stallSpeed) ? 1 : -1), 0, GPS_RESCUE_STALL_SECONDS);
+        if (stalledSeconds == GPS_RESCUE_STALL_SECONDS) {
             rescueState.failure = RESCUE_CRASH_DETECTED;
         }
     }
     // Minimum sat detection
-    static int8_t msI = 0;
-    msI = constrain(msI + (rescueState.sensor.numSat < gpsRescueConfig()->minSats) ? 1 : -1, -5, 5);
-    if (msI == 5) {
+    // No fix counts as too few satellites: a receiver that lost its fix may keep sending an old count
+    const bool lowSats = !STATE(GPS_FIX) || rescueState.sensor.numSat < gpsRescueConfig()->minSats;
+    lowSatSeconds = constrain(lowSatSeconds + (lowSats ? 1 : -1), 0, GPS_RESCUE_LOW_SAT_SECONDS);
+    if (lowSatSeconds == GPS_RESCUE_LOW_SAT_SECONDS) {
         rescueState.failure = RESCUE_FLYAWAY;
     }
 }
@@ -275,7 +301,10 @@ void rescueStop() {
 void idleTasks() {
     // Do not calculate any of the idle task values when we are not flying
     if (!ARMING_FLAG(ARMED)) {
-        rescueState.sensor.maxAltitude = 0;
+        // with gps_set_home_point_once the first home point stays, so the highest altitude seen stays until power-off
+        if (!gpsConfig()->gps_set_home_point_once) {
+            rescueState.sensor.maxAltitude = 0;
+        }
         rescueState.sensor.maxDistanceToHome = 0;
         return;
     }

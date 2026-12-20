@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -58,6 +58,7 @@
 #include "pg/pg_ids.h"
 
 #include "rx/rx.h"
+#include "rx/rx_spi.h"
 
 #include "scheduler/scheduler.h"
 
@@ -255,6 +256,9 @@ static void validateAndFixConfig(void) {
         featureClear(FEATURE_ESC_SENSOR);
     }
 #endif
+
+    // a link may not drive ARM, and may not target a mode that is itself linked
+    clearInvalidModeLinks();
 
     if (currentPidProfile->horizonTransition >= currentPidProfile->horizon_tilt_effect) {
         pidProfilesMutable(systemConfig()->pidProfileIndex)->horizonTransition = MAX(currentPidProfile->horizon_tilt_effect - 20, 0);
@@ -499,6 +503,9 @@ bool readEEPROM(void) {
 }
 
 void writeEEPROM(void) {
+#ifdef USE_RX_EXPRESSLRS
+    rxSpiStop(); // the receiver hardware timer must not run while the flash is written
+#endif
     validateAndFixConfig();
     suspendRxPwmPpmSignal();
     writeConfigToEEPROM();

@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -31,6 +31,7 @@
 #include "common/time.h"
 #include "drivers/display.h"
 #include "drivers/time.h"
+#include "fc/runtime_config.h"
 #include "io/displayport_crsf.h"
 
 #define CRSF_DISPLAY_PORT_OPEN_DELAY_MS     400
@@ -134,7 +135,7 @@ crsfDisplayPortScreen_t *crsfDisplayPortScreen(void) {
 }
 
 void crsfDisplayPortMenuOpen(void) {
-    if (cmsInMenu) {
+    if (cmsInMenu || ARMING_FLAG(ARMED)) {
         return;
     }
     if (cmsDisplayPortSelect(&crsfDisplayPort)) {

@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -79,6 +79,8 @@
 #include "interface/msp.h"
 #include "interface/msp_box.h"
 #include "interface/msp_protocol.h"
+#include "interface/msp_compass.h"
+#include "interface/msp_gps.h"
 #include "interface/msp_reboot.h"
 
 #include "io/asyncfatfs/asyncfatfs.h"
@@ -106,6 +108,7 @@
 #include "pg/pg_ids.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
 #include "pg/usb.h"
 #include "pg/vcd.h"
 
@@ -925,6 +928,17 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
             sbufWriteU8(dst, mac->range.endStep);
         }
         break;
+    case MSP_MODE_RANGES_EXTRA:
+        sbufWriteU8(dst, MAX_MODE_ACTIVATION_CONDITION_COUNT); // number of elements, aligned with MSP_MODE_RANGES
+        for (int i = 0; i < MAX_MODE_ACTIVATION_CONDITION_COUNT; i++) {
+            const modeActivationCondition_t *mac = modeActivationConditions(i);
+            const box_t *box = findBoxByBoxId(mac->modeId);
+            const box_t *linkedBox = findBoxByBoxId(mac->linkedTo);
+            sbufWriteU8(dst, box ? box->permanentId : 0);
+            sbufWriteU8(dst, mac->modeLogic);
+            sbufWriteU8(dst, linkedBox ? linkedBox->permanentId : 0);
+        }
+        break;
     case MSP_ADJUSTMENT_RANGES:
         for (int i = 0; i < MAX_ADJUSTMENT_RANGE_COUNT; i++) {
             const adjustmentRange_t *adjRange = adjustmentRanges(i);
@@ -944,7 +958,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         break;
 #ifdef USE_MAG
     case MSP_COMPASS_CONFIG:
-        sbufWriteU16(dst, compassConfig()->mag_declination / 10);
+        sbufWriteU16(dst, mspCompassDeclinationFromStored(compassConfig()->mag_declination));
         break;
 #endif
 #if defined(USE_ESC_SENSOR)
@@ -963,19 +977,10 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
 #endif
 #ifdef USE_GPS
     case MSP_GPS_CONFIG:
-        sbufWriteU8(dst, gpsConfig()->provider);
-        sbufWriteU8(dst, gpsConfig()->sbasMode);
-        sbufWriteU8(dst, gpsConfig()->autoConfig);
-        sbufWriteU8(dst, gpsConfig()->autoBaud);
+        mspGpsWriteConfig(dst, gpsConfig());
         break;
     case MSP_RAW_GPS:
-        sbufWriteU8(dst, STATE(GPS_FIX));
-        sbufWriteU8(dst, gpsSol.numSat);
-        sbufWriteU32(dst, gpsSol.llh.lat);
-        sbufWriteU32(dst, gpsSol.llh.lon);
-        sbufWriteU16(dst, (uint16_t)constrain(gpsSol.llh.alt / 100, 0, UINT16_MAX)); // alt changed from 1m to 0.01m per lsb since MSP API 1.39 by RTH. To maintain backwards compatibility compensate to 1m per lsb in MSP again.
-        sbufWriteU16(dst, gpsSol.groundSpeed);
-        sbufWriteU16(dst, gpsSol.groundCourse);
+        mspGpsWriteRaw(dst, STATE(GPS_FIX), &gpsSol);
         break;
     case MSP_COMP_GPS:
         sbufWriteU16(dst, GPS_distanceToHome);
@@ -983,13 +988,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         sbufWriteU8(dst, GPS_update & 1);
         break;
     case MSP_GPSSVINFO:
-        sbufWriteU8(dst, GPS_numCh);
-        for (int i = 0; i < GPS_numCh; i++) {
-            sbufWriteU8(dst, GPS_svinfo_chn[i]);
-            sbufWriteU8(dst, GPS_svinfo_svid[i]);
-            sbufWriteU8(dst, GPS_svinfo_quality[i]);
-            sbufWriteU8(dst, GPS_svinfo_cno[i]);
-        }
+        mspGpsWriteSvInfo(dst);
         break;
 #ifdef USE_GPS_RESCUE
     case MSP_GPS_RESCUE:
@@ -1065,6 +1064,14 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         sbufWriteU8(dst, usbDevConfig()->type);
 #else
         sbufWriteU8(dst, 0);
+#endif
+        // Added in MSP API 1.55.3
+#ifdef USE_RX_EXPRESSLRS
+        sbufWriteData(dst, rxExpressLrsSpiConfig()->UID, sizeof(rxExpressLrsSpiConfig()->UID));
+#else
+        for (unsigned i = 0; i < 6; i++) {
+            sbufWriteU8(dst, 0);
+        }
 #endif
         break;
     case MSP_FAILSAFE_CONFIG:
@@ -1578,22 +1585,45 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         pidInitConfig(currentPidProfile);
         break;
     case MSP_SET_MODE_RANGE:
-        i = sbufReadU8(src);
-        if (i < MAX_MODE_ACTIVATION_CONDITION_COUNT) {
-            modeActivationCondition_t *mac = modeActivationConditionsMutable(i);
-            i = sbufReadU8(src);
-            const box_t *box = findBoxByPermanentId(i);
-            if (box) {
-                mac->modeId = box->boxId;
-                mac->auxChannelIndex = sbufReadU8(src);
-                mac->range.startStep = sbufReadU8(src);
-                mac->range.endStep = sbufReadU8(src);
-                rcControlsInit();
-            } else {
+        {
+            const int index = sbufReadU8(src);
+            const box_t *box = findBoxByPermanentId(sbufReadU8(src));
+            if (index >= MAX_MODE_ACTIVATION_CONDITION_COUNT || !box || sbufBytesRemaining(src) < 3) {
                 return MSP_RESULT_ERROR;
             }
-        } else {
-            return MSP_RESULT_ERROR;
+            const uint8_t auxChannelIndex = sbufReadU8(src);
+            const uint8_t startStep = sbufReadU8(src);
+            const uint8_t endStep = sbufReadU8(src);
+            // optional trailing modeLogic and linkedTo; a client that omits both keeps the stored values
+            uint8_t modeLogic = 0;
+            boxId_e linkedTo = 0;
+            const unsigned extraBytes = sbufBytesRemaining(src);
+            if (extraBytes == 2) {
+                modeLogic = sbufReadU8(src);
+                const box_t *linkedBox = findBoxByPermanentId(sbufReadU8(src));
+                if ((modeLogic != MODELOGIC_OR && modeLogic != MODELOGIC_AND) || !linkedBox) {
+                    return MSP_RESULT_ERROR;
+                }
+                linkedTo = linkedBox->boxId;
+                if (linkedTo && box->boxId == BOXARM) {
+                    return MSP_RESULT_ERROR; // ARM may not be driven by a link
+                }
+            } else if (extraBytes != 0) {
+                return MSP_RESULT_ERROR;
+            }
+            modeActivationCondition_t *mac = modeActivationConditionsMutable(index);
+            mac->modeId = box->boxId;
+            mac->auxChannelIndex = auxChannelIndex;
+            mac->range.startStep = startStep;
+            mac->range.endStep = endStep;
+            if (extraBytes == 2) {
+                mac->modeLogic = modeLogic;
+                mac->linkedTo = linkedTo;
+            }
+            if (mac->modeId == BOXARM) {
+                mac->linkedTo = 0; // a short frame must not leave a retained link driving ARM
+            }
+            rcControlsInit();
         }
         break;
     case MSP_SET_ADJUSTMENT_RANGE:
@@ -1693,22 +1723,22 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         break;
 #ifdef USE_GPS
     case MSP_SET_GPS_CONFIG:
-        gpsConfigMutable()->provider = sbufReadU8(src);
-        gpsConfigMutable()->sbasMode = sbufReadU8(src);
-        gpsConfigMutable()->autoConfig = sbufReadU8(src);
-        gpsConfigMutable()->autoBaud = sbufReadU8(src);
+        if (!mspGpsReadConfig(src, gpsConfigMutable())) {
+            return MSP_RESULT_ERROR;
+        }
         break;
 #ifdef USE_GPS_RESCUE
     case MSP_SET_GPS_RESCUE:
         gpsRescueConfigMutable()->angle = sbufReadU16(src);
         gpsRescueConfigMutable()->initialAltitude = sbufReadU16(src);
         gpsRescueConfigMutable()->descentDistance = sbufReadU16(src);
-        gpsRescueConfigMutable()->rescueGroundspeed = sbufReadU16(src);
+        // Same range as the CLI and the OSD menu; a speed under 2 cm/s would give the stall check a limit of zero
+        gpsRescueConfigMutable()->rescueGroundspeed = constrain(sbufReadU16(src), GPS_RESCUE_GROUND_SPEED_MIN, GPS_RESCUE_GROUND_SPEED_MAX);
         gpsRescueConfigMutable()->throttleMin = sbufReadU16(src);
         gpsRescueConfigMutable()->throttleMax = sbufReadU16(src);
         gpsRescueConfigMutable()->throttleHover = sbufReadU16(src);
         gpsRescueConfigMutable()->sanityChecks = sbufReadU8(src);
-        gpsRescueConfigMutable()->minSats = sbufReadU8(src);
+        gpsRescueConfigMutable()->minSats = constrain(sbufReadU8(src), GPS_RESCUE_MIN_SATS_MIN, GPS_RESCUE_MIN_SATS_MAX);
         break;
     case MSP_SET_GPS_RESCUE_PIDS:
         gpsRescueConfigMutable()->throttleP = sbufReadU16(src);
@@ -1723,7 +1753,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
 #endif
 #ifdef USE_MAG
     case MSP_SET_COMPASS_CONFIG:
-        compassConfigMutable()->mag_declination = sbufReadU16(src) * 10;
+        compassConfigMutable()->mag_declination = mspCompassDeclinationToStored((int16_t)sbufReadU16(src), MAG_DECLINATION_MAX);
         break;
 #endif
     case MSP_SET_MOTOR:
@@ -2230,6 +2260,14 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         usbDevConfigMutable()->type = sbufReadU8(src);
 #else
         sbufReadU8(src);
+#endif
+        }
+        // Added in MSP API 1.55.3
+        if (sbufBytesRemaining(src) >= 6) {
+#ifdef USE_RX_EXPRESSLRS
+            sbufReadData(src, rxExpressLrsSpiConfigMutable()->UID, sizeof(rxExpressLrsSpiConfig()->UID));
+#else
+            sbufAdvance(src, 6);
 #endif
         }
         break;

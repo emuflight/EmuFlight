@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -119,6 +119,9 @@ typedef enum {
 #endif
     TABLE_MIXER_IMPL_TYPE,
     TABLE_DYN_NOTCH_AXIS_TYPE,
+#ifdef USE_RX_EXPRESSLRS
+    TABLE_FREQ_DOMAIN,
+#endif
     LOOKUP_TABLE_COUNT
 } lookupTableIndex_e;
 

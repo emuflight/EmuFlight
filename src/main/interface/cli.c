@@ -1,5 +1,5 @@
 /*
- * This file is part of Cleanflight and Betaflight.
+ * This file is part of EmuFlight. It is derived from Cleanflight and Betaflight.
  *
  * Cleanflight and Betaflight are free software. You can redistribute
  * this software and/or modify this software under the terms of the
@@ -145,6 +145,8 @@ extern uint8_t __config_end;
 #include "pg/pg_ids.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "pg/rx_spi_expresslrs.h"
+#include "rx/rx_spi_common.h"
 #include "pg/rx_pwm.h"
 #if defined(STM32F4) || defined(STM32F7) || defined(STM32H7)
 #include "drivers/serial_uart.h"
@@ -159,7 +161,7 @@ extern uint8_t __config_end;
 #include "rx/spektrum.h"
 #include "rx/cc2500_frsky_common.h"
 #include "rx/cc2500_frsky_x.h"
-#include "rx/cc2500_common.h"
+#include "rx/rx_bind.h"
 
 #include "scheduler/scheduler.h"
 
@@ -2449,22 +2451,13 @@ static void cliBeeper(char *cmdline) {
 }
 #endif
 
-#ifdef USE_RX_SPI
+#ifdef USE_RX_BIND
 void cliRxBind(char *cmdline) {
     UNUSED(cmdline);
-    switch (rxSpiConfig()->rx_spi_protocol) {
-#ifdef USE_RX_CC2500_BIND
-    case RX_SPI_FRSKY_D:
-    case RX_SPI_FRSKY_X:
-    case RX_SPI_REDPINE:
-    case RX_SPI_SFHSS:
-        cc2500SpiBind();
-        cliPrintf("Binding...");
-        break;
-#endif
-    default:
+    if (startRxBind()) {
+        cliPrint("Binding...");
+    } else {
         cliPrint("Not supported.");
-        break;
     }
 }
 #endif
@@ -3984,7 +3977,13 @@ const cliResourceValue_t resourceTable[] = {
 #endif
 #ifdef USE_RX_SPI
     DEFS( OWNER_RX_SPI_CS,     PG_RX_SPI_CONFIG, rxSpiConfig_t, csnTag ),
+    DEFS( OWNER_RX_SPI_EXTI,   PG_RX_SPI_CONFIG, rxSpiConfig_t, extiIoTag ),
     DEFS( OWNER_RX_SPI_BIND,   PG_RX_SPI_CONFIG, rxSpiConfig_t, bindIoTag ),
+    DEFS( OWNER_RX_SPI_LED,    PG_RX_SPI_CONFIG, rxSpiConfig_t, ledIoTag ),
+#ifdef USE_RX_EXPRESSLRS
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_RESET, PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, resetIoTag ),
+    DEFS( OWNER_RX_SPI_EXPRESSLRS_BUSY,  PG_RX_EXPRESSLRS_SPI_CONFIG, rxExpressLrsSpiConfig_t, busyIoTag ),
+#endif
 #endif
 };
 
@@ -5219,7 +5218,7 @@ const clicmd_t cmdTable[] = {
     CLI_COMMAND_DEF("flash_write", NULL, "<address> <message>", cliFlashWrite),
 #endif
 #endif
-#ifdef USE_RX_CC2500_BIND
+#ifdef USE_RX_BIND
     CLI_COMMAND_DEF("bind", "initiate binding for RX", NULL, cliRxBind),
 #endif
     CLI_COMMAND_DEF("get", "get variable value", "[name]", cliGet),
