@@ -45,6 +45,7 @@
 #include "io/vtx.h"
 #include "pg/rx.h"
 #include "pg/rx_spi.h"
+#include "rx/rx_spi_common.h"
 #include "rx/cc2500_common.h"
 #include "rx/cc2500_frsky_common.h"
 #include "sensors/battery.h"
@@ -203,10 +204,10 @@ rx_spi_received_e redpineSpiDataReceived(uint8_t *packet)
 
             break;
         case STATE_BIND:
-            if (cc2500checkBindRequested(true) || rxFrSkySpiConfig()->autoBind) {
+            if (rxSpiCheckBindRequested(true) || rxFrSkySpiConfig()->autoBind) {
                 redpineFast = true;
                 initialise();
-                cc2500LedOn();
+                rxSpiLedOn();
                 initBindTuneRx();
 
                 protocolState = STATE_BIND_TUNING1;
@@ -250,7 +251,7 @@ rx_spi_received_e redpineSpiDataReceived(uint8_t *packet)
             } else {
                 uint8_t ctr = 80;
                 while (ctr--) {
-                    cc2500LedToggle();
+                    rxSpiLedToggle();
                     delay(50);
                 }
             }
@@ -317,7 +318,7 @@ static bool tuneRx1(uint8_t *packet)
 
 static bool tuneRx2(uint8_t *packet)
 {
-    cc2500LedBlink(100);
+    rxSpiLedBlink(100);
     if (((millis() - timeTunedMs) > 880) || bindOffset_max > (126 - BIND_TUNE_STEP)) {  // 220ms *4
         timeTunedMs = millis();
         cc2500WriteReg(CC2500_0C_FSCTRL0, (uint8_t)bindOffset_min);
@@ -335,7 +336,7 @@ static bool tuneRx2(uint8_t *packet)
 
 static bool tuneRx3(uint8_t *packet)
 {
-    cc2500LedBlink(100);
+    rxSpiLedBlink(100);
     if (((millis() - timeTunedMs) > 880) || bindOffset_min < (-126 + BIND_TUNE_STEP)) {  // 220ms *4
         return true;
     }
@@ -459,7 +460,7 @@ rx_spi_received_e redpineHandlePacket(uint8_t *const packet, uint8_t *const prot
             totalTimerUs = micros();
 
             *protocolState = STATE_DATA;
-            if (cc2500checkBindRequested(false)) {
+            if (rxSpiCheckBindRequested(false)) {
                 packetTimerUs = 0;
                 missingPackets = 0;
                 *protocolState = STATE_INIT;
@@ -489,7 +490,7 @@ rx_spi_received_e redpineHandlePacket(uint8_t *const packet, uint8_t *const prot
                         missingPackets = 0;
                         DEBUG_SET(DEBUG_RX_FRSKY_SPI, 2, missingPackets);
 
-                        cc2500LedOn();
+                        rxSpiLedOn();
 
                         cc2500setRssiDbm(packet[ccLen - 2]);
 
@@ -504,7 +505,7 @@ rx_spi_received_e redpineHandlePacket(uint8_t *const packet, uint8_t *const prot
 
             if (cmpTimeUs(micros(), totalTimerUs) > 50 * looptime) {
                 // out of sync with packets - do a complete resysnc
-                cc2500LedToggle();
+                rxSpiLedToggle();
                 setRssiDirect(0, RSSI_SOURCE_RX_PROTOCOL);
                 nextChannel();
                 cc2500Strobe(CC2500_SRX);
