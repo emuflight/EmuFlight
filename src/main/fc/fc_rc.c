@@ -341,6 +341,7 @@ FAST_CODE_NOINLINE void rcSmoothingSetFilterCutoffs(rcSmoothingFilter_t *smoothi
                     }
                     break;
                 case RC_SMOOTHING_INPUT_PT2:
+                default:
                     if (!smoothingData->filterInitialized) {
                         ptnFilterInit((ptnFilter_t*) &smoothingData->filter[i], 2, smoothingData->inputCutoffFrequency, dT);
                     } else {
@@ -491,6 +492,7 @@ FAST_CODE uint8_t processRcSmoothingFilter(void) {
                     break;
                 case RC_SMOOTHING_INPUT_PT2:
                 case RC_SMOOTHING_INPUT_PT3:
+                default:
                     rcCommand[updatedChannel] = ptnFilterApply((ptnFilter_t*) &rcSmoothingData.filter[updatedChannel], lastRxData[updatedChannel]);
                     break;
                   }
