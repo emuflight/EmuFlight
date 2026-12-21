@@ -93,41 +93,6 @@ float filterGetNotchQ(float centerFreq, float cutoffFreq) {
 
 // SVF filters (TPT form)
 
-void svfLowpassFilterInit(svfLowpassFilter_t *filter, float filterFreq, float dt)
-{
-    svfLowpassFilterUpdate(filter, filterFreq, dt);
-    filter->ic1 = 0.0f;
-    filter->ic2 = 0.0f;
-}
-
-void svfLowpassFilterUpdate(svfLowpassFilter_t *filter, float filterFreq, float dt)
-{
-    // Q fixed to Butterworth: 1/sqrt(2)
-    const float inv_butterworth_q = 1.41421356237f;
-    float sn, cs;
-    sincosf_approx(M_PIf * filterFreq * dt, &sn, &cs);
-    const float f = sn / cs;
-    const float inv_denom = 1.0f / (1.0f + f * (f + inv_butterworth_q));
-    filter->a1 = inv_denom;
-    filter->a2 = f * inv_denom;
-    filter->f  = f;
-}
-
-FAST_CODE float svfLowpassFilterApply(svfLowpassFilter_t *filter, float input)
-{
-    const float a1  = filter->a1;
-    const float a2  = filter->a2;
-    const float f   = filter->f;
-    const float ic1 = filter->ic1;
-    const float ic2 = filter->ic2;
-    const float v3  = input - ic2;
-    const float v1  = a1 * ic1 + a2 * v3;
-    const float v2  = ic2 + f * v1;
-    filter->ic1 = 2.0f * v1 - ic1;
-    filter->ic2 = 2.0f * v2 - ic2;
-    return v2;
-}
-
 void svfNotchInit(svfNotchFilter_t *filter, float filterFreq, float dt, float Q)
 {
     svfNotchUpdate(filter, filterFreq, dt, Q);
