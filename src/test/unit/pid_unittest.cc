@@ -695,7 +695,7 @@ TEST(pidControllerTest, testDtermLowpassOrderAttenuatesFirstSample) {
     // PT1 passes a fraction k, PT2 passes k^2, PT3 passes k^3 (k < 1).
     // This also proves the lowpass type value maps to the filter order after renumbering
     // (0 = PT1, 1 = PT2, 2 = PT3).
-    float d[3];
+    float d[3] = {};
     const uint8_t types[3] = { FILTER_PT1, FILTER_PT2, FILTER_PT3 };
     for (int i = 0; i < 3; i++) {
         resetTest();
@@ -720,7 +720,7 @@ TEST(pidControllerTest, testDtermLowpassOrderAttenuatesFirstSample) {
     pidController(pidProfile, &rollAndPitchTrims, currentTestTime());
     const float dUnfiltered = fabsf(pidData[FD_ROLL].D);
     const float dT = targetPidLooptime * 1e-6f;
-    float expected[3];
+    float expected[3] = {};
     for (int n = 1; n <= 3; n++) {
         const float fc = 100.0f / sqrtf(powf(2.0f, 1.0f / n) - 1.0f);
         const float k = dT / (1.0f / (2.0f * M_PIf * fc) + dT);
