@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-19 | Commit: `512880ec5` | Firmware: `0.5.0` | MSP: `1.55.3`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-20 | Commit: `57a189f1e` | Firmware: `0.5.0` | MSP: `1.55.4`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -80,11 +80,11 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `gyro_32khz_hardware_lpf` | uint8 | master | `NORMAL`, `EXPERIMENTAL` | `USE_32K_CAPABLE_GYRO` |
 | `gyro_high_range` | uint8 | master | `OFF`, `ON` | `USE_GYRO_SPI_ICM20649` |
 | `gyro_sync_denom` | uint8 | master | `1` – `32` |  |
-| `gyro_lowpass_type` | uint8 | master | `PT1`, `SVF`, `PT2`, `PT3`, `PT4` |  |
+| `gyro_lowpass_type` | uint8 | master | `PT1`, `PT2`, `PT3` |  |
 | `gyro_lowpass_hz_roll` | uint16 | master | `0` – `16000` |  |
 | `gyro_lowpass_hz_pitch` | uint16 | master | `0` – `16000` |  |
 | `gyro_lowpass_hz_yaw` | uint16 | master | `0` – `16000` |  |
-| `gyro_lowpass2_type` | uint8 | master | `PT1`, `SVF`, `PT2`, `PT3`, `PT4` | `USE_GYRO_LPF2` |
+| `gyro_lowpass2_type` | uint8 | master | `PT1`, `PT2`, `PT3` | `USE_GYRO_LPF2` |
 | `gyro_lowpass2_hz_roll` | uint16 | master | `0` – `16000` | `USE_GYRO_LPF2` |
 | `gyro_lowpass2_hz_pitch` | uint16 | master | `0` – `16000` | `USE_GYRO_LPF2` |
 | `gyro_lowpass2_hz_yaw` | uint16 | master | `0` – `16000` | `USE_GYRO_LPF2` |
@@ -184,7 +184,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `rc_smoothing_type` | uint8 | master | `INTERPOLATION`, `FILTER` | `USE_RC_SMOOTHING_FILTER` |
 | `rc_smoothing_input_hz` | uint8 | master | `0` – `255` | `USE_RC_SMOOTHING_FILTER` |
 | `rc_smoothing_debug_axis` | uint8 | master | `ROLL`, `PITCH`, `YAW`, `THROTTLE` | `USE_RC_SMOOTHING_FILTER` |
-| `rc_smoothing_input_type` | uint8 | master | `PT1`, `BIQUAD`, `PT2`, `PT3`, `PT4` | `USE_RC_SMOOTHING_FILTER` |
+| `rc_smoothing_input_type` | uint8 | master | `PT1`, `PT2`, `PT3` | `USE_RC_SMOOTHING_FILTER` |
 | `fpv_mix_degrees` | uint8 | master | `0` – `90` |  |
 | `cinematic_yaw` | uint8 | master | `OFF`, `ON` |  |
 | `max_aux_channels` | uint8 | master | `0` – `14` |  |
@@ -509,11 +509,11 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `dterm_abg_alpha` | uint16 | profile | `0` – `1000` |  |
 | `dterm_abg_boost` | uint16 | profile | `0` – `2000` |  |
 | `dterm_abg_half_life` | uint8 | profile | `0` – `250` |  |
-| `dterm_lowpass_type` | uint8 | profile | `PT1`, `SVF`, `PT2`, `PT3`, `PT4` |  |
+| `dterm_lowpass_type` | uint8 | profile | `PT1`, `PT2`, `PT3` |  |
 | `dterm_lowpass_hz_roll` | uint16 | profile | `0` – `16000` |  |
 | `dterm_lowpass_hz_pitch` | uint16 | profile | `0` – `16000` |  |
 | `dterm_lowpass_hz_yaw` | uint16 | profile | `0` – `16000` |  |
-| `dterm_lowpass2_type` | uint8 | profile | `PT1`, `SVF`, `PT2`, `PT3`, `PT4` |  |
+| `dterm_lowpass2_type` | uint8 | profile | `PT1`, `PT2`, `PT3` |  |
 | `dterm_lowpass2_hz_roll` | uint16 | profile | `0` – `16000` |  |
 | `dterm_lowpass2_hz_pitch` | uint16 | profile | `0` – `16000` |  |
 | `dterm_lowpass2_hz_yaw` | uint16 | profile | `0` – `16000` |  |
