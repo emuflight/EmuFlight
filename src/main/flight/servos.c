@@ -505,13 +505,13 @@ bool isMixerUsingServos(void) {
     return useServo;
 }
 
-static svfLowpassFilter_t servoFilter[MAX_SUPPORTED_SERVOS];
+static ptnFilter_t servoFilter[MAX_SUPPORTED_SERVOS];
 
 void servosFilterInit(void) {
     if (servoConfig()->servo_lowpass_freq) {
         const float dt = targetPidLooptime * 1e-6f;
         for (int servoIdx = 0; servoIdx < MAX_SUPPORTED_SERVOS; servoIdx++) {
-            svfLowpassFilterInit(&servoFilter[servoIdx], servoConfig()->servo_lowpass_freq, dt);
+            ptnFilterInit(&servoFilter[servoIdx], 2, servoConfig()->servo_lowpass_freq, dt);
         }
     }
 }
@@ -521,7 +521,7 @@ static void filterServos(void) {
 #endif
     if (servoConfig()->servo_lowpass_freq) {
         for (int servoIdx = 0; servoIdx < MAX_SUPPORTED_SERVOS; servoIdx++) {
-            servo[servoIdx] = lrintf(svfLowpassFilterApply(&servoFilter[servoIdx], (float)servo[servoIdx]));
+            servo[servoIdx] = lrintf(ptnFilterApply(&servoFilter[servoIdx], (float)servo[servoIdx]));
             // Sanity check
             servo[servoIdx] = constrain(servo[servoIdx], servoParams(servoIdx)->min, servoParams(servoIdx)->max);
         }

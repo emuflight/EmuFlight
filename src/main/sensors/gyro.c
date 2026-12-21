@@ -149,8 +149,6 @@ bool firstArmingCalibrationWasStarted = false;
 #ifndef USE_GYRO_IMUF9001
 typedef union gyroLowpassFilter_u {
     pt1Filter_t pt1FilterState;
-    biquadFilter_t biquadFilterState;
-    svfLowpassFilter_t svfLowpassFilterState;
     ptnFilter_t ptnFilterState;
 } gyroLowpassFilter_t;
 #endif
@@ -230,7 +228,7 @@ static void gyroInitLowpassFilterLpf(gyroSensor_t *gyroSensor, int slot, int typ
 
 #define GYRO_BUF_SIZE 32
 
-PG_REGISTER_WITH_RESET_TEMPLATE(gyroConfig_t, gyroConfig, PG_GYRO_CONFIG, 6);
+PG_REGISTER_WITH_RESET_TEMPLATE(gyroConfig_t, gyroConfig, PG_GYRO_CONFIG, 7);
 
 #ifndef GYRO_CONFIG_USE_GYRO_DEFAULT
 #define GYRO_CONFIG_USE_GYRO_DEFAULT GYRO_CONFIG_USE_GYRO_1
@@ -818,21 +816,13 @@ static void gyroInitLowpassFilterLpf(gyroSensor_t *gyroSensor, int slot, int typ
         float gain = pt1FilterGain(lpfHz[axis], gyroDt);
         if (lpfHz[axis] && lpfHz[axis] <= gyroFrequencyNyquist) {
             switch (type) {
-            case FILTER_SVF:
-                *lowpassFilterApplyFn = (filterApplyFnPtr) svfLowpassFilterApply;
-                svfLowpassFilterInit(&lowpassFilter[axis].svfLowpassFilterState, lpfHz[axis], gyroDt);
-                break;
-            case FILTER_PT4:
-                *lowpassFilterApplyFn = (filterApplyFnPtr) ptnFilterApply;
-                ptnFilterInit(&lowpassFilter[axis].ptnFilterState, FILTER_PT4, lpfHz[axis], gyroDt);
-                break;
             case FILTER_PT3:
                 *lowpassFilterApplyFn = (filterApplyFnPtr) ptnFilterApply;
-                ptnFilterInit(&lowpassFilter[axis].ptnFilterState, FILTER_PT3, lpfHz[axis], gyroDt);
+                ptnFilterInit(&lowpassFilter[axis].ptnFilterState, 3, lpfHz[axis], gyroDt);
                 break;
             case FILTER_PT2:
                 *lowpassFilterApplyFn = (filterApplyFnPtr) ptnFilterApply;
-                ptnFilterInit(&lowpassFilter[axis].ptnFilterState, FILTER_PT2, lpfHz[axis], gyroDt);
+                ptnFilterInit(&lowpassFilter[axis].ptnFilterState, 2, lpfHz[axis], gyroDt);
                 break;
             default: // case FILTER_PT1:
                 *lowpassFilterApplyFn = (filterApplyFnPtr) pt1FilterApply;
