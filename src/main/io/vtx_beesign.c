@@ -94,9 +94,15 @@ static bool vtxBSIsReady(const vtxDevice_t *vtxDevice) {
 
 static void vtxBSSetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t channel) {
     UNUSED(vtxDevice);
-    if (bsValidateBandAndChannel(band, channel)) {
-        bsSetBandAndChannel(band - 1, channel - 1);
+    if (!bsValidateBandAndChannel(band, channel)) {
+        return;
     }
+    // The VTX ignores band/channel outside race mode; the channel follows on a later update.
+    if (bsDevice.mode != BEESIGN_VTX_MODE_RACE) {
+        bsSetVtxMode(BEESIGN_VTX_MODE_RACE);
+        return;
+    }
+    bsSetBandAndChannel(band - 1, channel - 1);
 }
 
 static void vtxBSSetPitMode(vtxDevice_t *vtxDevice, uint8_t onoff) {
