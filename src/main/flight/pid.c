@@ -114,7 +114,7 @@ PG_RESET_TEMPLATE(pidConfig_t, pidConfig,
                   .pid_process_denom = PID_PROCESS_DENOM_DEFAULT);
 #endif
 
-PG_REGISTER_ARRAY_WITH_RESET_FN(pidProfile_t, PID_PROFILE_COUNT, pidProfiles, PG_PID_PROFILE, 8);
+PG_REGISTER_ARRAY_WITH_RESET_FN(pidProfile_t, PID_PROFILE_COUNT, pidProfiles, PG_PID_PROFILE, 9);
 
 void resetPidProfile(pidProfile_t *pidProfile) {
     RESET_CONFIG(pidProfile_t, pidProfile,
@@ -220,8 +220,6 @@ const angle_index_t rcAliasToAngleIndexMap[] = {AI_ROLL, AI_PITCH};
 
 typedef union dtermLowpass_u {
     pt1Filter_t pt1Filter;
-    biquadFilter_t biquadFilter;
-    svfLowpassFilter_t svfLowpassFilter;
     ptnFilter_t ptnFilter;
 } dtermLowpass_t;
 
@@ -259,21 +257,13 @@ void pidInitFilters(const pidProfile_t *pidProfile) {
     for (int axis = FD_ROLL; axis <= FD_YAW; axis++) {
         if (pidProfile->dFilter[axis].dLpf && pidProfile->dFilter[axis].dLpf <= pidFrequencyNyquist) {
             switch (pidProfile->dterm_filter_type) {
-            case FILTER_SVF:
-                dtermLowpassApplyFn = (filterApplyFnPtr)svfLowpassFilterApply;
-                svfLowpassFilterInit(&dtermLowpass[axis].svfLowpassFilter, pidProfile->dFilter[axis].dLpf, dT);
-                break;
-            case FILTER_PT4:
-                dtermLowpassApplyFn = (filterApplyFnPtr)ptnFilterApply;
-                ptnFilterInit(&dtermLowpass[axis].ptnFilter, FILTER_PT4, pidProfile->dFilter[axis].dLpf, dT);
-                break;
             case FILTER_PT3:
                 dtermLowpassApplyFn = (filterApplyFnPtr)ptnFilterApply;
-                ptnFilterInit(&dtermLowpass[axis].ptnFilter, FILTER_PT3, pidProfile->dFilter[axis].dLpf, dT);
+                ptnFilterInit(&dtermLowpass[axis].ptnFilter, 3, pidProfile->dFilter[axis].dLpf, dT);
                 break;
             case FILTER_PT2:
                 dtermLowpassApplyFn = (filterApplyFnPtr)ptnFilterApply;
-                ptnFilterInit(&dtermLowpass[axis].ptnFilter, FILTER_PT2, pidProfile->dFilter[axis].dLpf, dT);
+                ptnFilterInit(&dtermLowpass[axis].ptnFilter, 2, pidProfile->dFilter[axis].dLpf, dT);
                 break;
             default: // case FILTER_PT1:
                 dtermLowpassApplyFn = (filterApplyFnPtr)pt1FilterApply;
@@ -284,21 +274,13 @@ void pidInitFilters(const pidProfile_t *pidProfile) {
 
         if (pidProfile->dFilter[axis].dLpf2 && pidProfile->dFilter[axis].dLpf2 <= pidFrequencyNyquist) {
             switch (pidProfile->dterm_filter2_type) {
-            case FILTER_SVF:
-                dtermLowpass2ApplyFn = (filterApplyFnPtr)svfLowpassFilterApply;
-                svfLowpassFilterInit(&dtermLowpass2[axis].svfLowpassFilter, pidProfile->dFilter[axis].dLpf2, dT);
-                break;
-            case FILTER_PT4:
-                dtermLowpass2ApplyFn = (filterApplyFnPtr)ptnFilterApply;
-                ptnFilterInit(&dtermLowpass2[axis].ptnFilter, FILTER_PT4, pidProfile->dFilter[axis].dLpf2, dT);
-                break;
             case FILTER_PT3:
                 dtermLowpass2ApplyFn = (filterApplyFnPtr)ptnFilterApply;
-                ptnFilterInit(&dtermLowpass2[axis].ptnFilter, FILTER_PT3, pidProfile->dFilter[axis].dLpf2, dT);
+                ptnFilterInit(&dtermLowpass2[axis].ptnFilter, 3, pidProfile->dFilter[axis].dLpf2, dT);
                 break;
             case FILTER_PT2:
                 dtermLowpass2ApplyFn = (filterApplyFnPtr)ptnFilterApply;
-                ptnFilterInit(&dtermLowpass2[axis].ptnFilter, FILTER_PT2, pidProfile->dFilter[axis].dLpf2, dT);
+                ptnFilterInit(&dtermLowpass2[axis].ptnFilter, 2, pidProfile->dFilter[axis].dLpf2, dT);
                 break;
             default: // case FILTER_PT1:
                 dtermLowpass2ApplyFn = (filterApplyFnPtr)pt1FilterApply;
