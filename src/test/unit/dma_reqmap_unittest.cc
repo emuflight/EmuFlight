@@ -180,7 +180,7 @@ TEST(DmaReqmapUnittest, Tim1Channels1To3ShareStream6Channel0OnOption0)
     EXPECT_EQ(ch3opt1->ref, (dmaResource_t *)DMA2_Stream6);
     EXPECT_EQ(ch3opt1->channel, (uint32_t)DMA_Channel_6);
 
-    // CH4 has no channel-0 option: stream 4 channel 6 only.
+    // CH4 has one option only (option 0: stream 4 channel 6), so option 1 does not exist.
     EXPECT_EQ(dmaGetChannelSpecByTimerValue((TIM_TypeDef *)TIM1, TIM_Channel_4, 1), nullptr);
 }
 
