@@ -1,7 +1,7 @@
 /*
 *****************************************************************************
 **
-**  File        : stm32_ram_h730_exst.ld
+**  File        : stm32_ram_h730_exst_pixelosd.ld
 **
 **  Abstract    : Linker script for STM32H730xB EXST targets.
 **                Identical memory layout to H723 EXST — firmware runs
