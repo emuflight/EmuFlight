@@ -250,8 +250,8 @@ TEST(BeeperNameTest, CrashFlipUsesAnUnderscore)
     EXPECT_TRUE(found);
 }
 
-// Betaflight 4.5-maintenance and the Configurator use the name CAM_CONNECTION_CLOSE.
-TEST(BeeperNameTest, CamConnectionCloseMatchesBetaflightSpelling)
+// The CLI name matches the enum BEEPER_CAM_CONNECTION_CLOSE.
+TEST(BeeperNameTest, CamConnectionCloseMatchesEnumSpelling)
 {
     bool found = false;
     for (int i = 0; i < beeperTableEntryCount(); i++) {
