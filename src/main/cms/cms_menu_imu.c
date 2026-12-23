@@ -926,7 +926,7 @@ static OSD_Entry cmsx_menuRcSmoothingEntries[] = {
     { "INPUT HZ 0=AUTO", OME_UINT8, NULL, &(OSD_UINT8_t){ &rxConfig_rc_smoothing_input_cutoff, 0, 255, 1 }, 0 },
 
     { "SAVE&REBOOT",  OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVEREBOOT, 0},
-    { "BACK", OME_Back, NULL, NULL, 0 },
+    { "EXIT",         OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT, 0},
     { NULL, OME_END, NULL, NULL, 0 }
 };
 
