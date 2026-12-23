@@ -889,6 +889,7 @@ CMS_Menu cmsx_menuCopyProfile = {
 #ifdef USE_RC_SMOOTHING_FILTER
 static uint8_t rxConfig_rc_smoothing_type;
 static uint8_t rxConfig_rc_smoothing_input_type;
+static uint8_t rxConfig_rc_smoothing_input_cutoff;
 // Labels and counts come from the CLI lookup tables, set in onEnter.
 static OSD_TAB_t cmsx_rcSmoothingTypeTab = { &rxConfig_rc_smoothing_type, 0, NULL };
 static OSD_TAB_t cmsx_rcSmoothingInputTypeTab = { &rxConfig_rc_smoothing_input_type, 0, NULL };
@@ -896,6 +897,7 @@ static OSD_TAB_t cmsx_rcSmoothingInputTypeTab = { &rxConfig_rc_smoothing_input_t
 static long cmsx_menuRcSmoothing_onEnter(void) {
     rxConfig_rc_smoothing_type = rxConfig()->rc_smoothing_type;
     rxConfig_rc_smoothing_input_type = rxConfig()->rc_smoothing_input_type;
+    rxConfig_rc_smoothing_input_cutoff = rxConfig()->rc_smoothing_input_cutoff;
     cmsx_rcSmoothingTypeTab.names = lookupTables[TABLE_RC_SMOOTHING_TYPE].values;
     cmsx_rcSmoothingTypeTab.max = lookupTables[TABLE_RC_SMOOTHING_TYPE].valueCount - 1;
     cmsx_rcSmoothingInputTypeTab.names = lookupTables[TABLE_RC_SMOOTHING_INPUT_TYPE].values;
@@ -904,9 +906,14 @@ static long cmsx_menuRcSmoothing_onEnter(void) {
 }
 
 static long cmsx_menuRcSmoothing_onExit(const OSD_Entry *self) {
-    UNUSED(self);
+    // BACK passes the selected entry and does not reboot; only the save exit passes NULL.
+    // The filter state is built once, so a live change would run the new filter on the old state.
+    if (self) {
+        return 0;
+    }
     rxConfigMutable()->rc_smoothing_type = rxConfig_rc_smoothing_type;
     rxConfigMutable()->rc_smoothing_input_type = rxConfig_rc_smoothing_input_type;
+    rxConfigMutable()->rc_smoothing_input_cutoff = rxConfig_rc_smoothing_input_cutoff;
     return 0;
 }
 
@@ -916,6 +923,7 @@ static OSD_Entry cmsx_menuRcSmoothingEntries[] = {
 
     { "TYPE",         OME_TAB,    NULL, &cmsx_rcSmoothingTypeTab, 0 },
     { "INPUT FILTER", OME_TAB,    NULL, &cmsx_rcSmoothingInputTypeTab, 0 },
+    { "INPUT HZ 0=AUTO", OME_UINT8, NULL, &(OSD_UINT8_t){ &rxConfig_rc_smoothing_input_cutoff, 0, 255, 1 }, 0 },
 
     { "SAVE&REBOOT",  OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVEREBOOT, 0},
     { "BACK", OME_Back, NULL, NULL, 0 },
