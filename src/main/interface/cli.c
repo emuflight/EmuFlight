@@ -58,6 +58,9 @@ extern uint8_t __config_end;
 #include "config/config_eeprom.h"
 #include "config/feature.h"
 
+#ifdef USE_DSHOT_BITBANG
+#include "drivers/dshot_bitbang.h"
+#endif
 #include "drivers/accgyro/accgyro.h"
 #ifdef USE_GYRO_IMUF9001
 #include "drivers/accgyro/accgyro_imuf9001.h"
@@ -3489,6 +3492,19 @@ static uint8_t getWordLength(char *bufBegin, char *bufEnd) {
     return bufEnd - bufBegin;
 }
 
+#ifdef USE_DSHOT_BITBANG
+// Bitbang cannot make the fast protocols. The setting is stored, so a restore works in any order;
+// the motor init falls back to the classic output, and the pilot gets this warning.
+static bool cliDshotBitbangFallsBack(const clivalue_t *val) {
+    if (val->pgn != PG_MOTOR_CONFIG
+        || (val->offset != offsetof(motorConfig_t, dev.useDshotBitbang) && val->offset != offsetof(motorConfig_t, dev.motorPwmProtocol))) {
+        return false;
+    }
+    const uint8_t protocol = motorConfig()->dev.motorPwmProtocol;
+    return motorConfig()->dev.useDshotBitbang == DSHOT_BITBANG_ON && protocol > PWM_TYPE_DSHOT600 && protocol < PWM_TYPE_MAX;
+}
+#endif
+
 STATIC_UNIT_TESTED void cliSet(char *cmdline) {
     const uint32_t len = strlen(cmdline);
     char *eqptr;
@@ -3629,6 +3645,15 @@ STATIC_UNIT_TESTED void cliSet(char *cmdline) {
                 if (valueChanged) {
                     cliPrintf("%s set to ", val->name);
                     cliPrintVar(val, 0);
+#ifdef USE_DSHOT_BITBANG
+                    if (cliDshotBitbangFallsBack(val)) {
+                        cliPrintLinefeed();
+                        cliPrintLine("bitbang off for this protocol, max DSHOT600");
+                    } else if (val->pgn == PG_MOTOR_CONFIG && val->offset == offsetof(motorConfig_t, dev.useDshotBitbang) && value == DSHOT_BITBANG_ON) {
+                        cliPrintLinefeed();
+                        cliPrintLine("max DSHOT600");
+                    }
+#endif
                 } else {
                     cliPrintErrorLinef("Invalid value");
                     cliPrintVarRange(val);
@@ -3722,6 +3747,21 @@ static void cliStatus(char *cmdline) {
         cliPrintf(" %s", armingDisableFlagNames[bitpos]);
     }
     cliPrintLinefeed();
+#ifdef USE_DSHOT_BITBANG
+    // the running backend comes first: an unsaved or unrebooted setting does not change it
+    const bool bitbangRunning = dshotBitbangIsRunning();
+    if (bitbangRunning || motorConfig()->dev.useDshotBitbang == DSHOT_BITBANG_ON) {
+        if (bitbangRunning || dshotBitbangProtocolSupported(motorConfig()->dev.motorPwmProtocol)) {
+            cliPrintLinef("DShot bitbang: %s, status %d, failed frames %u", bitbangRunning ? "on" : "off", dshotBitbangGetStatus(), (unsigned)dshotBitbangGetFailedFrames());
+        } else {
+            cliPrintLine("DShot bitbang: off, protocol");
+        }
+        if (bitbangRunning && !(dshotBitbangIsActiveFor(motorConfig()->dev.useDshotBitbang, motorConfig()->dev.motorPwmProtocol)
+                                 && !motorConfig()->dev.motorPwmInversion)) { // dshotBitbangSupported() would store a driver status
+            cliPrintLine("DShot bitbang: off after save and reboot");
+        }
+    }
+#endif
 }
 
 #ifndef SKIP_TASK_STATISTICS
@@ -4802,7 +4842,14 @@ static void showTimers(bool rebootNote) {
         bool timerUsed = false;
         for (unsigned channelIndex = 0; channelIndex < CC_CHANNELS_PER_TIMER; channelIndex++) {
             const timerHardware_t *timer = timerGetAllocatedByNumberAndChannel(timerNumber, CC_CHANNEL_FROM_INDEX(channelIndex));
-            const resourceOwner_e owner = timer ? timerGetOwner(timer->tag) : OWNER_FREE;
+            resourceOwner_e owner = timer ? timerGetOwner(timer->tag) : OWNER_FREE;
+            uint8_t resourceIndex = timer ? timerGetOwnerResourceIndex(timer->tag) : 0;
+#ifdef USE_DSHOT_BITBANG
+            // a bitbang pacer channel has no pin, so the pin allocator cannot see it
+            if (owner == OWNER_FREE && dshotBitbangTimerIsAllocated(timerNumber, CC_CHANNEL_FROM_INDEX(channelIndex), &resourceIndex)) {
+                owner = OWNER_DSHOT_BITBANG;
+            }
+#endif
             if (owner == OWNER_FREE) {
                 continue;
             }
@@ -4810,8 +4857,7 @@ static void showTimers(bool rebootNote) {
                 timerUsed = true;
                 cliPrintLinefeed();
             }
-            const uint8_t resourceIndex = timerGetOwnerResourceIndex(timer->tag);
-            const char *channelSuffix = (timer->output & TIMER_OUTPUT_N_CHANNEL) ? "N" : " ";
+            const char *channelSuffix = (timer && (timer->output & TIMER_OUTPUT_N_CHANNEL)) ? "N" : " ";
             if (resourceIndex > 0) {
                 cliPrintLinef("    CH%d%s: %s %d", channelIndex + 1, channelSuffix, ownerNames[owner], resourceIndex);
             } else {
