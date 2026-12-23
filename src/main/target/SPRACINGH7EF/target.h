@@ -76,6 +76,20 @@
 #define USE_LED_STRIP
 #define USE_OSD
 
+// Pixel OSD: needs the pixel OSD library image flashed to external flash. Without the image the OSD stays off.
+// The library debug pins (PE5, PE6, PB0, PB1) are LEDs and motors 7 and 8 on this board and stay unclaimed.
+#define USE_SPRACING_PIXEL_OSD
+#define SPRACING_PIXEL_OSD_BLACK_PIN                    PE12
+#define SPRACING_PIXEL_OSD_WHITE_PIN                    PE13
+#define SPRACING_PIXEL_OSD_MASK_ENABLE_PIN              PE14
+#define SPRACING_PIXEL_OSD_WHITE_SOURCE_SELECT_PIN      PE15
+#define SPRACING_PIXEL_OSD_SYNC_IN_PIN                  PE11 // COMP2_INP
+#define SPRACING_PIXEL_OSD_SYNC_OUT_PIN                 PA8  // TIM1_CH1
+#define SPRACING_PIXEL_OSD_WHITE_SOURCE_PIN             PA4  // DAC1_OUT1
+#define SPRACING_PIXEL_OSD_VIDEO_THRESHOLD_DEBUG_PIN    PA5  // DAC1_OUT2
+#define VIDEO_IN_ADC_PIN                                PC5  // ADC1_INP4, reserved for video
+#define VIDEO_OUT_ADC_PIN                               PC4  // ADC1_INP8, reserved for video
+
 #define USE_VCP
 
 #define USE_LED

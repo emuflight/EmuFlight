@@ -117,6 +117,10 @@
 #include "io/beeper.h"
 #include "io/displayport_hdzero_osd.h"
 #include "io/displayport_max7456.h"
+#ifdef USE_SPRACING_PIXEL_OSD
+#include "io/displayport_spracing_pixel_osd.h"
+#include "drivers/spracingpixelosd/spracing_pixel_osd.h"
+#endif
 #include "io/displayport_srxl.h"
 #include "io/serial.h"
 #include "io/flashfs.h"
@@ -496,6 +500,10 @@ void init(void) {
 #ifdef USE_RX_SPI
     adcConfigMutable()->rssi.enabled |= (feature(FEATURE_RX_SPI) && rxSpiConfig()->rx_spi_protocol == RX_SPI_FRSKY_D);
 #endif
+#ifdef USE_SPRACING_PIXEL_OSD
+    // IO pins for the OSD must be reserved even when the OSD driver is not used, so other code cannot take them.
+    spracingPixelOSDIOInit();
+#endif
     adcInit(adcConfig());
 #endif
     initBoardAlignment(boardAlignment());
@@ -581,6 +589,11 @@ void init(void) {
 #if defined(USE_HDZERO_OSD)
         if (!osdDisplayPort) {
             osdDisplayPort = hdzeroOsdDisplayPortInit();
+        }
+#endif
+#if defined(USE_SPRACING_PIXEL_OSD)
+        if (!osdDisplayPort) {
+            osdDisplayPort = spracingPixelOSDDisplayPortInit(vcdProfile());
         }
 #endif
 #if defined(USE_MAX7456)
