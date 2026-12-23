@@ -154,6 +154,7 @@
 #define DEFAULT_CURRENT_METER_SCALE 250
 
 
+// PA9 stays on option 0, which shares DMA2 Stream 6 channel 0 with TIM1 CH1 requests; its other option is DMA2 Stream 2, which SPI1 receive needs, so with DShot burst off it keeps option 0
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB8 , 1,  0) \
     TIMER_PIN_MAP( 1, PA9 , 1,  0) \

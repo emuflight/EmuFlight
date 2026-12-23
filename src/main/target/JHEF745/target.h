@@ -129,10 +129,11 @@
 
 #define DEFAULT_RX_FEATURE     FEATURE_RX_SERIAL
 
+// PE9 uses option 2 (DMA2 Stream 3); option 0 (DMA2 Stream 6 channel 0) would also take TIM1 CH2 requests with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB0 , 2,  0) /* motor 1 */ \
     TIMER_PIN_MAP( 1, PB1 , 2,  0) /* motor 2 */ \
-    TIMER_PIN_MAP( 2, PE9 , 1,  0) /* motor 3 */ \
+    TIMER_PIN_MAP( 2, PE9 , 1,  2) /* motor 3 */ \
     TIMER_PIN_MAP( 3, PE11 , 1,  1) /* motor 4 */ \
     TIMER_PIN_MAP( 4, PC9 , 2,  0) /* motor 5 */ \
     TIMER_PIN_MAP( 5, PA3 , 2,  0) /* motor 6 */ \

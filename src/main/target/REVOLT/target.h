@@ -148,6 +148,7 @@
 
 
 
+// PB0 and PB1 share DMA2 Stream 2 on option 0; PB1's other option is DMA2 Stream 4, which ADC1 uses, so with DShot burst off one motor gets no DMA
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB9 , 2, -1) /* cam control */ \
     TIMER_PIN_MAP( 1, PB0 , 3,  0) /* Motor 1 */ \
