@@ -298,3 +298,15 @@ extern "C" {
     void systemBeep(bool onoff) { UNUSED(onoff); }
     bool feature(uint32_t mask) { UNUSED(mask); return false; }
 }
+
+// Table rows with a NULL sequence (SYSTEM_INIT, ON_USB, ALL) must never become the active entry.
+TEST_F(DshotBeaconPriorityTest, ModesWithoutSequenceAreIgnored)
+{
+    const beeperMode_e modes[] = { BEEPER_SYSTEM_INIT, BEEPER_USB, BEEPER_ALL };
+    for (const beeperMode_e mode : modes) {
+        beeperSilence();
+        beeper(mode);
+        runBeeperUpdate(1200000U + 1000);
+        EXPECT_FALSE(isBeeperOn()) << "mode " << mode;
+    }
+}
