@@ -268,6 +268,10 @@ void beeper(beeperMode_e mode) {
         if (candidate->mode != mode) {
             continue;
         }
+        // Table rows without a tone sequence are not playable.
+        if (!candidate->sequence) {
+            break;
+        }
         if (!currentBeeperEntry) {
             selectedCandidate = candidate;
             break;
