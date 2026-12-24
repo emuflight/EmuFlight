@@ -437,8 +437,9 @@ void pidCopyProfile(uint8_t dstPidProfileIndex, uint8_t srcPidProfileIndex) {
     }
 }
 
+// Cold code below stays out of line on F7: LTO would otherwise inline it into the FAST_CODE pid loop and ITCM.
 // calculates strength of horizon leveling; 0 = none, 1.0 = most leveling
-static float calcHorizonLevelStrength(int axis) {
+static COLD_CODE_NOINLINE float calcHorizonLevelStrength(int axis) {
     float horizonLevelStrength;
     // 0 at level, 90 at vertical, 180 at inverted (degrees):
     const float currentInclination = RADIANS_TO_DEGREES(acos_approx(howUpsideDown()));
@@ -558,46 +559,54 @@ static float accelerationLimit(int axis, float currentPidSetpoint) {
 
 static timeUs_t crashDetectedAtUs;
 
+// Runs only while crash recovery is active: out of line keeps it out of ITCM on F7.
+static COLD_CODE_NOINLINE void handleCrashRecoveryActive(
+    const pidCrashRecovery_e crash_recovery, const rollAndPitchTrims_t *angleTrim,
+    const int axis, const timeUs_t currentTimeUs, const float gyroRate, float *currentPidSetpoint, float *errorRate) {
+    if (crash_recovery == PID_CRASH_RECOVERY_BEEP) {
+        BEEP_ON;
+    }
+    if (axis == FD_YAW) {
+        *errorRate = constrainf(*errorRate, -crashLimitYaw, crashLimitYaw);
+    } else {
+        // on roll and pitch axes calculate currentPidSetpoint and errorRate to level the aircraft to recover from crash
+        if (sensors(SENSOR_ACC)) {
+            // errorAngle is deviation from horizontal
+            const float errorAngle = -(attitude.raw[axis] - angleTrim->raw[axis]) / 10.0f;
+            *currentPidSetpoint = errorAngle * P_angle_low;
+            *errorRate = *currentPidSetpoint - gyroRate;
+        }
+    }
+    // reset ITerm, since accumulated error before crash is now meaningless
+    // and ITerm windup during crash recovery can be extreme, especially on yaw axis
+    temporaryIterm[axis] = 0.0f;
+    if (
+        cmpTimeUs(currentTimeUs, crashDetectedAtUs) > crashTimeLimitUs ||
+        (getControllerMixRange() < 1.0f &&
+         ABS(gyro.gyroADCf[FD_ROLL]) < crashRecoveryRate &&
+         ABS(gyro.gyroADCf[FD_PITCH]) < crashRecoveryRate &&
+         ABS(gyro.gyroADCf[FD_YAW]) < crashRecoveryRate
+        )
+    ) {
+        if (sensors(SENSOR_ACC)) {
+            // check aircraft nearly level
+            if (ABS(attitude.raw[FD_ROLL] - angleTrim->raw[FD_ROLL]) < crashRecoveryAngleDeciDegrees && ABS(attitude.raw[FD_PITCH] - angleTrim->raw[FD_PITCH]) < crashRecoveryAngleDeciDegrees) {
+                inCrashRecoveryMode = false;
+                BEEP_OFF;
+            }
+        } else {
+            inCrashRecoveryMode = false;
+            BEEP_OFF;
+        }
+    }
+
+}
+
 static void handleCrashRecovery(
     const pidCrashRecovery_e crash_recovery, const rollAndPitchTrims_t *angleTrim,
     const int axis, const timeUs_t currentTimeUs, const float gyroRate, float *currentPidSetpoint, float *errorRate) {
     if (inCrashRecoveryMode && cmpTimeUs(currentTimeUs, crashDetectedAtUs) > crashTimeDelayUs) {
-        if (crash_recovery == PID_CRASH_RECOVERY_BEEP) {
-            BEEP_ON;
-        }
-        if (axis == FD_YAW) {
-            *errorRate = constrainf(*errorRate, -crashLimitYaw, crashLimitYaw);
-        } else {
-            // on roll and pitch axes calculate currentPidSetpoint and errorRate to level the aircraft to recover from crash
-            if (sensors(SENSOR_ACC)) {
-                // errorAngle is deviation from horizontal
-                const float errorAngle = -(attitude.raw[axis] - angleTrim->raw[axis]) / 10.0f;
-                *currentPidSetpoint = errorAngle * P_angle_low;
-                *errorRate = *currentPidSetpoint - gyroRate;
-            }
-        }
-        // reset ITerm, since accumulated error before crash is now meaningless
-        // and ITerm windup during crash recovery can be extreme, especially on yaw axis
-        temporaryIterm[axis] = 0.0f;
-        if (
-            cmpTimeUs(currentTimeUs, crashDetectedAtUs) > crashTimeLimitUs ||
-            (getControllerMixRange() < 1.0f &&
-             ABS(gyro.gyroADCf[FD_ROLL]) < crashRecoveryRate &&
-             ABS(gyro.gyroADCf[FD_PITCH]) < crashRecoveryRate &&
-             ABS(gyro.gyroADCf[FD_YAW]) < crashRecoveryRate
-            )
-        ) {
-            if (sensors(SENSOR_ACC)) {
-                // check aircraft nearly level
-                if (ABS(attitude.raw[FD_ROLL] - angleTrim->raw[FD_ROLL]) < crashRecoveryAngleDeciDegrees && ABS(attitude.raw[FD_PITCH] - angleTrim->raw[FD_PITCH]) < crashRecoveryAngleDeciDegrees) {
-                    inCrashRecoveryMode = false;
-                    BEEP_OFF;
-                }
-            } else {
-                inCrashRecoveryMode = false;
-                BEEP_OFF;
-            }
-        }
+        handleCrashRecoveryActive(crash_recovery, angleTrim, axis, currentTimeUs, gyroRate, currentPidSetpoint, errorRate);
     }
 }
 
