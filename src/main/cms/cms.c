@@ -789,9 +789,9 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
                 if (*ptr->val > 0)
                     *ptr->val -= 1;
             }
+            SET_PRINTVALUE(ENTRY_FLAGS(p)); // before func: func may change the page
             if (p->func)
                 p->func(pDisplay, p->data);
-            SET_PRINTVALUE(ENTRY_FLAGS(p));
         }
         break;
     case OME_INT8:
