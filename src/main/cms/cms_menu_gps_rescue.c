@@ -78,24 +78,24 @@ static long cms_menuGpsRescuePidOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cms_menuGpsRescuePidEntries[] = {
+static const OSD_Entry cms_menuGpsRescuePidEntries[] = {
     {"--- GPS RESCUE PID---", OME_Label, NULL, NULL, 0},
     { "-- CHANGES REQUIRE REBOOT --", OME_Label, NULL, NULL, 0 },
-    { "THROTTLE P",        OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_throttleP, 0, 500, 1 }, 0 },
-    { "THROTTLE I",        OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_throttleI, 0, 500, 1 }, 0 },
-    { "THROTTLE D",        OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_throttleD, 0, 500, 1 }, 0 },
+    { "THROTTLE P",        OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_throttleP, 0, 500, 1 }, 0 },
+    { "THROTTLE I",        OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_throttleI, 0, 500, 1 }, 0 },
+    { "THROTTLE D",        OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_throttleD, 0, 500, 1 }, 0 },
 
-    { "YAW P",             OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_yawP, 0, 500, 1 }, 0 },
+    { "YAW P",             OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_yawP, 0, 500, 1 }, 0 },
 
-    { "VELOCITY P",        OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_velP, 0, 500, 1 }, 0 },
-    { "VELOCITY I",        OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_velI, 0, 500, 1 }, 0 },
-    { "VELOCITY D",        OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_velD, 0, 500, 1 }, 0 },
+    { "VELOCITY P",        OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_velP, 0, 500, 1 }, 0 },
+    { "VELOCITY I",        OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_velI, 0, 500, 1 }, 0 },
+    { "VELOCITY D",        OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_velD, 0, 500, 1 }, 0 },
     { "SAVE&EXIT",   OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVEREBOOT, 0},
     {"BACK", OME_Back, NULL, NULL, 0},
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-CMS_Menu cms_menuGpsRescuePid = {
+const CMS_Menu cms_menuGpsRescuePid = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUGPSRPID",
     .GUARD_type = OME_MENU,
@@ -130,17 +130,17 @@ static long cmsx_menuGpsRescueOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuGpsRescueEntries[] = {
+static const OSD_Entry cmsx_menuGpsRescueEntries[] = {
     {"--- GPS RESCUE ---", OME_Label, NULL, NULL, 0},
     { "-- CHANGES REQUIRE REBOOT --", OME_Label, NULL, NULL, 0 },
-    { "ANGLE",             OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_angle, 0, 200, 1 }, 0 },
-    { "INITAL ALT      M", OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_initialAltitudeM, 20, 100, 1 }, 0 },
-    { "DESCENT DIST    M", OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_descentDistanceM, 30, 500, 1 }, 0 },
-    { "GROUND SPEED CM/S", OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_rescueGroundspeed, GPS_RESCUE_GROUND_SPEED_MIN, GPS_RESCUE_GROUND_SPEED_MAX, 1 }, 0 },
-    { "THROTTLE MIN",      OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_throttleMin, 1000, 2000, 1 }, 0 },
-    { "THROTTLE MAX",      OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_throttleMax, 1000, 2000, 1 }, 0 },
-    { "THROTTLE HOV",      OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_throttleHover, 1000, 2000, 1 }, 0 },
-    { "MIN SATELITES",     OME_UINT8, NULL, &(OSD_UINT8_t){ &gpsRescueConfig_minSats, 5, 50, 1 }, 0 },
+    { "ANGLE",             OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_angle, 0, 200, 1 }, 0 },
+    { "INITAL ALT      M", OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_initialAltitudeM, 20, 100, 1 }, 0 },
+    { "DESCENT DIST    M", OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_descentDistanceM, 30, 500, 1 }, 0 },
+    { "GROUND SPEED CM/S", OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_rescueGroundspeed, GPS_RESCUE_GROUND_SPEED_MIN, GPS_RESCUE_GROUND_SPEED_MAX, 1 }, 0 },
+    { "THROTTLE MIN",      OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_throttleMin, 1000, 2000, 1 }, 0 },
+    { "THROTTLE MAX",      OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_throttleMax, 1000, 2000, 1 }, 0 },
+    { "THROTTLE HOV",      OME_UINT16, NULL, &(const OSD_UINT16_t){ &gpsRescueConfig_throttleHover, 1000, 2000, 1 }, 0 },
+    { "MIN SATELITES",     OME_UINT8, NULL, &(const OSD_UINT8_t){ &gpsRescueConfig_minSats, 5, 50, 1 }, 0 },
     { "GPS RESCUE PID",    OME_Submenu, cmsMenuChange, &cms_menuGpsRescuePid, 0},
 
     { "SAVE&EXIT",   OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVEREBOOT, 0},
@@ -148,7 +148,7 @@ static OSD_Entry cmsx_menuGpsRescueEntries[] = {
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-CMS_Menu cmsx_menuGpsRescue = {
+const CMS_Menu cmsx_menuGpsRescue = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUGPSRES",
     .GUARD_type = OME_MENU,

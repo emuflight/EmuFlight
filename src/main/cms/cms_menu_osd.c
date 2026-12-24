@@ -62,10 +62,10 @@ static long menuOsdActiveElemsOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-OSD_Entry menuOsdActiveElemsEntries[] = {
+const OSD_Entry menuOsdActiveElemsEntries[] = {
     {"--- ACTIV ELEM ---", OME_Label,   NULL, NULL, 0},
     {"RSSI / LQ",          OME_VISIBLE, NULL, &osdConfig_item_pos[OSD_RSSI_VALUE], 0},
-    {"LQ FORMAT",          OME_TAB,     NULL, &(OSD_TAB_t){&osdConfig_one.lq_format, FORMAT_COUNT, cms_osdcrsfformat}, 0 },
+    {"LQ FORMAT",          OME_TAB,     NULL, &(const OSD_TAB_t){&osdConfig_one.lq_format, FORMAT_COUNT, cms_osdcrsfformat}, 0 },
     {"CRSF TX POWER",      OME_VISIBLE, NULL, &osdConfig_item_pos[OSD_CRSF_TX], 0},
     {"CRSF SNR",           OME_VISIBLE, NULL, &osdConfig_item_pos[OSD_CRSF_SNR], 0},
     {"CRSF RSSI",          OME_VISIBLE, NULL, &osdConfig_item_pos[OSD_CRSF_RSSI], 0},
@@ -114,7 +114,7 @@ OSD_Entry menuOsdActiveElemsEntries[] = {
     {NULL,                 OME_END,     NULL, NULL, 0}
 };
 
-CMS_Menu menuOsdActiveElems = {
+const CMS_Menu menuOsdActiveElems = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUOSDACT",
     .GUARD_type = OME_MENU,
@@ -146,18 +146,18 @@ static long menuAlarmsOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-OSD_Entry menuAlarmsEntries[] = {
+const OSD_Entry menuAlarmsEntries[] = {
     {"--- ALARMS ---", OME_Label, NULL, NULL, 0},
-    {"RSSI",     OME_UINT8,  NULL, &(OSD_UINT8_t){&osdConfig_rssi_alarm, 5, 90, 5}, 0},
-    {"MAIN BAT", OME_UINT16, NULL, &(OSD_UINT16_t){&osdConfig_cap_alarm, 50, 30000, 50}, 0},
-    {"MAX ALT",  OME_UINT16, NULL, &(OSD_UINT16_t){&osdConfig_alt_alarm, 1, 200, 1}, 0},
-    {"MAX DISTANCE", OME_UINT16, NULL, &(OSD_UINT16_t){&osdConfig_distance_alarm, 0, UINT16_MAX, 10}, 0},
+    {"RSSI",     OME_UINT8,  NULL, &(const OSD_UINT8_t){&osdConfig_rssi_alarm, 5, 90, 5}, 0},
+    {"MAIN BAT", OME_UINT16, NULL, &(const OSD_UINT16_t){&osdConfig_cap_alarm, 50, 30000, 50}, 0},
+    {"MAX ALT",  OME_UINT16, NULL, &(const OSD_UINT16_t){&osdConfig_alt_alarm, 1, 200, 1}, 0},
+    {"MAX DISTANCE", OME_UINT16, NULL, &(const OSD_UINT16_t){&osdConfig_distance_alarm, 0, UINT16_MAX, 10}, 0},
     { "SAVE&EXIT",   OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVE, 0},
     {"BACK", OME_Back, NULL, NULL, 0},
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-CMS_Menu menuAlarms = {
+const CMS_Menu menuAlarms = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUALARMS",
     .GUARD_type = OME_MENU,
@@ -191,20 +191,20 @@ static long menuTimersOnExit(const OSD_Entry *self) {
 
 static const char * osdTimerPrecisionNames[] = {"SCND", "HDTH"};
 
-OSD_Entry menuTimersEntries[] = {
+const OSD_Entry menuTimersEntries[] = {
     {"--- TIMERS ---", OME_Label, NULL, NULL, 0},
-    {"1 SRC",          OME_TAB,   NULL, &(OSD_TAB_t){&timerSource[OSD_TIMER_1], OSD_TIMER_SRC_COUNT - 1, osdTimerSourceNames}, 0 },
-    {"1 PREC",         OME_TAB,   NULL, &(OSD_TAB_t){&timerPrecision[OSD_TIMER_1], OSD_TIMER_PREC_COUNT - 1, osdTimerPrecisionNames}, 0},
-    {"1 ALARM",        OME_UINT8, NULL, &(OSD_UINT8_t){&timerAlarm[OSD_TIMER_1], 0, 0xFF, 1}, 0},
-    {"2 SRC",          OME_TAB,   NULL, &(OSD_TAB_t){&timerSource[OSD_TIMER_2], OSD_TIMER_SRC_COUNT - 1, osdTimerSourceNames}, 0 },
-    {"2 PREC",         OME_TAB,   NULL, &(OSD_TAB_t){&timerPrecision[OSD_TIMER_2], OSD_TIMER_PREC_COUNT - 1, osdTimerPrecisionNames}, 0},
-    {"2 ALARM",        OME_UINT8, NULL, &(OSD_UINT8_t){&timerAlarm[OSD_TIMER_2], 0, 0xFF, 1}, 0},
+    {"1 SRC",          OME_TAB,   NULL, &(const OSD_TAB_t){&timerSource[OSD_TIMER_1], OSD_TIMER_SRC_COUNT - 1, osdTimerSourceNames}, 0 },
+    {"1 PREC",         OME_TAB,   NULL, &(const OSD_TAB_t){&timerPrecision[OSD_TIMER_1], OSD_TIMER_PREC_COUNT - 1, osdTimerPrecisionNames}, 0},
+    {"1 ALARM",        OME_UINT8, NULL, &(const OSD_UINT8_t){&timerAlarm[OSD_TIMER_1], 0, 0xFF, 1}, 0},
+    {"2 SRC",          OME_TAB,   NULL, &(const OSD_TAB_t){&timerSource[OSD_TIMER_2], OSD_TIMER_SRC_COUNT - 1, osdTimerSourceNames}, 0 },
+    {"2 PREC",         OME_TAB,   NULL, &(const OSD_TAB_t){&timerPrecision[OSD_TIMER_2], OSD_TIMER_PREC_COUNT - 1, osdTimerPrecisionNames}, 0},
+    {"2 ALARM",        OME_UINT8, NULL, &(const OSD_UINT8_t){&timerAlarm[OSD_TIMER_2], 0, 0xFF, 1}, 0},
     { "SAVE&EXIT",   OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVE, 0},
     {"BACK", OME_Back, NULL, NULL, 0},
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-CMS_Menu menuTimers = {
+const CMS_Menu menuTimers = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUTIMERS",
     .GUARD_type = OME_MENU,
@@ -240,7 +240,7 @@ static long cmsx_menuOsdOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-OSD_Entry cmsx_menuOsdEntries[] = {
+const OSD_Entry cmsx_menuOsdEntries[] = {
     {"---OSD---",   OME_Label,   NULL,          NULL,                0},
 #ifdef USE_EXTENDED_CMS_MENUS
     {"ACTIVE ELEM", OME_Submenu, cmsMenuChange, &menuOsdActiveElems, 0},
@@ -249,15 +249,15 @@ OSD_Entry cmsx_menuOsdEntries[] = {
 #endif
 #ifdef USE_MAX7456
     {"INVERT",    OME_Bool,  NULL, &displayPortProfileMax7456_invert,                                   0},
-    {"BRT BLACK", OME_UINT8, NULL, &(OSD_UINT8_t){&displayPortProfileMax7456_blackBrightness, 0, 3, 1}, 0},
-    {"BRT WHITE", OME_UINT8, NULL, &(OSD_UINT8_t){&displayPortProfileMax7456_whiteBrightness, 0, 3, 1}, 0},
+    {"BRT BLACK", OME_UINT8, NULL, &(const OSD_UINT8_t){&displayPortProfileMax7456_blackBrightness, 0, 3, 1}, 0},
+    {"BRT WHITE", OME_UINT8, NULL, &(const OSD_UINT8_t){&displayPortProfileMax7456_whiteBrightness, 0, 3, 1}, 0},
 #endif
     { "SAVE&EXIT",   OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVE, 0},
     {"BACK", OME_Back, NULL, NULL, 0},
     {NULL,   OME_END,  NULL, NULL, 0}
 };
 
-CMS_Menu cmsx_menuOsd = {
+const CMS_Menu cmsx_menuOsd = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUOSD",
     .GUARD_type = OME_MENU,
