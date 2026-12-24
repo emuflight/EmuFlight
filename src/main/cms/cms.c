@@ -167,8 +167,10 @@ static int8_t pageCount;         // Number of pages in the current menu
 static const OSD_Entry *pageTop; // First entry for the current page
 static uint8_t pageMaxRow;       // Max row in the current page
 
+// maxMenuItems must never exceed CMS_MAX_ROWS: clamp at every assignment (largest display port: 18 rows)
 #define CMS_MAX_ROWS 24
 static uint8_t runtimeEntryFlags[CMS_MAX_ROWS]; // Per-row print flags of the current page
+// p must point into the current page (pageTop..). After a call that can change menu or page, pageTop is stale: do not use p
 #define ENTRY_FLAGS(p) (runtimeEntryFlags[(p) - pageTop])
 
 static cmsCtx_t currentCtx;
@@ -225,7 +227,7 @@ static void cmsPageSelect(displayPort_t *instance, int8_t newpage) {
     currentCtx.page = (newpage + pageCount) % pageCount;
     pageTop = &currentCtx.menu->entries[currentCtx.page * maxMenuItems];
     cmsUpdateMaxRow(instance);
-    memset(runtimeEntryFlags, 0, sizeof(runtimeEntryFlags));
+    memset(runtimeEntryFlags, 0, sizeof(runtimeEntryFlags)); // Redrawn in full: displayClearScreen sets cleared
     displayClearScreen(instance);
 }
 
