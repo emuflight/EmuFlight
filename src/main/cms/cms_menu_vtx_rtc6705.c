@@ -53,7 +53,7 @@ static void cmsx_Vtx_ConfigRead(void) {
     uint8_t band = vtxSettingsConfig()->band;
     uint8_t channel = vtxSettingsConfig()->channel;
     // Band 0 is custom-frequency mode, which this device does not offer: show the band and channel of the stored frequency.
-    if (band == 0 && !vtx58_Freq2Bandchan(vtxSettingsConfig()->freq, &band, &channel)) {
+    if (band == 0 && !vtx58_Freq2BandchanMax(vtxSettingsConfig()->freq, VTX_RTC6705_BAND_COUNT, &band, &channel)) {
         band = VTX_SETTINGS_DEFAULT_BAND;
         channel = VTX_SETTINGS_DEFAULT_CHANNEL;
     }
