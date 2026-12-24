@@ -201,7 +201,7 @@ static long cmsx_PidAdvancedWriteback(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuPidAdvancedEntries[] = {
+static const OSD_Entry cmsx_menuPidAdvancedEntries[] = {
     { "-- ADVANCED PIDS --", OME_Label, NULL, pidProfileIndexString, 0},
 
     { "FEATHERED",         OME_UINT8, NULL, &(OSD_UINT8_t){ &feathered_pids,           0, 100,   1}, 0 },
@@ -276,7 +276,7 @@ static long cmsx_PidWriteback(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuPidEntries[] = {
+static const OSD_Entry cmsx_menuPidEntries[] = {
     { "-- EMUFLIGHT PIDS --", OME_Label, NULL, pidProfileIndexString, 0},
     { "PID ADVANCED", OME_Submenu, cmsMenuChange, &cmsx_menuPidAdvanced, 0},
 
@@ -330,7 +330,7 @@ static long cmsx_RateProfileOnEnter(void) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuRateProfileEntries[] = {
+static const OSD_Entry cmsx_menuRateProfileEntries[] = {
     { "-- RATE --", OME_Label, NULL, rateProfileIndexString, 0 },
 
     { "RC CENTER SENS",   OME_FLOAT,  NULL, &(OSD_FLOAT_t) { &rateProfile.rateDynamics.rateSensCenter,        25, 175, 1, 10 }, 0 },
@@ -447,7 +447,7 @@ static long cmsx_profileOtherOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuProfileOtherEntries[] = {
+static const OSD_Entry cmsx_menuProfileOtherEntries[] = {
     { "-- OTHER PP --", OME_Label, NULL, pidProfileIndexString, 0 },
 
     { "AXIS LOCK HZ",     OME_UINT8,  NULL, &(OSD_UINT8_t)  { &cmsx_axis_lock_hz,                 1,    50,   1  }, 0 },
@@ -595,7 +595,7 @@ static long cmsx_menuGyro_onExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuFilterGlobalEntries[] = {
+static const OSD_Entry cmsx_menuFilterGlobalEntries[] = {
     { "-- FILTER GLB  --", OME_Label, NULL, NULL, 0 },
 
     { "GYRO LPF TYPE",    OME_TAB,    NULL, &(OSD_TAB_t)    { (uint8_t *) &gyroConfig_gyro_lowpass1_type, 2, cms_FilterType }, 0 },
@@ -697,7 +697,7 @@ static long cmsx_menuImuf_onExit(const OSD_Entry *self) {
 #endif
 
 #if defined(USE_GYRO_IMUF9001)
-static OSD_Entry cmsx_menuImufEntries[] = {
+static const OSD_Entry cmsx_menuImufEntries[] = {
     { "-- SPRING IMU-F --", OME_Label, NULL, NULL, 0 },
     { "-- CHANGES REQUIRE REBOOT --", OME_Label, NULL, NULL, 0 },
     { "IMUF W",          OME_UINT16, NULL, &(OSD_UINT16_t) { &gyroConfig_imuf_w,                   3, 512,     1 }, 0 },
@@ -785,7 +785,7 @@ static long cmsx_FilterPerProfileWriteback(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuFilterPerProfileEntries[] = {
+static const OSD_Entry cmsx_menuFilterPerProfileEntries[] = {
     { "-- FILTER PP  --", OME_Label, NULL, NULL, 0 },
 
     { "DTERM LPF TYPE",    OME_TAB,    NULL, &(OSD_TAB_t)    { (uint8_t *) &cmsx_dterm_lowpass_type, 2, cms_FilterType }, 0 },
@@ -858,7 +858,7 @@ static long cmsx_CopyControlRateProfile(displayPort_t *pDisplay, const void *ptr
     return 0;
 }
 
-static OSD_Entry cmsx_menuCopyProfileEntries[] = {
+static const OSD_Entry cmsx_menuCopyProfileEntries[] = {
     { "-- COPY PROFILE --", OME_Label, NULL, NULL, 0},
 
     { "CPY PID PROF TO",   OME_TAB,      NULL,                        &cmsx_PidProfileTable, 0 },
@@ -883,7 +883,7 @@ CMS_Menu cmsx_menuCopyProfile = {
 
 #endif
 
-static OSD_Entry cmsx_menuImuEntries[] = {
+static const OSD_Entry cmsx_menuImuEntries[] = {
     { "-- PROFILE --", OME_Label, NULL, NULL, 0},
 
     {"PID PROF",  OME_UINT8,   cmsx_profileIndexOnChange,     &(OSD_UINT8_t){ &tmpPidProfileIndex, 1, PID_PROFILE_COUNT, 1},    0},

@@ -92,7 +92,7 @@ static long bs_Vtx_onExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry bsCmsMenuRaceModeEntries[] = {
+static const OSD_Entry bsCmsMenuRaceModeEntries[] = {
     {"--- BEESIGN ---", OME_Label, NULL, NULL, 0},
     {"BAND",        OME_TAB,        bsCmsConfigBandByGvar,  &bsEntryVtxBand,        0},
     {"CHANNEL",     OME_UINT8,      bsCmsConfigBandByGvar,  &bsEntryVtxChannel,     0},

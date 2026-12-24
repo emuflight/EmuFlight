@@ -78,7 +78,7 @@ static long cms_menuGpsRescuePidOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cms_menuGpsRescuePidEntries[] = {
+static const OSD_Entry cms_menuGpsRescuePidEntries[] = {
     {"--- GPS RESCUE PID---", OME_Label, NULL, NULL, 0},
     { "-- CHANGES REQUIRE REBOOT --", OME_Label, NULL, NULL, 0 },
     { "THROTTLE P",        OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_throttleP, 0, 500, 1 }, 0 },
@@ -130,7 +130,7 @@ static long cmsx_menuGpsRescueOnExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuGpsRescueEntries[] = {
+static const OSD_Entry cmsx_menuGpsRescueEntries[] = {
     {"--- GPS RESCUE ---", OME_Label, NULL, NULL, 0},
     { "-- CHANGES REQUIRE REBOOT --", OME_Label, NULL, NULL, 0 },
     { "ANGLE",             OME_UINT16, NULL, &(OSD_UINT16_t){ &gpsRescueConfig_angle, 0, 200, 1 }, 0 },
