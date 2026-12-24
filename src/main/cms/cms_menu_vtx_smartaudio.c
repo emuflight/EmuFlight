@@ -297,18 +297,18 @@ static OSD_TAB_t saCmsEntOnline = { &saCmsDeviceStatus, 2, saCmsDeviceStatusName
 static const OSD_Entry saCmsMenuStatsEntries[] = {
     { "- SA STATS -", OME_Label, NULL, NULL, 0 },
     { "STATUS",   OME_TAB,    NULL, &saCmsEntOnline,                              DYNAMIC },
-    { "BAUDRATE", OME_UINT16, NULL, &(OSD_UINT16_t){ &sa_smartbaud, 0, 0, 0 },    DYNAMIC },
-    { "SENT",     OME_UINT16, NULL, &(OSD_UINT16_t){ &saStat.pktsent, 0, 0, 0 },  DYNAMIC },
-    { "RCVD",     OME_UINT16, NULL, &(OSD_UINT16_t){ &saStat.pktrcvd, 0, 0, 0 },  DYNAMIC },
-    { "BADPRE",   OME_UINT16, NULL, &(OSD_UINT16_t){ &saStat.badpre, 0, 0, 0 },   DYNAMIC },
-    { "BADLEN",   OME_UINT16, NULL, &(OSD_UINT16_t){ &saStat.badlen, 0, 0, 0 },   DYNAMIC },
-    { "CRCERR",   OME_UINT16, NULL, &(OSD_UINT16_t){ &saStat.crc, 0, 0, 0 },      DYNAMIC },
-    { "OOOERR",   OME_UINT16, NULL, &(OSD_UINT16_t){ &saStat.ooopresp, 0, 0, 0 }, DYNAMIC },
+    { "BAUDRATE", OME_UINT16, NULL, &(const OSD_UINT16_t){ &sa_smartbaud, 0, 0, 0 },    DYNAMIC },
+    { "SENT",     OME_UINT16, NULL, &(const OSD_UINT16_t){ &saStat.pktsent, 0, 0, 0 },  DYNAMIC },
+    { "RCVD",     OME_UINT16, NULL, &(const OSD_UINT16_t){ &saStat.pktrcvd, 0, 0, 0 },  DYNAMIC },
+    { "BADPRE",   OME_UINT16, NULL, &(const OSD_UINT16_t){ &saStat.badpre, 0, 0, 0 },   DYNAMIC },
+    { "BADLEN",   OME_UINT16, NULL, &(const OSD_UINT16_t){ &saStat.badlen, 0, 0, 0 },   DYNAMIC },
+    { "CRCERR",   OME_UINT16, NULL, &(const OSD_UINT16_t){ &saStat.crc, 0, 0, 0 },      DYNAMIC },
+    { "OOOERR",   OME_UINT16, NULL, &(const OSD_UINT16_t){ &saStat.ooopresp, 0, 0, 0 }, DYNAMIC },
     { "BACK",     OME_Back,   NULL, NULL, 0 },
     { NULL,       OME_END,    NULL, NULL, 0 }
 };
 
-static CMS_Menu saCmsMenuStats = {
+static const CMS_Menu saCmsMenuStats = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "XSAST",
     .GUARD_type = OME_MENU,
@@ -449,15 +449,15 @@ static long saCmsConfigUserFreq(displayPort_t *pDisp, const void *self) {
 static const OSD_Entry saCmsMenuPORFreqEntries[] = {
     { "- POR FREQ -", OME_Label,   NULL,             NULL,                                                 0 },
 
-    { "CUR FREQ",     OME_UINT16,  NULL,             &(OSD_UINT16_t){ &saCmsORFreq, 5000, 5999, 0 },       DYNAMIC },
-    { "NEW FREQ",     OME_UINT16,  NULL,             &(OSD_UINT16_t){ &saCmsORFreqNew, 5000, 5999, 1 },    0 },
+    { "CUR FREQ",     OME_UINT16,  NULL,             &(const OSD_UINT16_t){ &saCmsORFreq, 5000, 5999, 0 },       DYNAMIC },
+    { "NEW FREQ",     OME_UINT16,  NULL,             &(const OSD_UINT16_t){ &saCmsORFreqNew, 5000, 5999, 1 },    0 },
     { "SET",          OME_Funcall, saCmsSetPORFreq,  NULL,                                                 0 },
 
     { "BACK",         OME_Back,    NULL,             NULL,                                                 0 },
     { NULL,           OME_END,     NULL,             NULL,                                                 0 }
 };
 
-static CMS_Menu saCmsMenuPORFreq = {
+static const CMS_Menu saCmsMenuPORFreq = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "XSAPOR",
     .GUARD_type = OME_MENU,
@@ -470,15 +470,15 @@ static CMS_Menu saCmsMenuPORFreq = {
 static const OSD_Entry saCmsMenuUserFreqEntries[] = {
     { "- USER FREQ -", OME_Label,   NULL,             NULL,                                                0 },
 
-    { "CUR FREQ",      OME_UINT16,  NULL,             &(OSD_UINT16_t){ &saCmsUserFreq, 5000, 5999, 0 },    DYNAMIC },
-    { "NEW FREQ",      OME_UINT16,  NULL,             &(OSD_UINT16_t){ &saCmsUserFreqNew, 5000, 5999, 1 }, 0 },
+    { "CUR FREQ",      OME_UINT16,  NULL,             &(const OSD_UINT16_t){ &saCmsUserFreq, 5000, 5999, 0 },    DYNAMIC },
+    { "NEW FREQ",      OME_UINT16,  NULL,             &(const OSD_UINT16_t){ &saCmsUserFreqNew, 5000, 5999, 1 }, 0 },
     { "SET",           OME_Funcall, saCmsConfigUserFreq, NULL,                                                0 },
 
     { "BACK",          OME_Back,    NULL,             NULL,                                                0 },
     { NULL,            OME_END,     NULL,             NULL,                                                0 }
 };
 
-static CMS_Menu saCmsMenuUserFreq = {
+static const CMS_Menu saCmsMenuUserFreq = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "XSAUFQ",
     .GUARD_type = OME_MENU,
@@ -493,7 +493,7 @@ static OSD_TAB_t saCmsEntFselMode = { &saCmsFselModeNew, 1, saCmsFselModeNames }
 static const OSD_Entry saCmsMenuConfigEntries[] = {
     { "- SA CONFIG -", OME_Label, NULL, NULL, 0 },
 
-    { "OP MODEL",  OME_TAB,     saCmsConfigOpmodelByGvar,              &(OSD_TAB_t){ &saCmsOpmodel, 2, saCmsOpmodelNames }, DYNAMIC },
+    { "OP MODEL",  OME_TAB,     saCmsConfigOpmodelByGvar,              &(const OSD_TAB_t){ &saCmsOpmodel, 2, saCmsOpmodelNames }, DYNAMIC },
     { "FSEL MODE", OME_TAB,     saCmsConfigFreqModeByGvar,             &saCmsEntFselMode,                                   DYNAMIC },
     { "PIT FMODE", OME_TAB,     saCmsConfigPitFModeByGvar,             &saCmsEntPitFMode,                                   0 },
     { "POR FREQ",  OME_Submenu, (CMSEntryFuncPtr)(long)saCmsORFreqGetString, &saCmsMenuPORFreq,                                   OPTSTRING },
@@ -505,7 +505,7 @@ static const OSD_Entry saCmsMenuConfigEntries[] = {
     { NULL, OME_END, NULL, NULL, 0 }
 };
 
-static CMS_Menu saCmsMenuConfig = {
+static const CMS_Menu saCmsMenuConfig = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "XSACFG",
     .GUARD_type = OME_MENU,
@@ -524,7 +524,7 @@ static const OSD_Entry saCmsMenuCommenceEntries[] = {
     { NULL,      OME_END, NULL, NULL, 0 }
 };
 
-static CMS_Menu saCmsMenuCommence = {
+static const CMS_Menu saCmsMenuCommence = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "XVTXCOM",
     .GUARD_type = OME_MENU,
@@ -574,7 +574,7 @@ static const OSD_Entry saCmsMenuOfflineEntries[] = {
     { NULL,    OME_END, NULL, NULL, 0 }
 };
 
-CMS_Menu cmsx_menuVtxSmartAudio; // Forward
+CMS_Menu cmsx_menuVtxSmartAudio; // Forward. Not const: onEnter selects the entries array
 
 static long sacms_SetupTopMenu(void) {
     if (saCmsDeviceStatus) {

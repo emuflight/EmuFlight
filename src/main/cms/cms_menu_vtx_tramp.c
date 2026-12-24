@@ -174,7 +174,7 @@ static const OSD_Entry trampCmsMenuCommenceEntries[] = {
     { NULL,      OME_END, NULL, NULL, 0 }
 };
 
-static CMS_Menu trampCmsMenuCommence = {
+static const CMS_Menu trampCmsMenuCommence = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "XVTXTRC",
     .GUARD_type = OME_MENU,
@@ -200,7 +200,7 @@ static const OSD_Entry trampMenuEntries[] = {
     { NULL,     OME_END, NULL, NULL, 0 }
 };
 
-CMS_Menu cmsx_menuVtxTramp = {
+const CMS_Menu cmsx_menuVtxTramp = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "XVTXTR",
     .GUARD_type = OME_MENU,

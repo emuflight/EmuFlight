@@ -93,7 +93,7 @@ static const OSD_Entry cmsx_menuVtxEntries[] = {
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-CMS_Menu cmsx_menuVtxRTC6705 = {
+const CMS_Menu cmsx_menuVtxRTC6705 = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUVTX",
     .GUARD_type = OME_MENU,

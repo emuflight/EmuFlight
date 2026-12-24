@@ -86,7 +86,7 @@ static const OSD_Entry menuInfoEntries[] = {
     { NULL, OME_END, NULL, NULL, 0 }
 };
 
-static CMS_Menu menuInfo = {
+static const CMS_Menu menuInfo = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUINFO",
     .GUARD_type = OME_MENU,
@@ -130,7 +130,7 @@ static const OSD_Entry menuFeaturesEntries[] = {
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-static CMS_Menu menuFeatures = {
+static const CMS_Menu menuFeatures = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUFEATURES",
     .GUARD_type = OME_MENU,
@@ -162,7 +162,7 @@ static const OSD_Entry menuMainEntries[] = {
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-CMS_Menu menuMain = {
+const CMS_Menu menuMain = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUMAIN",
     .GUARD_type = OME_MENU,

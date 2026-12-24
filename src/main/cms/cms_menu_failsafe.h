@@ -20,4 +20,4 @@
 
 #pragma once
 
-extern CMS_Menu cmsx_menuFailsafe;
+extern const CMS_Menu cmsx_menuFailsafe;

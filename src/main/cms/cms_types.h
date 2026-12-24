@@ -59,7 +59,7 @@ typedef struct {
     const char * const text;
     const OSD_MenuElement type;
     const CMSEntryFuncPtr func;
-    void *data;                // The entry is const; the pointed-to value is not
+    const void *data;          // Const menu or descriptor, or a variable edited through a cast in cms.c
     const uint8_t flags;       // Static bits only (DYNAMIC, OPTSTRING). Print bits are runtime state in cms.c
 } OSD_Entry;
 
@@ -70,7 +70,7 @@ typedef struct {
 #define OPTSTRING      0x08  // (Temporary) Flag for OME_Submenu, indicating func should be called to get a string to display.
 
 
-// x is a flags lvalue, not an entry: pass ENTRY_FLAGS(p) from cms.c. Print bits are per-row runtime state so entries stay const.
+// x is a flags lvalue (an element of runtimeEntryFlags[] in cms.c), not an entry. Print bits are per-row runtime state so entries stay const.
 #define IS_PRINTVALUE(x) ((x) & PRINT_VALUE)
 #define SET_PRINTVALUE(x) do { (x) |= PRINT_VALUE; } while (0)
 #define CLR_PRINTVALUE(x) do { (x) &= ~PRINT_VALUE; } while (0)

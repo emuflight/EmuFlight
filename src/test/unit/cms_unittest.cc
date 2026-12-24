@@ -124,7 +124,8 @@ static const OSD_Entry menuMainEntries[] =
     {"EXIT", OME_OSD_Exit, cmsMenuExit, (void*)0, 0},
     {NULL, OME_END, NULL, NULL, 0}
 };
-CMS_Menu menuMain = {
+extern const CMS_Menu menuMain; // const has internal linkage in C++ without this
+const CMS_Menu menuMain = {
 #ifdef CMS_MENU_DEBUG
     "MENUMAIN",
     OME_MENU,

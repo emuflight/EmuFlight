@@ -179,7 +179,7 @@ static const OSD_Entry cmsx_menuBlackboxEntries[] = {
     { "(STATUS)",    OME_String,  NULL,            &cmsx_BlackboxStatus,                                      0 },
     { "(USED)",      OME_String,  NULL,            &cmsx_BlackboxDeviceStorageUsed,                           0 },
     { "(FREE)",      OME_String,  NULL,            &cmsx_BlackboxDeviceStorageFree,                           0 },
-    { "P RATIO",     OME_UINT16,  NULL,            &(OSD_UINT16_t){ &blackboxConfig_p_ratio, 1, INT16_MAX, 1 }, 0 },
+    { "P RATIO",     OME_UINT16,  NULL,            &(const OSD_UINT16_t){ &blackboxConfig_p_ratio, 1, INT16_MAX, 1 }, 0 },
 
 #ifdef USE_FLASHFS
     { "ERASE FLASH", OME_Funcall, cmsx_EraseFlash, NULL,                                                      0 },
@@ -190,7 +190,7 @@ static const OSD_Entry cmsx_menuBlackboxEntries[] = {
     { NULL, OME_END, NULL, NULL, 0 }
 };
 
-CMS_Menu cmsx_menuBlackbox = {
+const CMS_Menu cmsx_menuBlackbox = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUBB",
     .GUARD_type = OME_MENU,
