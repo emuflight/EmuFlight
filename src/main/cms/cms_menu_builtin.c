@@ -60,6 +60,7 @@
 // Info
 
 static char infoGitRev[GIT_SHORT_REVISION_LENGTH + 1];
+static char infoFwVer[sizeof(FC_VERSION_STRING)];
 static char infoTargetName[] = __TARGET__;
 
 #include "interface/msp_protocol.h" // XXX for FC identification... not available elsewhere
@@ -73,13 +74,17 @@ static long cmsx_InfoInit(void) {
             infoGitRev[i] = shortGitRevision[i];
     }
     infoGitRev[i] = 0x0; // Terminate string
+    // OSD font codes 0x61-0x7A hold symbols, not lowercase letters
+    for (i = 0; i < (int)sizeof(FC_VERSION_STRING); i++) {
+        infoFwVer[i] = toupper((unsigned char)FC_VERSION_STRING[i]);
+    }
     return 0;
 }
 
 static const OSD_Entry menuInfoEntries[] = {
     { "--- INFO ---", OME_Label, NULL, NULL, 0 },
     { "FWID", OME_String, NULL, BUTTERFLIGHT_IDENTIFIER, 0 },
-    { "FWVER", OME_String, NULL, FC_VERSION_STRING, 0 },
+    { "FWVER", OME_String, NULL, infoFwVer, 0 },
     { "GITREV", OME_String, NULL, infoGitRev, 0 },
     { "TARGET", OME_String, NULL, infoTargetName, 0 },
     { "BACK", OME_Back, NULL, NULL, 0 },
