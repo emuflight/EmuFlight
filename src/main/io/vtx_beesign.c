@@ -109,8 +109,7 @@ static void vtxBSSetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t
         bsModeResendCount = 0;
     }
     // The VTX ignores band/channel outside race mode; the channel follows on a later update.
-    // Mode and channel sends have separate limits: a VTX the loop cannot tune must not cause
-    // a send and a VTX save every loop pass.
+    // Separate mode and channel limits bound the sends and VTX saves for a VTX that never tunes.
     if (bsDevice.mode != BEESIGN_VTX_MODE_RACE) {
         if (bsModeResendCount < BEESIGN_RESEND_MAX) {
             bsModeResendCount++;
@@ -164,15 +163,17 @@ static bool bsDeviceTuned(uint8_t *pBand, uint8_t *pChannel) {
            bsDevice.freq == vtx58_Bandchan2Freq(*pBand, *pChannel);
 }
 
-// Reset the resend counts from state the setter never sees: a pilot setting that already
-// matches the VTX, and a status that shows the VTX tuned. Every getter calls this.
+// Reset the resend counts on state the setter never sees: a matching pilot setting, or a tuned status.
 static void bsResetResendCounts(void) {
     const vtxSettingsConfig_t settings = vtxGetEffectiveSettings();
     // Band 0 is the frequency mode: the setter gets the band and channel of the table frequency.
     uint8_t wantBand = settings.band;
     uint8_t wantChannel = settings.channel;
-    const bool wanted = wantBand != 0 || vtx58_Freq2Bandchan(settings.freq, &wantBand, &wantChannel);
-    if (wanted && (wantBand != bsResendBand || wantChannel != bsResendChannel)) {
+    if (wantBand == 0) {
+        vtx58_Freq2Bandchan(settings.freq, &wantBand, &wantChannel);
+    }
+    // Without a table frequency the target stays band 0, which no setter target equals: the next request resets the counts.
+    if (wantBand != bsResendBand || wantChannel != bsResendChannel) {
         bsResendBand = wantBand;
         bsResendChannel = wantChannel;
         bsResendCount = 0;
@@ -192,8 +193,7 @@ static bool vtxBSGetBandAndChannel(const vtxDevice_t *vtxDevice, uint8_t *pBand,
         return false;
     }
     bsResetResendCounts();
-    // The VTX can report a channel index while it transmits nothing (frequency 0xFFFF).
-    // Report band 0 unless the reported frequency is the table frequency of that channel.
+    // Frequency 0xFFFF with a valid channel index means the VTX transmits nothing: report band 0.
     uint8_t band, channel;
     const bool tuned = bsDeviceTuned(&band, &channel);
     *pBand = tuned ? band : 0;

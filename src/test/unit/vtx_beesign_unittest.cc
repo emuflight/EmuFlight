@@ -78,6 +78,7 @@ constexpr uint8_t CHANNEL_8 = 8;
 constexpr uint8_t R7_DEVICE_CHANNEL = 38;
 constexpr uint16_t NO_FREQUENCY = 0xFFFF;
 constexpr uint16_t R7_FREQ = 5880;
+constexpr uint16_t NON_TABLE_FREQ = 5000;
 constexpr int EXTRA_CALLS = 5;
 constexpr uint8_t INVALID_BAND_LOW = BEESIGN_MIN_BAND - 1;
 constexpr uint8_t INVALID_BAND_HIGH = BEESIGN_MAX_BAND + 1;
@@ -346,7 +347,7 @@ TEST_F(BeesignTest, PitFrequencyOverrideKeepsTheLimit)
     for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
         uint16_t freq = 0;
         getFreq(&freq);
-        captured->vTable->setBandAndChannel(captured, R8_BAND, CHANNEL_7);   // the frequency setter of the shared loop
+        captured->vTable->setFrequency(captured, R7_FREQ);
     }
     EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
@@ -369,6 +370,27 @@ TEST_F(BeesignTest, ReturnFromFrequencyModeResetsTheCount)
     uint8_t band = 0;
     uint8_t channel = 0;
     getBand(&band, &channel);
+    bandChannelSends = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, bandChannelSends);
+}
+
+TEST_F(BeesignTest, ReturnFromNonTablePitFrequencyResetsTheCount)
+{
+    // R8 never takes: the VTX stays silent on R8.
+    deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
+    // The pit override requests a frequency outside the table: the setter ignores it.
+    pitOverrideActive = true;
+    pitOverrideFreq = NON_TABLE_FREQ;
+    uint16_t freq = 0;
+    getFreq(&freq);
+    // The pilot returns to R8.
+    pitOverrideActive = false;
+    getFreq(&freq);
     bandChannelSends = 0;
     setBand(R8_BAND, CHANNEL_8);
     EXPECT_EQ(1, bandChannelSends);
