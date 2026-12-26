@@ -301,6 +301,27 @@ TEST_F(BeesignTest, FrequencyReaderRearmsTheLimit)
     EXPECT_EQ(1, bandChannelSends);
 }
 
+TEST_F(BeesignTest, FrequencyModeSettingChangeRearmsTheLimit)
+{
+    // R8 never takes: the VTX stays tuned to R7.
+    deviceReports(BEESIGN_VTX_MODE_RACE, R7_DEVICE_CHANNEL, R7_FREQ);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
+    // Frequency mode: the pilot sets the R7 frequency, which already matches the VTX.
+    vtxSettingsConfig_System.band = 0;
+    vtxSettingsConfig_System.freq = R7_FREQ;
+    uint16_t freq = 0;
+    getFreq(&freq);
+    // The pilot sets the R8 frequency.
+    vtxSettingsConfig_System.freq = R8_FREQ;
+    getFreq(&freq);
+    bandChannelSends = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, bandChannelSends);
+}
+
 TEST_F(BeesignTest, InvalidBandAndChannelSendNothing)
 {
     deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);

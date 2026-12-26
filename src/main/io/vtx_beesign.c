@@ -168,9 +168,13 @@ static bool bsDeviceTuned(uint8_t *pBand, uint8_t *pChannel) {
 // matches the VTX, and a status that shows the VTX tuned. Every getter calls this.
 static void bsRearmResends(void) {
     const vtxSettingsConfig_t *settings = vtxSettingsConfig();
-    if (settings->band != 0 && (settings->band != bsResendBand || settings->channel != bsResendChannel)) {
-        bsResendBand = settings->band;
-        bsResendChannel = settings->channel;
+    // Band 0 is the frequency mode: the setter gets the band and channel of the table frequency.
+    uint8_t wantBand = settings->band;
+    uint8_t wantChannel = settings->channel;
+    const bool wanted = wantBand != 0 || vtx58_Freq2Bandchan(settings->freq, &wantBand, &wantChannel);
+    if (wanted && (wantBand != bsResendBand || wantChannel != bsResendChannel)) {
+        bsResendBand = wantBand;
+        bsResendChannel = wantChannel;
         bsResendCount = 0;
         bsModeResendCount = 0;
     }
