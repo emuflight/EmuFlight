@@ -38,6 +38,17 @@ extern "C" {
     static int modeSends = 0;
 
     vtxSettingsConfig_t vtxSettingsConfig_System = {};
+    static bool pitOverrideActive = false;
+    static uint16_t pitOverrideFreq = 0;
+    // The pilot setting, or the pit-mode frequency the shared loop requests instead.
+    vtxSettingsConfig_t vtxGetEffectiveSettings(void) {
+        vtxSettingsConfig_t settings = vtxSettingsConfig_System;
+        if (pitOverrideActive) {
+            settings.band = 0;
+            settings.freq = pitOverrideFreq;
+        }
+        return settings;
+    }
     void vtxCommonSetDevice(vtxDevice_t *vtxDevice) { captured = vtxDevice; }
     bool checkBeesignSerialPort(void) { return true; }
     bool bsValidateBandAndChannel(uint8_t band, uint8_t channel) {
@@ -105,6 +116,7 @@ protected:
     {
         memset(&bsDevice, 0, sizeof(bsDevice));
         memset(&vtxSettingsConfig_System, 0, sizeof(vtxSettingsConfig_System));
+        pitOverrideActive = false;
         captured = nullptr;
         beesignVtxInit();
         ASSERT_NE(captured, nullptr);
@@ -168,7 +180,7 @@ TEST_F(BeesignTest, ResendsTheUserChannelUpToTheLimitThenStops)
     EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
 
-TEST_F(BeesignTest, TunedReportRearmsTheResend)
+TEST_F(BeesignTest, TunedReportResetsTheResendCount)
 {
     deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
     for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
@@ -208,7 +220,7 @@ TEST_F(BeesignTest, StatusIsRequestedAfterTheLimit)
     EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
 
-TEST_F(BeesignTest, ChangedChannelRearmsTheResend)
+TEST_F(BeesignTest, ChangedChannelResetsTheResendCount)
 {
     deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
     for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
@@ -241,7 +253,7 @@ TEST_F(BeesignTest, ModeSendsDoNotUseTheChannelBudget)
     EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
 }
 
-TEST_F(BeesignTest, RaceModeReportRearmsTheModeSends)
+TEST_F(BeesignTest, RaceModeReportResetsTheModeSendCount)
 {
     deviceReports(BEESIGN_VTX_MODE_MANU, 7, 5725);
     for (int i = 0; i < BEESIGN_RESEND_MAX; i++) {
@@ -262,7 +274,7 @@ TEST_F(BeesignTest, RaceModeReportRearmsTheModeSends)
     EXPECT_EQ(1, modeSends);
 }
 
-TEST_F(BeesignTest, PilotSettingChangeWithoutSetterRearmsTheLimit)
+TEST_F(BeesignTest, PilotSettingChangeWithoutSetterResetsTheCount)
 {
     // R8 never takes: the VTX stays tuned to R7.
     deviceReports(BEESIGN_VTX_MODE_RACE, R7_DEVICE_CHANNEL, R7_FREQ);
@@ -284,7 +296,7 @@ TEST_F(BeesignTest, PilotSettingChangeWithoutSetterRearmsTheLimit)
     EXPECT_EQ(1, bandChannelSends);
 }
 
-TEST_F(BeesignTest, FrequencyReaderRearmsTheLimit)
+TEST_F(BeesignTest, FrequencyReaderResetsTheCount)
 {
     deviceReports(BEESIGN_VTX_MODE_RACE, R8_DEVICE_CHANNEL, NO_FREQUENCY);
     for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
@@ -301,7 +313,7 @@ TEST_F(BeesignTest, FrequencyReaderRearmsTheLimit)
     EXPECT_EQ(1, bandChannelSends);
 }
 
-TEST_F(BeesignTest, FrequencyModeSettingChangeRearmsTheLimit)
+TEST_F(BeesignTest, FrequencyModeSettingChangeResetsTheCount)
 {
     // R8 never takes: the VTX stays tuned to R7.
     deviceReports(BEESIGN_VTX_MODE_RACE, R7_DEVICE_CHANNEL, R7_FREQ);
@@ -317,6 +329,46 @@ TEST_F(BeesignTest, FrequencyModeSettingChangeRearmsTheLimit)
     // The pilot sets the R8 frequency.
     vtxSettingsConfig_System.freq = R8_FREQ;
     getFreq(&freq);
+    bandChannelSends = 0;
+    setBand(R8_BAND, CHANNEL_8);
+    EXPECT_EQ(1, bandChannelSends);
+}
+
+TEST_F(BeesignTest, PitFrequencyOverrideKeepsTheLimit)
+{
+    // Configured R8; the pit-mode override requests the R7 frequency. The VTX never tunes.
+    vtxSettingsConfig_System.band = R8_BAND;
+    vtxSettingsConfig_System.channel = CHANNEL_8;
+    pitOverrideActive = true;
+    pitOverrideFreq = R7_FREQ;
+    deviceReports(BEESIGN_VTX_MODE_RACE, R7_DEVICE_CHANNEL, NO_FREQUENCY);
+    bandChannelSends = 0;
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        uint16_t freq = 0;
+        getFreq(&freq);
+        captured->vTable->setBandAndChannel(captured, R8_BAND, CHANNEL_7);   // the frequency setter of the shared loop
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
+}
+
+TEST_F(BeesignTest, ReturnFromFrequencyModeResetsTheCount)
+{
+    // R8 never takes: the VTX stays tuned to R7.
+    deviceReports(BEESIGN_VTX_MODE_RACE, R7_DEVICE_CHANNEL, R7_FREQ);
+    for (int i = 0; i < BEESIGN_RESEND_MAX + EXTRA_CALLS; i++) {
+        setBand(R8_BAND, CHANNEL_8);
+    }
+    EXPECT_EQ(BEESIGN_RESEND_MAX, bandChannelSends);
+    // The pilot switches to the R7 frequency, which already matches, then back to R8.
+    vtxSettingsConfig_System.band = 0;
+    vtxSettingsConfig_System.freq = R7_FREQ;
+    uint16_t freq = 0;
+    getFreq(&freq);
+    vtxSettingsConfig_System.band = R8_BAND;
+    vtxSettingsConfig_System.channel = CHANNEL_8;
+    uint8_t band = 0;
+    uint8_t channel = 0;
+    getBand(&band, &channel);
     bandChannelSends = 0;
     setBand(R8_BAND, CHANNEL_8);
     EXPECT_EQ(1, bandChannelSends);
