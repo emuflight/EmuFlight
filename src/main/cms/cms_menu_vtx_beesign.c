@@ -49,7 +49,7 @@ static OSD_UINT8_t bsEntryVtxChannel =    {&bs_vtxChannel, 1, VTX_SETTINGS_CHANN
 static OSD_UINT16_t bsShowVtxFreq =       {&bs_showFreq, BEESIGN_MIN_FREQUENCY_MHZ, BEESIGN_MAX_FREQUENCY_MHZ, 0};
 static OSD_TAB_t bsEntryVtxPower =        {&bs_vtxPower, BEESIGN_POWER_COUNT - BEESIGN_MIN_POWER, &bsPowerNames[BEESIGN_MIN_POWER]};
 
-CMS_Menu cmsx_menuVtxBeesign; // Forward
+const CMS_Menu cmsx_menuVtxBeesign; // Forward
 
 static void bs_Vtx_ConfigRead(void) {
     uint8_t band = vtxSettingsConfig()->band;
@@ -92,7 +92,7 @@ static long bs_Vtx_onExit(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry bsCmsMenuRaceModeEntries[] = {
+static const OSD_Entry bsCmsMenuRaceModeEntries[] = {
     {"--- BEESIGN ---", OME_Label, NULL, NULL, 0},
     {"BAND",        OME_TAB,        bsCmsConfigBandByGvar,  &bsEntryVtxBand,        0},
     {"CHANNEL",     OME_UINT8,      bsCmsConfigBandByGvar,  &bsEntryVtxChannel,     0},
@@ -108,7 +108,7 @@ static long bs_Vtx_onEnter(void) {
     return 0;
 }
 
-CMS_Menu cmsx_menuVtxBeesign = {
+const CMS_Menu cmsx_menuVtxBeesign = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "VTXBS",
     .GUARD_type = OME_MENU,

@@ -84,7 +84,7 @@ static long cmsx_Vtx_onExit(const OSD_Entry *self) {
 }
 
 
-static OSD_Entry cmsx_menuVtxEntries[] = {
+static const OSD_Entry cmsx_menuVtxEntries[] = {
     {"--- VTX ---", OME_Label, NULL, NULL, 0},
     {"BAND", OME_TAB, NULL, &entryVtxBand, 0},
     {"CHANNEL", OME_UINT8, NULL, &entryVtxChannel, 0},
@@ -93,7 +93,7 @@ static OSD_Entry cmsx_menuVtxEntries[] = {
     {NULL, OME_END, NULL, NULL, 0}
 };
 
-CMS_Menu cmsx_menuVtxRTC6705 = {
+const CMS_Menu cmsx_menuVtxRTC6705 = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENUVTX",
     .GUARD_type = OME_MENU,
