@@ -36,6 +36,8 @@
 #include "drivers/time.h"
 #include "drivers/vtx_rtc6705.h"
 
+#include "fc/runtime_config.h"
+
 #include "io/vtx_rtc6705.h"
 #include "io/vtx_string.h"
 
@@ -185,6 +187,10 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 
 static void vtxRTC6705SetPitMode(vtxDevice_t *vtxDevice, uint8_t onoff) {
 #ifdef RTC6705_POWER_PIN
+    // Powering the chip on waits VTX_RTC6705_BOOT_DELAY and a pit change cuts the video: neither is allowed in flight.
+    if (ARMING_FLAG(ARMED)) {
+        return;
+    }
     while (!vtxRTC6705CanUpdate());
     if (onoff) {
         if (!rtc6705PitModeActive) {

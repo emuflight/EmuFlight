@@ -23,6 +23,7 @@ extern "C" {
     #include "platform.h"
 
     #include "drivers/vtx_common.h"
+    #include "fc/runtime_config.h"
     #include "io/vtx_rtc6705.h"
     #include "io/vtx_string.h"
 }
@@ -40,6 +41,7 @@ static int lastFrequency;
 
 static vtxDevice_t *freshDevice(void)
 {
+    armingFlags = 0;
     EXPECT_TRUE(vtxRTC6705Init());
     vtxDevice_t *device = vtxCommonDevice();
     // Same state for every test: pit off, power index 0 (chip off).
@@ -110,6 +112,34 @@ TEST(VtxRtc6705PitTest, PitOffKeepsDirectFrequency)
     EXPECT_EQ(5800, lastFrequency);
 }
 
+// While armed the chip stays as it is: pit changes would cut the video and the power-on delay stalls the scheduler.
+TEST(VtxRtc6705PitTest, PitChangesAreIgnoredWhileArmed)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 2);
+    enableCount = 0;
+    disableCount = 0;
+
+    armingFlags = ARMED;
+    vtxCommonSetPitMode(device, 1);
+    EXPECT_EQ(0, pitState(device));
+    EXPECT_EQ(0, disableCount);
+
+    armingFlags = 0;
+    vtxCommonSetPitMode(device, 1);
+    EXPECT_EQ(1, pitState(device));
+
+    armingFlags = ARMED;
+    vtxCommonSetPitMode(device, 0);
+    EXPECT_EQ(1, pitState(device));
+    EXPECT_EQ(0, enableCount);
+
+    armingFlags = 0;
+    vtxCommonSetPitMode(device, 0);
+    EXPECT_EQ(0, pitState(device));
+    EXPECT_EQ(1, enableCount);
+}
+
 TEST(VtxRtc6705PitTest, RepeatedPitCallsAreIdempotent)
 {
     vtxDevice_t *device = freshDevice();
@@ -173,6 +203,7 @@ TEST(VtxRtc6705PitTest, PowerChangeOnPoweredChipDuringPitModeIsOnlySaved)
 }
 
 extern "C" {
+uint8_t armingFlags;
 // Stubs for the chip driver and timing.
 void rtc6705SetFrequency(uint16_t frequency) { lastFrequency = frequency; }
 void rtc6705SetRFPower(uint8_t power) { lastRFPower = power; rfPowerCount++; }
