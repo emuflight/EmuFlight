@@ -2217,8 +2217,8 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         rxConfigMutable()->rx_max_usec = sbufReadU16(src);
         }
         if (sbufBytesRemaining(src) >= 4) {
-        rxConfigMutable()->rcInterpolation = sbufReadU8(src);
-        rxConfigMutable()->rcInterpolationInterval = sbufReadU8(src);
+        rxConfigMutable()->rcInterpolation = MIN(sbufReadU8(src), RC_SMOOTHING_MANUAL);
+        rxConfigMutable()->rcInterpolationInterval = constrain(sbufReadU8(src), RC_INTERP_INTERVAL_MIN, RC_INTERP_INTERVAL_MAX);
         rxConfigMutable()->airModeActivateThreshold = (sbufReadU16(src) - 1000) / 10;
         }
         if (sbufBytesRemaining(src) >= 6) {
@@ -2239,7 +2239,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         // Added in MSP API 1.40
         rxConfigMutable()->rcInterpolationChannels = sbufReadU8(src);
 #if defined(USE_RC_SMOOTHING_FILTER)
-        rxConfigMutable()->rc_smoothing_type = sbufReadU8(src);
+        rxConfigMutable()->rc_smoothing_type = MIN(sbufReadU8(src), RC_SMOOTHING_TYPE_FILTER);
         rxConfigMutable()->rc_smoothing_input_cutoff = sbufReadU8(src);
         sbufReadU8(src); // was rc_smoothing_derivative_cutoff
         rxConfigMutable()->rc_smoothing_input_type = MIN(sbufReadU8(src), RC_SMOOTHING_INPUT_PT3);

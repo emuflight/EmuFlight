@@ -136,6 +136,12 @@ static void activateConfig(void) {
 }
 
 static void validateAndFixConfig(void) {
+    // A stored value past its table or range would index the CMS menu tables and the RC smoothing code out of bounds.
+    rxConfigMutable()->rcInterpolation = MIN(rxConfig()->rcInterpolation, RC_SMOOTHING_MANUAL);
+    rxConfigMutable()->rcInterpolationInterval = constrain(rxConfig()->rcInterpolationInterval, RC_INTERP_INTERVAL_MIN, RC_INTERP_INTERVAL_MAX);
+    rxConfigMutable()->rc_smoothing_type = MIN(rxConfig()->rc_smoothing_type, RC_SMOOTHING_TYPE_FILTER);
+    rxConfigMutable()->rc_smoothing_input_type = MIN(rxConfig()->rc_smoothing_input_type, RC_SMOOTHING_INPUT_PT3);
+
 #if !defined(USE_QUAD_MIXER_ONLY)
     // Reset unsupported mixer mode to default.
     // This check will be gone when motor/servo mixers are loaded dynamically
