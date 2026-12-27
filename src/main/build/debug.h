@@ -98,6 +98,7 @@ typedef enum {
     DEBUG_HORIZON,
     DEBUG_RX_EXPRESSLRS_SPI,
     DEBUG_RX_EXPRESSLRS_PHASELOCK,
+    DEBUG_BEESIGN,
     DEBUG_COUNT
 } debugType_e;
 
