@@ -33,6 +33,8 @@
 #define BEESIGN_BAND_COUNT          (BEESIGN_MAX_BAND - BEESIGN_MIN_BAND + 1)
 #define BEESIGN_CHANNEL_COUNT       (BEESIGN_MAX_CHANNEL - BEESIGN_MIN_CHANNEL + 1)
 #define BEESIGN_ERROR_CHANNEL       0xff
+#define BEESIGN_RESEND_MAX          6
+#define BEESIGN_STATUS_PAYLOAD_LEN  5   // channel, frequency (2), power, mode
 
 #define BEESIGN_CMD_ADD_BUFF            0
 #define BEESIGN_CMD_SEND                1
