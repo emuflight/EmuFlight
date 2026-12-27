@@ -1247,6 +1247,15 @@ vtx_unittest_DEFINES := \
 		USE_VTX_CONTROL \
 		USE_VTX_SMARTAUDIO
 
+vtx_beesign_unittest_SRC := \
+        $(USER_DIR)/io/vtx_beesign.c \
+        $(USER_DIR)/io/vtx_string.c
+
+vtx_beesign_unittest_DEFINES := \
+        USE_VTX_BEESIGN \
+        USE_VTX_CONTROL \
+        USE_VTX_COMMON
+
 vtx_rtc6705_unittest_SRC := \
 		$(USER_DIR)/drivers/vtx_rtc6705.c
 

@@ -64,7 +64,7 @@ static long cmsx_Ledstrip_FeatureWriteback(const OSD_Entry *self) {
     return 0;
 }
 
-static OSD_Entry cmsx_menuLedstripEntries[] = {
+static const OSD_Entry cmsx_menuLedstripEntries[] = {
     { "-- LED STRIP --", OME_Label, NULL, NULL, 0 },
     { "ENABLED",         OME_Bool,  NULL, &cmsx_FeatureLedstrip, 0 },
 
@@ -73,7 +73,7 @@ static OSD_Entry cmsx_menuLedstripEntries[] = {
     { NULL, OME_END, NULL, NULL, 0 }
 };
 
-CMS_Menu cmsx_menuLedstrip = {
+const CMS_Menu cmsx_menuLedstrip = {
 #ifdef CMS_MENU_DEBUG
     .GUARD_text = "MENULED",
     .GUARD_type = OME_MENU,
