@@ -63,6 +63,11 @@ static vtxDevice_t vtxRTC6705 = {
 };
 #endif
 
+#ifdef RTC6705_POWER_PIN
+// Pit mode powers the chip off through the power pin; the chip keeps no state while off.
+static bool rtc6705PitModeActive;
+#endif
+
 static void vtxRTC6705SetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t channel);
 static void vtxRTC6705SetFrequency(vtxDevice_t *vtxDevice, uint16_t frequency);
 
@@ -151,13 +156,18 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
         // change rf power and maybe turn the device on first
         if (vtxDevice->powerIndex == 0) {
             // if it's powered down, power it up, wait and configure channel, band and power.
+            // Pit mode keeps the chip off: the saved power applies when pit mode ends.
             vtxDevice->powerIndex = index;
-            vtxRTC6705EnableAndConfigure(vtxDevice);
+            if (!rtc6705PitModeActive) {
+                vtxRTC6705EnableAndConfigure(vtxDevice);
+            }
             return;
         } else {
             // if it's powered up, just set the rf power
             vtxDevice->powerIndex = index;
-            rtc6705SetRFPower(index);
+            if (!rtc6705PitModeActive) {
+                rtc6705SetRFPower(index);
+            }
         }
     }
 #else
@@ -173,8 +183,25 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 }
 
 static void vtxRTC6705SetPitMode(vtxDevice_t *vtxDevice, uint8_t onoff) {
+#ifdef RTC6705_POWER_PIN
+    while (!vtxRTC6705CanUpdate());
+    if (onoff) {
+        if (!rtc6705PitModeActive) {
+            rtc6705PitModeActive = true;
+            rtc6705Disable();
+        }
+    } else if (rtc6705PitModeActive) {
+        rtc6705PitModeActive = false;
+        // Power index 0 is the user's off setting: the chip stays off.
+        if (vtxDevice->powerIndex > 0) {
+            vtxRTC6705EnableAndConfigure(vtxDevice);
+        }
+    }
+#else
+    // Without a power pin the chip cannot be switched off: no pit mode.
     UNUSED(vtxDevice);
     UNUSED(onoff);
+#endif
 }
 
 static void vtxRTC6705SetFrequency(vtxDevice_t *vtxDevice, uint16_t frequency) {
@@ -198,8 +225,11 @@ static bool vtxRTC6705GetPowerIndex(const vtxDevice_t *vtxDevice, uint8_t *pInde
 
 static bool vtxRTC6705GetPitMode(const vtxDevice_t *vtxDevice, uint8_t *pOnOff) {
     UNUSED(vtxDevice);
-    // No pit mode in this driver (vtxRTC6705SetPitMode does nothing): it is always off.
+#ifdef RTC6705_POWER_PIN
+    *pOnOff = rtc6705PitModeActive;
+#else
     *pOnOff = 0;
+#endif
     return true;
 }
 

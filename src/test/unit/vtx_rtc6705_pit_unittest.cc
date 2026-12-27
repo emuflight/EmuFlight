@@ -1,0 +1,164 @@
+/*
+ * This file is part of EmuFlight. It is derived from Betaflight.
+ *
+ * EmuFlight is free software. You can redistribute this software
+ * and/or modify this software under the terms of the GNU General
+ * Public License as published by the Free Software Foundation,
+ * either version 3 of the License, or (at your option) any later
+ * version.
+ *
+ * EmuFlight is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty
+ * of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ *
+ * See the GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public
+ * License along with this software.
+ */
+
+#include <stdint.h>
+
+extern "C" {
+    #include "platform.h"
+
+    #include "drivers/vtx_common.h"
+    #include "io/vtx_rtc6705.h"
+    #include "io/vtx_string.h"
+}
+
+#include "unittest_macros.h"
+#include "gtest/gtest.h"
+
+// Pit mode on a target with a chip power pin: the chip is powered off while pit mode is on.
+// The stubs record the chip calls, so the tests check what reaches the chip.
+static int enableCount;
+static int disableCount;
+static int lastRFPower;
+static int rfPowerCount;
+static int lastFrequency;
+
+static vtxDevice_t *freshDevice(void)
+{
+    EXPECT_TRUE(vtxRTC6705Init());
+    vtxDevice_t *device = vtxCommonDevice();
+    // Same state for every test: pit off, power index 0 (chip off).
+    vtxCommonSetPitMode(device, 0);
+    vtxCommonSetPowerByIndex(device, 0);
+    enableCount = 0;
+    disableCount = 0;
+    lastRFPower = -1;
+    rfPowerCount = 0;
+    lastFrequency = -1;
+    return device;
+}
+
+static uint8_t pitState(const vtxDevice_t *device)
+{
+    uint8_t pit = 0xFF;
+    EXPECT_TRUE(vtxCommonGetPitMode(device, &pit));
+    return pit;
+}
+
+TEST(VtxRtc6705PitTest, PitOnDisablesChipAndReportsOn)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 2);
+    enableCount = 0;
+    disableCount = 0;
+
+    vtxCommonSetPitMode(device, 1);
+
+    EXPECT_EQ(1, pitState(device));
+    EXPECT_EQ(1, disableCount);
+    EXPECT_EQ(0, enableCount);
+}
+
+TEST(VtxRtc6705PitTest, PitOffPowersChipOnAndAppliesSavedSettings)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 2);
+    vtxCommonSetBandAndChannel(device, 1, 1);
+    vtxCommonSetPitMode(device, 1);
+    enableCount = 0;
+    lastRFPower = -1;
+    lastFrequency = -1;
+
+    vtxCommonSetPitMode(device, 0);
+
+    EXPECT_EQ(0, pitState(device));
+    EXPECT_EQ(1, enableCount);
+    EXPECT_EQ(2, lastRFPower);
+    EXPECT_EQ(vtx58frequencyTable[0][0], lastFrequency);
+}
+
+TEST(VtxRtc6705PitTest, RepeatedPitCallsAreIdempotent)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 1);
+    enableCount = 0;
+    disableCount = 0;
+
+    vtxCommonSetPitMode(device, 1);
+    vtxCommonSetPitMode(device, 1);
+    EXPECT_EQ(1, disableCount);
+
+    vtxCommonSetPitMode(device, 0);
+    vtxCommonSetPitMode(device, 0);
+    EXPECT_EQ(1, enableCount);
+}
+
+// Power index 0 is the user's off setting: ending pit mode must not power the chip on.
+TEST(VtxRtc6705PitTest, PitOffKeepsChipOffWhenPowerIndexIsZero)
+{
+    vtxDevice_t *device = freshDevice();
+
+    vtxCommonSetPitMode(device, 1);
+    vtxCommonSetPitMode(device, 0);
+
+    EXPECT_EQ(0, pitState(device));
+    EXPECT_EQ(0, enableCount);
+    EXPECT_EQ(0, rfPowerCount);
+}
+
+// A power change during pit mode is saved and applies when pit mode ends.
+TEST(VtxRtc6705PitTest, PowerChangeDuringPitModeDoesNotPowerChipOn)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPitMode(device, 1);
+
+    vtxCommonSetPowerByIndex(device, 2);
+
+    EXPECT_EQ(0, enableCount);
+    EXPECT_EQ(0, rfPowerCount);
+    uint8_t index = 0xFF;
+    EXPECT_TRUE(vtxCommonGetPowerIndex(device, &index));
+    EXPECT_EQ(2, index);
+
+    vtxCommonSetPitMode(device, 0);
+    EXPECT_EQ(1, enableCount);
+    EXPECT_EQ(2, lastRFPower);
+}
+
+TEST(VtxRtc6705PitTest, PowerChangeOnPoweredChipDuringPitModeIsOnlySaved)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 1);
+    vtxCommonSetPitMode(device, 1);
+    rfPowerCount = 0;
+
+    vtxCommonSetPowerByIndex(device, 2);
+
+    EXPECT_EQ(0, rfPowerCount);
+    vtxCommonSetPitMode(device, 0);
+    EXPECT_EQ(2, lastRFPower);
+}
+
+extern "C" {
+// Stubs for the chip driver and timing.
+void rtc6705SetFrequency(uint16_t frequency) { lastFrequency = frequency; }
+void rtc6705SetRFPower(uint8_t power) { lastRFPower = power; rfPowerCount++; }
+void rtc6705Disable(void) { disableCount++; }
+void rtc6705Enable(void) { enableCount++; }
+void delay(uint32_t) {}
+}
