@@ -356,7 +356,7 @@ void rescueAttainPosition() {
     previousSpeedError = speedError;
     int16_t angleAdjustment =  gpsRescueConfig()->velP * speedError + (gpsRescueConfig()->velI * speedIntegral) / 100 +  gpsRescueConfig()->velD * speedDerivative;
     gpsRescueAngle[AI_PITCH] = constrain(gpsRescueAngle[AI_PITCH] + MIN(angleAdjustment, 80), rescueState.intent.minAngleDeg * 100, rescueState.intent.maxAngleDeg * 100);
-    float ct = cosf(DECIDEGREES_TO_RADIANS(gpsRescueAngle[AI_PITCH] / 10));
+    float ct = cos_approx(DECIDEGREES_TO_RADIANS(gpsRescueAngle[AI_PITCH] / 10));
     /**
         Altitude controller
     */
