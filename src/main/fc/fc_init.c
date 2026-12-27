@@ -121,7 +121,6 @@
 #include "io/displayport_spracing_pixel_osd.h"
 #include "drivers/spracingpixelosd/spracing_pixel_osd.h"
 #endif
-#include "io/displayport_srxl.h"
 #include "io/serial.h"
 #include "io/flashfs.h"
 #include "io/gps.h"
@@ -621,10 +620,6 @@ void init(void) {
     if (feature(FEATURE_DASHBOARD)) {
         dashboardInit();
     }
-#endif
-#if defined(USE_CMS) && defined(USE_SPEKTRUM_CMS_TELEMETRY) && defined(USE_TELEMETRY_SRXL)
-    // Register the srxl Textgen telemetry sensor as a displayport device
-    cmsDisplayPortRegister(displayPortSrxlInit());
 #endif
 #ifdef USE_GPS
     if (feature(FEATURE_GPS)) {

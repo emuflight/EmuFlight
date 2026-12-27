@@ -464,6 +464,13 @@ void initSrxlTelemetry(void) {
     // check if there is a serial port open for SRXL telemetry (ie opened by the SRXL RX)
     // and feature is enabled, if so, set SRXL telemetry enabled
     srxlTelemetryEnabled = srxlRxIsActive();
+
+#if defined(USE_CMS) && defined(USE_SPEKTRUM_CMS_TELEMETRY)
+    // The text display has output only when the SRXL provider requests telemetry frames; a menu switched to it would be unreachable.
+    if (srxlTelemetryEnabled && srxlEnabled) {
+        srxlDisplayportRegister();
+    }
+#endif
 }
 
 bool checkSrxlTelemetryState(void) {
