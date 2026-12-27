@@ -345,10 +345,8 @@ static void convertVtxTmData(spektrumVtx_t * vtx) {
             break;
         }
     }
-    // De-bump channel no 1 based interally, 0-based in Spektrum. A VTX that reports channel 0 has none yet.
-    if (vtx->channel > 0) {
-        vtx->channel--;
-    }
+    // De-bump channel no 1 based interally, 0-based in Spektrum.
+    vtx->channel--;
     // Convert Power index to Spektrum ranges, different per brand.
     convertVtxPower(vtx);
 }
