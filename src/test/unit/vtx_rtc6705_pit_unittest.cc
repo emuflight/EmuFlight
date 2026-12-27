@@ -45,6 +45,9 @@ static vtxDevice_t *freshDevice(void)
     // Same state for every test: pit off, power index 0 (chip off).
     vtxCommonSetPitMode(device, 0);
     vtxCommonSetPowerByIndex(device, 0);
+    device->band = 0;
+    device->channel = 0;
+    device->frequency = 0;
     enableCount = 0;
     disableCount = 0;
     lastRFPower = -1;
@@ -90,6 +93,21 @@ TEST(VtxRtc6705PitTest, PitOffPowersChipOnAndAppliesSavedSettings)
     EXPECT_EQ(1, enableCount);
     EXPECT_EQ(2, lastRFPower);
     EXPECT_EQ(vtx58frequencyTable[0][0], lastFrequency);
+}
+
+// A direct frequency request (band 0) replaces the band and channel frequency: pit mode must keep it.
+TEST(VtxRtc6705PitTest, PitOffKeepsDirectFrequency)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 2);
+    vtxCommonSetBandAndChannel(device, 1, 1);
+    vtxCommonSetFrequency(device, 5800);
+    vtxCommonSetPitMode(device, 1);
+    lastFrequency = -1;
+
+    vtxCommonSetPitMode(device, 0);
+
+    EXPECT_EQ(5800, lastFrequency);
 }
 
 TEST(VtxRtc6705PitTest, RepeatedPitCallsAreIdempotent)

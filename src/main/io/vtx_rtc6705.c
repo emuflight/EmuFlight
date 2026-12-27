@@ -88,7 +88,8 @@ bool vtxRTC6705CanUpdate(void) {
 #ifdef RTC6705_POWER_PIN
 static void vtxRTC6705Configure(vtxDevice_t *vtxDevice) {
     rtc6705SetRFPower(vtxDevice->powerIndex);
-    vtxRTC6705SetBandAndChannel(vtxDevice, vtxDevice->band, vtxDevice->channel);
+    // The last frequency written covers a band and channel and a direct frequency request.
+    vtxRTC6705SetFrequency(vtxDevice, vtxDevice->frequency);
 }
 
 static void vtxRTC6705EnableAndConfigure(vtxDevice_t *vtxDevice) {
