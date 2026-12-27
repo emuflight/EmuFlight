@@ -266,7 +266,7 @@ bool srxlFrameText(sbuf_t *dst, timeUs_t currentTimeUs) {
 
 static uint8_t vtxDeviceType;
 
-// Returns false when the VTX is not ready: all fields are then 0 and not valid device indexes.
+// Returns false when the VTX is not ready: the fields are then 0, which is not a valid device index.
 static bool collectVtxTmData(spektrumVtx_t * vtx) {
     const vtxDevice_t *vtxDevice = vtxCommonDevice();
     vtxDeviceType = vtxCommonGetDeviceType(vtxDevice);
@@ -368,12 +368,10 @@ static bool srxlFrameVTX(sbuf_t *dst, timeUs_t currentTimeUs) {
     static timeUs_t lastTimeSentVtx = 0;
     static spektrumVtx_t vtxSent;
     spektrumVtx_t vtx;
+    // Spektrum has no value for "no VTX data": send no frame until the VTX is ready.
     const bool vtxReady = collectVtxTmData(&vtx);
-    if ((vtxDeviceType != VTXDEV_UNKNOWN) && vtxDeviceType != VTXDEV_UNSUPPORTED) {
-        // The conversion subtracts 1 from the 1-based channel and power index: it needs a ready VTX.
-        if (vtxReady) {
-            convertVtxTmData(&vtx);
-        }
+    if (vtxReady && (vtxDeviceType != VTXDEV_UNKNOWN) && vtxDeviceType != VTXDEV_UNSUPPORTED) {
+        convertVtxTmData(&vtx);
         if ((memcmp(&vtxSent, &vtx, sizeof(spektrumVtx_t)) != 0) ||
                 ((currentTimeUs - lastTimeSentVtx) > VTX_KEEPALIVE_TIME_OUT) ) {
             // Fill in the VTX tm structure
