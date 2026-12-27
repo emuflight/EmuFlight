@@ -110,6 +110,11 @@ STATIC_UNIT_TESTED vtxSettingsConfig_t vtxGetSettings(void) {
     return settings;
 }
 
+// The setting the shared loop requests: the pilot setting with the pit-mode frequency override.
+vtxSettingsConfig_t vtxGetEffectiveSettings(void) {
+    return vtxGetSettings();
+}
+
 static bool vtxProcessBandAndChannel(vtxDevice_t *vtxDevice) {
     if(!ARMING_FLAG(ARMED)) {
         uint8_t vtxBand;

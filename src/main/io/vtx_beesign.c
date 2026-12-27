@@ -92,16 +92,38 @@ static bool vtxBSIsReady(const vtxDevice_t *vtxDevice) {
     return vtxDevice != NULL && !(bsDevice.version == 0);
 }
 
+static uint8_t bsResendCount;
+static uint8_t bsModeResendCount;
+static uint8_t bsResendBand;
+static uint8_t bsResendChannel;
+
 static void vtxBSSetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t channel) {
     UNUSED(vtxDevice);
     if (!bsValidateBandAndChannel(band, channel)) {
         return;
     }
+    if (band != bsResendBand || channel != bsResendChannel) {
+        bsResendBand = band;
+        bsResendChannel = channel;
+        bsResendCount = 0;
+        bsModeResendCount = 0;
+    }
     // The VTX ignores band/channel outside race mode; the channel follows on a later update.
+    // Separate mode and channel limits bound the sends and VTX saves for a VTX that never tunes.
     if (bsDevice.mode != BEESIGN_VTX_MODE_RACE) {
-        bsSetVtxMode(BEESIGN_VTX_MODE_RACE);
+        if (bsModeResendCount < BEESIGN_RESEND_MAX) {
+            bsModeResendCount++;
+            bsSetVtxMode(BEESIGN_VTX_MODE_RACE);
+        } else {
+            bsGetVtxState();   // keep reading the status so a late success is seen
+        }
         return;
     }
+    if (bsResendCount >= BEESIGN_RESEND_MAX) {
+        bsGetVtxState();
+        return;
+    }
+    bsResendCount++;
     bsSetBandAndChannel(band - 1, channel - 1);
 }
 
@@ -133,14 +155,49 @@ static void vtxBSSetFreq(vtxDevice_t *vtxDevice, uint16_t freq) {
     }
 }
 
+// True when the VTX is in race mode and reports the table frequency of its channel.
+static bool bsDeviceTuned(uint8_t *pBand, uint8_t *pChannel) {
+    *pBand = BS_DEVICE_CHVAL_TO_BAND(bsDevice.channel) + 1;
+    *pChannel = BS_DEVICE_CHVAL_TO_CHANNEL(bsDevice.channel) + 1;
+    return bsDevice.mode == BEESIGN_VTX_MODE_RACE &&
+           bsDevice.freq == vtx58_Bandchan2Freq(*pBand, *pChannel);
+}
+
+// Reset the resend counts on state the setter never sees: a matching pilot setting, or a tuned status.
+static void bsResetResendCounts(void) {
+    const vtxSettingsConfig_t settings = vtxGetEffectiveSettings();
+    // Band 0 is the frequency mode: the setter gets the band and channel of the table frequency.
+    uint8_t wantBand = settings.band;
+    uint8_t wantChannel = settings.channel;
+    if (wantBand == 0) {
+        vtx58_Freq2Bandchan(settings.freq, &wantBand, &wantChannel);
+    }
+    // Without a table frequency the target stays band 0, which no setter target equals: the next request resets the counts.
+    if (wantBand != bsResendBand || wantChannel != bsResendChannel) {
+        bsResendBand = wantBand;
+        bsResendChannel = wantChannel;
+        bsResendCount = 0;
+        bsModeResendCount = 0;
+    }
+    uint8_t band, channel;
+    if (bsDeviceTuned(&band, &channel) && band == bsResendBand && channel == bsResendChannel) {
+        bsResendCount = 0;
+    }
+    if (bsDevice.mode == BEESIGN_VTX_MODE_RACE) {
+        bsModeResendCount = 0;
+    }
+}
+
 static bool vtxBSGetBandAndChannel(const vtxDevice_t *vtxDevice, uint8_t *pBand, uint8_t *pChannel) {
     if (!vtxBSIsReady(vtxDevice)) {
         return false;
     }
-    // if in user-freq mode then report band as zero
-    *pBand = (bsDevice.mode == BEESIGN_VTX_MODE_RACE) ?
-             (BS_DEVICE_CHVAL_TO_BAND(bsDevice.channel) + 1) : 0;
-    *pChannel = BS_DEVICE_CHVAL_TO_CHANNEL(bsDevice.channel) + 1;
+    bsResetResendCounts();
+    // Frequency 0xFFFF with a valid channel index means the VTX transmits nothing: report band 0.
+    uint8_t band, channel;
+    const bool tuned = bsDeviceTuned(&band, &channel);
+    *pBand = tuned ? band : 0;
+    *pChannel = channel;
     return true;
 }
 
@@ -168,6 +225,7 @@ static bool vtxBSGetFreq(const vtxDevice_t *vtxDevice, uint16_t *pFreq) {
     if (!vtxBSIsReady(vtxDevice)) {
         return false;
     }
+    bsResetResendCounts();
     // // if not in user-freq mode then convert band/chan to frequency
     *pFreq = bsDevice.freq;
     return true;
@@ -190,7 +248,6 @@ bool beesignVtxInit(void) {
             vtxSettingsConfigMutable()->freq = VTX_SETTINGS_DEFAULT_FREQ;
         }
     }
-    // bsSetVTxUnlock();
     return true;
 }
 
