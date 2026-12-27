@@ -59,8 +59,8 @@ typedef struct {
     const char * const text;
     const OSD_MenuElement type;
     const CMSEntryFuncPtr func;
-    void *data;
-    uint8_t flags;
+    const void *data;          // Const menu or descriptor, or a variable edited through a cast in cms.c
+    const uint8_t flags;       // Static bits only (DYNAMIC, OPTSTRING). Print bits are runtime state in cms.c
 } OSD_Entry;
 
 // Bits in flags
@@ -70,13 +70,14 @@ typedef struct {
 #define OPTSTRING      0x08  // (Temporary) Flag for OME_Submenu, indicating func should be called to get a string to display.
 
 
-#define IS_PRINTVALUE(p) ((p)->flags & PRINT_VALUE)
-#define SET_PRINTVALUE(p) { (p)->flags |= PRINT_VALUE; }
-#define CLR_PRINTVALUE(p) { (p)->flags &= ~PRINT_VALUE; }
+// x is a flags lvalue (an element of runtimeEntryFlags[] in cms.c), not an entry. Print bits are per-row runtime state so entries stay const.
+#define IS_PRINTVALUE(x) ((x) & PRINT_VALUE)
+#define SET_PRINTVALUE(x) do { (x) |= PRINT_VALUE; } while (0)
+#define CLR_PRINTVALUE(x) do { (x) &= ~PRINT_VALUE; } while (0)
 
-#define IS_PRINTLABEL(p) ((p)->flags & PRINT_LABEL)
-#define SET_PRINTLABEL(p) { (p)->flags |= PRINT_LABEL; }
-#define CLR_PRINTLABEL(p) { (p)->flags &= ~PRINT_LABEL; }
+#define IS_PRINTLABEL(x) ((x) & PRINT_LABEL)
+#define SET_PRINTLABEL(x) do { (x) |= PRINT_LABEL; } while (0)
+#define CLR_PRINTLABEL(x) do { (x) &= ~PRINT_LABEL; } while (0)
 
 #define IS_DYNAMIC(p) ((p)->flags & DYNAMIC)
 
@@ -102,7 +103,7 @@ typedef struct {
 #endif
     const CMSMenuFuncPtr onEnter;
     const CMSMenuOnExitPtr onExit;
-    OSD_Entry *entries;
+    const OSD_Entry *entries;
 } CMS_Menu;
 
 typedef struct {

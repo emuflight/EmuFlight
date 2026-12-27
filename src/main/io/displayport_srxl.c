@@ -128,4 +128,8 @@ displayPort_t *displayPortSrxlInit() {
     return &srxlDisplayPort;
 }
 
+void srxlDisplayportRegister(void) {
+    cmsDisplayPortRegister(displayPortSrxlInit());
+}
+
 #endif

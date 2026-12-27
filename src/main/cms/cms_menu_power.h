@@ -20,4 +20,4 @@
 
 #pragma once
 
-extern CMS_Menu cmsx_menuPower;
+extern const CMS_Menu cmsx_menuPower;

@@ -37,5 +37,7 @@ typedef struct vtxSettingsConfig_s {
 
 PG_DECLARE(vtxSettingsConfig_t, vtxSettingsConfig);
 
+vtxSettingsConfig_t vtxGetEffectiveSettings(void);
+
 void vtxInit(void);
 void vtxUpdate(timeUs_t currentTimeUs);
