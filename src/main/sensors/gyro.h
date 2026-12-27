@@ -29,7 +29,7 @@
 #include "drivers/sensor.h"
 
 #ifdef USE_SMITH_PREDICTOR
-#define MAX_SMITH_SAMPLES 12 * 32
+#define MAX_SMITH_SAMPLES UINT8_MAX // samples and idx are uint8_t, so a longer delay never worked
 #endif // USE_SMITH_PREDICTOR
 
 #ifdef USE_YAW_SPIN_RECOVERY
@@ -106,7 +106,7 @@ typedef struct smithPredictor_s {
     uint8_t enabled;
     uint8_t samples;
     uint8_t idx;
-    float data[MAX_SMITH_SAMPLES + 1]; // This is gonna be a ring buffer. Max of 8ms delay at 8khz
+    float data[MAX_SMITH_SAMPLES + 1]; // Ring buffer: samples + 1 entries
     pt1Filter_t smithPredictorFilter; // filter the smith predictor output for RPY
     float smithPredictorStrength;
 } smithPredictor_t;
