@@ -80,4 +80,5 @@ const char * const debugModeNames[DEBUG_COUNT] = {
     "HORIZON",
     "RX_EXPRESSLRS_SPI",
     "RX_EXPRESSLRS_PHASELOCK",
+    "BEESIGN",
 };
