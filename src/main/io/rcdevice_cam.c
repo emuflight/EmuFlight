@@ -227,7 +227,8 @@ static void rcdevice5KeySimulationProcess(timeUs_t currentTimeUs) {
         return;
     }
     if (isButtonPressed) {
-        if (IS_MID(YAW) && IS_MID(PITCH) && IS_MID(ROLL)) {
+        // One request at a time: a repeated release would fill the response queue
+        if (!waitingDeviceResponse && IS_MID(YAW) && IS_MID(PITCH) && IS_MID(ROLL)) {
             rcdeviceSend5KeyOSDCableSimualtionEvent(RCDEVICE_CAM_KEY_RELEASE);
             waitingDeviceResponse = true;
         }

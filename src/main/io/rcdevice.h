@@ -115,7 +115,8 @@ typedef struct runcamDevice_s {
     bool isReady;
 } runcamDevice_t;
 
-#define MAX_WAITING_RESPONSES 20
+// At most 2 requests wait at once: the device-info request plus its fallback. The 5-key path sends one request at a time. Each slot is about 100 bytes.
+#define MAX_WAITING_RESPONSES 4
 
 typedef enum {
     RCDEVICE_RESP_SUCCESS = 0,

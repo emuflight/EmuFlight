@@ -56,6 +56,7 @@ extern "C" {
     // switchStates is declared in io/rcdevice_cam.h and defined in rcdevice_cam.c.
     extern runcamDevice_t *camDevice;
     extern bool isButtonPressed;
+    extern bool waitingDeviceResponse;
     extern bool rcdeviceInMenu;
     extern rcdeviceWaitingResponseQueue watingResponseQueue;
     PG_REGISTER_WITH_RESET_FN(rcdeviceConfig_t, rcdeviceConfig, PG_RCDEVICE_CONFIG, 0);
@@ -95,6 +96,7 @@ typedef struct testData_s {
     uint8_t responseBufsLen[MAX_RESPONSES_COUNT];
     uint8_t responseDataReadPos;
     uint32_t millis;
+    uint32_t serialWriteCount;
 } testData_t;
 
 static testData_t testData;
@@ -103,6 +105,7 @@ extern rcdeviceWaitingResponseQueue watingResponseQueue;
 static void resetRCDeviceStatus()
 {
     isButtonPressed = false;
+    waitingDeviceResponse = false;
     rcdeviceInMenu = false;
 }
 
@@ -692,6 +695,45 @@ TEST(RCDeviceTest, Test5KeyOSDCableSimulationWithout5KeyFeatureSupport)
     clearResponseBuff();
 }
 
+TEST(RCDeviceTest, Test5KeyReleaseSentOnceWhileResponsePending)
+{
+    resetRCDeviceStatus();
+    memset(&testData, 0, sizeof(testData));
+    testData.isRunCamSplitOpenPortSupported = true;
+    testData.isRunCamSplitPortConfigurated = true;
+    testData.isAllowBufferReadWrite = true;
+    testData.maxTimesOfRespDataAvailable = 0;
+    uint8_t responseData[] = { 0xCC, 0x01, 0x37, 0x00, 0xBD };
+    addResponseData(responseData, sizeof(responseData), true);
+    rcdeviceInit();
+    rcdeviceReceive(millis() * 1000);
+    testData.millis += minTimeout;
+    testData.responseDataReadPos = 0;
+    testData.indexOfCurrentRespBuf = 0;
+    rcdeviceReceive(millis() * 1000);
+    testData.millis += minTimeout;
+    EXPECT_EQ(true, camDevice->isReady);
+    clearResponseBuff();
+    camDevice->info.features |= RCDEVICE_PROTOCOL_FEATURE_SIMULATE_5_KEY_OSD_CABLE;
+
+    // sticks centred after a press: the release goes out once while no response arrives
+    isButtonPressed = true;
+    waitingDeviceResponse = false;
+    rcData[THROTTLE] = FIVE_KEY_JOYSTICK_MID;
+    rcData[ROLL] = FIVE_KEY_JOYSTICK_MID;
+    rcData[PITCH] = FIVE_KEY_JOYSTICK_MID;
+    rcData[YAW] = FIVE_KEY_JOYSTICK_MID;
+    const uint32_t writesBefore = testData.serialWriteCount;
+    for (int i = 0; i < 6; i++) {
+        rcdeviceUpdate(millis() * 1000); // millis() stays fixed, so no retry
+    }
+    EXPECT_EQ(1u, testData.serialWriteCount - writesBefore);
+    EXPECT_EQ(1, watingResponseQueue.itemCount);
+
+    clearResponseBuff(); // leave no pending request or button state behind
+    resetRCDeviceStatus();
+}
+
 extern "C" {
     serialPort_t *openSerialPort(serialPortIdentifier_e identifier, serialPortFunction_e functionMask, serialReceiveCallbackPtr callback, void *callbackData, uint32_t baudRate, portMode_e mode, portOptions_e options)
     {
@@ -882,7 +924,8 @@ extern "C" {
     bool feature(uint32_t) { return false; }
 
     void serialWriteBuf(serialPort_t *instance, const uint8_t *data, int count) 
-    { 
+    {
+        testData.serialWriteCount++;
         UNUSED(instance); UNUSED(data); UNUSED(count); 
 
         // reset the input buffer
