@@ -266,15 +266,13 @@ bool srxlFrameText(sbuf_t *dst, timeUs_t currentTimeUs) {
 
 static uint8_t vtxDeviceType;
 
-// Returns false when the VTX is not ready: the fields are then 0, which is not a valid device index.
-static bool collectVtxTmData(spektrumVtx_t * vtx) {
+static void collectVtxTmData(spektrumVtx_t * vtx) {
     const vtxDevice_t *vtxDevice = vtxCommonDevice();
     vtxDeviceType = vtxCommonGetDeviceType(vtxDevice);
     // Collect all data from VTX, if VTX is ready
-    const bool vtxReady = vtxDevice != NULL && vtxCommonGetBandAndChannel(vtxDevice, &vtx->band, &vtx->channel) &&
-                          vtxCommonGetPitMode(vtxDevice, &vtx->pitMode) &&
-                          vtxCommonGetPowerIndex(vtxDevice, &vtx->power);
-    if (!vtxReady) {
+    if (vtxDevice == NULL || !(vtxCommonGetBandAndChannel(vtxDevice, &vtx->band, &vtx->channel) &&
+                               vtxCommonGetPitMode(vtxDevice, &vtx->pitMode) &&
+                               vtxCommonGetPowerIndex(vtxDevice, &vtx->power)) ) {
         vtx->band    = 0;
         vtx->channel = 0;
         vtx->power   = 0;
@@ -286,7 +284,6 @@ static bool collectVtxTmData(spektrumVtx_t * vtx) {
 #else
     vtx->region = SPEKTRUM_VTX_REGION_NONE;
 #endif
-    return vtxReady;
 }
 
 // Reverse lookup, device power index to Spektrum power range index.
@@ -378,9 +375,8 @@ static bool srxlFrameVTX(sbuf_t *dst, timeUs_t currentTimeUs) {
     static timeUs_t lastTimeSentVtx = 0;
     static spektrumVtx_t vtxSent;
     spektrumVtx_t vtx;
-    // Spektrum has no value for "no VTX data": send no frame until the VTX is ready.
-    const bool vtxReady = collectVtxTmData(&vtx);
-    if (vtxReady && (vtxDeviceType != VTXDEV_UNKNOWN) && vtxDeviceType != VTXDEV_UNSUPPORTED) {
+    collectVtxTmData(&vtx);
+    if ((vtxDeviceType != VTXDEV_UNKNOWN) && vtxDeviceType != VTXDEV_UNSUPPORTED) {
         convertVtxTmData(&vtx);
         if ((memcmp(&vtxSent, &vtx, sizeof(spektrumVtx_t)) != 0) ||
                 ((currentTimeUs - lastTimeSentVtx) > VTX_KEEPALIVE_TIME_OUT) ) {
