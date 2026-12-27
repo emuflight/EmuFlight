@@ -21,4 +21,5 @@
 #pragma once
 
 displayPort_t *displayPortSrxlInit();
+void srxlDisplayportRegister(void);
 extern displayPort_t srxlDisplayPort;

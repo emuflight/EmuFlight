@@ -69,8 +69,10 @@ static serialPort_t *beesignSerialPort = NULL;
                                     crc = (crc & 1) ? ((crc >> 1) ^ POLY) : (crc >> 1);     \
                                 } while (0)
 
+#define BEESIGN_PROBE_INTERVAL_US   250000
+
 beeSignDevice_t bsDevice = {
-    .version = 1,
+    .version = 0,
     .channel = -1,
     .power = -1,
     .mode = 0,
@@ -121,10 +123,18 @@ static uint8_t BSProcessResponse(uint8_t type, uint8_t *pRcvFrame) {
         if (BEESIGN_PKT_TYPE(pRcvFrame) == (type | BEESIGN_TYPE_MASK_FM)) {
             switch (BEESIGN_PKT_TYPE(pRcvFrame)) {
             case BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM:
+                if (BEESIGN_PKT_LEN(pRcvFrame) < BEESIGN_STATUS_PAYLOAD_LEN) {
+                    break;   // a short payload would leave stale bytes in the status
+                }
                 bsDevice.channel = BEESIGN_PKT_DATA(pRcvFrame, 0);
                 bsDevice.freq = (uint16_t)BEESIGN_PKT_DATA(pRcvFrame, 2) + (BEESIGN_PKT_DATA(pRcvFrame, 1) << 8);
                 bsDevice.power = BEESIGN_PKT_DATA(pRcvFrame, 3) + 1;
                 bsDevice.mode = BEESIGN_PKT_DATA(pRcvFrame, 4);
+                DEBUG_SET(DEBUG_BEESIGN, 0, bsDevice.mode);
+                DEBUG_SET(DEBUG_BEESIGN, 1, bsDevice.channel);
+                DEBUG_SET(DEBUG_BEESIGN, 2, bsDevice.freq);
+                DEBUG_SET(DEBUG_BEESIGN, 3, bsDevice.power);
+                bsDevice.version = 1;
                 break;
             case BEESIGN_O_GET_STATUS | BEESIGN_TYPE_MASK_FM:
                 break;
@@ -607,8 +617,13 @@ bool checkBeesignSerialPort(void) {
 }
 
 void beesignUpdate(timeUs_t currentTimeUs) {
-    UNUSED(currentTimeUs);
     if (checkBeesignSerialPort()) {
+        // No setting is sent before the VTX has answered once: it may still be starting.
+        static timeUs_t lastProbeUs;
+        if (bsDevice.version == 0 && cmpTimeUs(currentTimeUs, lastProbeUs) >= BEESIGN_PROBE_INTERVAL_US) {
+            lastProbeUs = currentTimeUs;
+            bsGetVtxState();
+        }
 #ifdef USE_OSD_BEESIGN
         static uint32_t beesignTaskCounter = 0;
         static uint32_t beesignSendNextCounterPoint = 0;
