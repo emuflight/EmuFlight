@@ -1185,6 +1185,10 @@ void osdInit(displayPort_t *osdDisplayPortToUse) {
     osdDrawLogo(leftScreen + 3, 1);
     char string_buffer[30];
     tfp_sprintf(string_buffer, "V%s", FC_VERSION_STRING);
+    // OSD font codes 0x61-0x7A hold symbols, not lowercase letters
+    for (char *c = string_buffer; *c; c++) {
+        *c = toupper((unsigned char)*c);
+    }
     displayWrite(osdDisplayPort, leftScreen + 17, 6, string_buffer);
 #ifdef USE_CMS
     displayWrite(osdDisplayPort, leftScreen + 7, 8,  CMS_STARTUP_HELP_TEXT1);
