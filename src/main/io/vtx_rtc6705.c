@@ -198,8 +198,9 @@ static bool vtxRTC6705GetPowerIndex(const vtxDevice_t *vtxDevice, uint8_t *pInde
 
 static bool vtxRTC6705GetPitMode(const vtxDevice_t *vtxDevice, uint8_t *pOnOff) {
     UNUSED(vtxDevice);
-    UNUSED(pOnOff);
-    return false;
+    // No pit mode in this driver (vtxRTC6705SetPitMode does nothing): it is always off.
+    *pOnOff = 0;
+    return true;
 }
 
 static bool vtxRTC6705GetFreq(const vtxDevice_t *vtxDevice, uint16_t *pFrequency) {
