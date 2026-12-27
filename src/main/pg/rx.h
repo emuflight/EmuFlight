@@ -24,6 +24,9 @@
 
 #include "pg/pg.h"
 
+#define RC_INTERP_INTERVAL_MIN 1
+#define RC_INTERP_INTERVAL_MAX 50
+
 typedef struct rxConfig_s {
     uint8_t rcmap[RX_MAPPABLE_CHANNEL_COUNT];  // mapping of radio channels to internal RPYTA+ order
     uint8_t serialrx_provider;              // type of UART-based receiver (0 = spek 10, 1 = spek 11, 2 = sbus). Must be enabled by FEATURE_RX_SERIAL first.

@@ -164,8 +164,12 @@ static cmsCtx_t menuStack[10];
 static uint8_t menuStackIdx = 0;
 
 static int8_t pageCount;         // Number of pages in the current menu
-static OSD_Entry *pageTop;       // First entry for the current page
+static const OSD_Entry *pageTop; // First entry for the current page
 static uint8_t pageMaxRow;       // Max row in the current page
+
+// Bounds of maxMenuItems (set only in cmsSetMaxMenuItems); the largest display port has 18 rows
+#define CMS_MAX_ROWS 24
+static uint8_t runtimeEntryFlags[CMS_MAX_ROWS]; // Per-row print flags of the current page
 
 static cmsCtx_t currentCtx;
 
@@ -173,14 +177,14 @@ static cmsCtx_t currentCtx;
 
 static char menuErrLabel[21 + 1] = "RANDOM DATA";
 
-static OSD_Entry menuErrEntries[] = {
+static const OSD_Entry menuErrEntries[] = {
     { "BROKEN MENU", OME_Label, NULL, NULL, 0 },
     { menuErrLabel, OME_Label, NULL, NULL, 0 },
     { "BACK", OME_Back, NULL, NULL, 0 },
     { NULL, OME_END, NULL, NULL, 0 }
 };
 
-static CMS_Menu menuErr = {
+static const CMS_Menu menuErr = {
     "MENUERR",
     OME_MENU,
     NULL,
@@ -199,6 +203,11 @@ static CMS_Menu menuErr = {
 #else
 #define cmsPageDebug()
 #endif
+
+static void cmsSetMaxMenuItems(int items) {
+    // A display may report fewer rows than the menu frame needs, so items can be zero or negative
+    maxMenuItems = constrain(items, 1, CMS_MAX_ROWS);
+}
 
 static void cmsUpdateMaxRow(displayPort_t *instance) {
     UNUSED(instance);
@@ -221,6 +230,7 @@ static void cmsPageSelect(displayPort_t *instance, int8_t newpage) {
     currentCtx.page = (newpage + pageCount) % pageCount;
     pageTop = &currentCtx.menu->entries[currentCtx.page * maxMenuItems];
     cmsUpdateMaxRow(instance);
+    memset(runtimeEntryFlags, 0, sizeof(runtimeEntryFlags)); // Redrawn in full: displayClearScreen sets cleared
     displayClearScreen(instance);
 }
 
@@ -308,7 +318,8 @@ static int cmsDrawMenuItemValue(displayPort_t *pDisplay, char *buff, uint8_t row
     return cnt;
 }
 
-static int cmsDrawMenuEntry(displayPort_t *pDisplay, OSD_Entry *p, uint8_t row) {
+// flags: print flags of this entry's row (&runtimeEntryFlags[row on page])
+static int cmsDrawMenuEntry(displayPort_t *pDisplay, const OSD_Entry *p, uint8_t row, uint8_t *flags) {
 #define CMS_DRAW_BUFFER_LEN 12
 #define CMS_NUM_FIELD_LEN 5
     char buff[CMS_DRAW_BUFFER_LEN + 1]; // Make room for null terminator.
@@ -318,15 +329,15 @@ static int cmsDrawMenuEntry(displayPort_t *pDisplay, OSD_Entry *p, uint8_t row) 
     }
     switch (p->type) {
     case OME_String:
-        if (IS_PRINTVALUE(p) && p->data) {
+        if (IS_PRINTVALUE(*flags) && p->data) {
             strncpy(buff, p->data, CMS_DRAW_BUFFER_LEN);
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, CMS_DRAW_BUFFER_LEN);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_Submenu:
     case OME_Funcall:
-        if (IS_PRINTVALUE(p))  {
+        if (IS_PRINTVALUE(*flags))  {
             buff[0] = 0x0;
             if ((p->type == OME_Submenu) && p->func && (p->flags & OPTSTRING)) {
                 // Special case of sub menu entry with optional value display.
@@ -336,88 +347,88 @@ static int cmsDrawMenuEntry(displayPort_t *pDisplay, OSD_Entry *p, uint8_t row) 
             strncat(buff, ">", CMS_DRAW_BUFFER_LEN);
             row = smallScreen  ? row - 1  : row;
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, strlen(buff));
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_Bool:
-        if (IS_PRINTVALUE(p) && p->data) {
+        if (IS_PRINTVALUE(*flags) && p->data) {
             if (*((uint8_t *)(p->data))) {
                 strcpy(buff, "YES");
             } else {
                 strcpy(buff, "NO ");
             }
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, 3);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_TAB:
-        if (IS_PRINTVALUE(p)) {
-            OSD_TAB_t *ptr = p->data;
+        if (IS_PRINTVALUE(*flags)) {
+            const OSD_TAB_t *ptr = p->data;
             char * str = (char *)ptr->names[*ptr->val];
             strncpy(buff, str, CMS_DRAW_BUFFER_LEN);
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, CMS_DRAW_BUFFER_LEN);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
 #ifdef USE_OSD
     case OME_VISIBLE:
-        if (IS_PRINTVALUE(p) && p->data) {
-            uint16_t *val = (uint16_t *)p->data;
+        if (IS_PRINTVALUE(*flags) && p->data) {
+            const uint16_t *val = (const uint16_t *)p->data;
             if (VISIBLE(*val)) {
                 strcpy(buff, "YES");
             } else {
                 strcpy(buff, "NO ");
             }
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, 3);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
 #endif
     case OME_UINT8:
-        if (IS_PRINTVALUE(p) && p->data) {
-            OSD_UINT8_t *ptr = p->data;
+        if (IS_PRINTVALUE(*flags) && p->data) {
+            const OSD_UINT8_t *ptr = p->data;
             itoa(*ptr->val, buff, 10);
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, CMS_NUM_FIELD_LEN);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_INT8:
-        if (IS_PRINTVALUE(p) && p->data) {
-            OSD_INT8_t *ptr = p->data;
+        if (IS_PRINTVALUE(*flags) && p->data) {
+            const OSD_INT8_t *ptr = p->data;
             itoa(*ptr->val, buff, 10);
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, CMS_NUM_FIELD_LEN);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_UINT16:
-        if (IS_PRINTVALUE(p) && p->data) {
-            OSD_UINT16_t *ptr = p->data;
+        if (IS_PRINTVALUE(*flags) && p->data) {
+            const OSD_UINT16_t *ptr = p->data;
             itoa(*ptr->val, buff, 10);
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, CMS_NUM_FIELD_LEN);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_INT16:
-        if (IS_PRINTVALUE(p) && p->data) {
-            OSD_UINT16_t *ptr = p->data;
+        if (IS_PRINTVALUE(*flags) && p->data) {
+            const OSD_UINT16_t *ptr = p->data;
             itoa(*ptr->val, buff, 10);
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, CMS_NUM_FIELD_LEN);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_FLOAT:
-        if (IS_PRINTVALUE(p) && p->data) {
-            OSD_FLOAT_t *ptr = p->data;
+        if (IS_PRINTVALUE(*flags) && p->data) {
+            const OSD_FLOAT_t *ptr = p->data;
             cmsFormatFloat(*ptr->val * ptr->multipler, buff);
             cnt = cmsDrawMenuItemValue(pDisplay, buff, row, CMS_NUM_FIELD_LEN);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_Label:
-        if (IS_PRINTVALUE(p) && p->data) {
+        if (IS_PRINTVALUE(*flags) && p->data) {
             // A label with optional string, immediately following text
             cnt = displayWrite(pDisplay, leftMenuColumn + 1 + (uint8_t)strlen(p->text), row, p->data);
-            CLR_PRINTVALUE(p);
+            CLR_PRINTVALUE(*flags);
         }
         break;
     case OME_OSD_Exit:
@@ -444,7 +455,7 @@ static void cmsDrawMenu(displayPort_t *pDisplay, uint32_t currentTimeUs) {
     if (!pageTop)
         return;
     uint8_t i;
-    OSD_Entry *p;
+    const OSD_Entry *p;
     uint8_t top = smallScreen ? 1 : (pDisplay->rows - pageMaxRow) / 2;
     // Polled (dynamic) value display denominator.
     bool drawPolled = false;
@@ -455,15 +466,15 @@ static void cmsDrawMenu(displayPort_t *pDisplay, uint32_t currentTimeUs) {
     }
     uint32_t room = displayTxBytesFree(pDisplay);
     if (pDisplay->cleared) {
-        for (p = pageTop, i = 0; p->type != OME_END; p++, i++) {
-            SET_PRINTLABEL(p);
-            SET_PRINTVALUE(p);
+        for (p = pageTop, i = 0; i < maxMenuItems && p->type != OME_END; p++, i++) {
+            SET_PRINTLABEL(runtimeEntryFlags[i]);
+            SET_PRINTVALUE(runtimeEntryFlags[i]);
         }
         pDisplay->cleared = false;
     } else if (drawPolled) {
-        for (p = pageTop ; p <= pageTop + pageMaxRow ; p++) {
+        for (p = pageTop, i = 0; i <= pageMaxRow; p++, i++) {
             if (IS_DYNAMIC(p))
-                SET_PRINTVALUE(p);
+                SET_PRINTVALUE(runtimeEntryFlags[i]);
         }
     }
     // Cursor manipulation
@@ -483,19 +494,19 @@ static void cmsDrawMenu(displayPort_t *pDisplay, uint32_t currentTimeUs) {
         return;
     // Print text labels
     for (i = 0, p = pageTop; i < maxMenuItems && p->type != OME_END; i++, p++) {
-        if (IS_PRINTLABEL(p)) {
+        if (IS_PRINTLABEL(runtimeEntryFlags[i])) {
             uint8_t coloff = leftMenuColumn;
             coloff += (p->type == OME_Label) ? 0 : 1;
             room -= displayWrite(pDisplay, coloff, top + i * linesPerMenuItem, p->text);
-            CLR_PRINTLABEL(p);
+            CLR_PRINTLABEL(runtimeEntryFlags[i]);
             if (room < 30)
                 return;
         }
         // Print values
         // XXX Polled values at latter positions in the list may not be
         // XXX printed if not enough room in the middle of the list.
-        if (IS_PRINTVALUE(p)) {
-            room -= cmsDrawMenuEntry(pDisplay, p, top + i * linesPerMenuItem);
+        if (IS_PRINTVALUE(runtimeEntryFlags[i])) {
+            room -= cmsDrawMenuEntry(pDisplay, p, top + i * linesPerMenuItem, &runtimeEntryFlags[i]);
             if (room < 30)
                 return;
         }
@@ -594,7 +605,7 @@ void cmsMenuOpen(void) {
         linesPerMenuItem  = 2;
         leftMenuColumn    = 0;
         rightMenuColumn   = pCurrentDisplay->cols;
-        maxMenuItems      = (pCurrentDisplay->rows) / linesPerMenuItem;
+        cmsSetMaxMenuItems((pCurrentDisplay->rows) / linesPerMenuItem);
     } else {
         smallScreen       = false;
         linesPerMenuItem  = 1;
@@ -614,7 +625,7 @@ void cmsMenuOpen(void) {
 #else
         rightMenuColumn   = pCurrentDisplay->cols - CMS_DRAW_BUFFER_LEN;
 #endif
-        maxMenuItems      = pCurrentDisplay->rows - 2;
+        cmsSetMaxMenuItems(pCurrentDisplay->rows - 2);
     }
     cmsMenuChange(pCurrentDisplay, currentCtx.menu);
 }
@@ -675,7 +686,7 @@ long cmsMenuExit(displayPort_t *pDisplay, const void *ptr) {
 
 STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
     uint16_t res = BUTTON_TIME;
-    OSD_Entry *p;
+    const OSD_Entry *p;
     if (!currentCtx.menu)
         return res;
     if (key == KEY_MENU) {
@@ -708,6 +719,8 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
     if (key == KEY_DOWN || key == KEY_UP)
         return res;
     p = pageTop + currentCtx.cursorRow;
+    // Fixed to the row now: a callback below may change the page, but this stays inside the array
+    uint8_t *flags = &runtimeEntryFlags[currentCtx.cursorRow];
     switch (p->type) {
     case OME_Submenu:
         if (key == KEY_RIGHT) {
@@ -737,30 +750,30 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
         break;
     case OME_Bool:
         if (p->data) {
-            uint8_t *val = p->data;
+            uint8_t *val = (uint8_t *)p->data; // data points at the edited variable
             if (key == KEY_RIGHT)
                 *val = 1;
             else
                 *val = 0;
-            SET_PRINTVALUE(p);
+            SET_PRINTVALUE(*flags);
         }
         break;
 #ifdef USE_OSD
     case OME_VISIBLE:
         if (p->data) {
-            uint16_t *val = (uint16_t *)p->data;
+            uint16_t *val = (uint16_t *)p->data; // data points at the edited variable
             if (key == KEY_RIGHT)
                 *val |= VISIBLE_FLAG;
             else
                 *val %= ~VISIBLE_FLAG;
-            SET_PRINTVALUE(p);
+            SET_PRINTVALUE(*flags);
         }
         break;
 #endif
     case OME_UINT8:
     case OME_FLOAT:
         if (p->data) {
-            OSD_UINT8_t *ptr = p->data;
+            const OSD_UINT8_t *ptr = p->data;
             if (key == KEY_RIGHT) {
                 if (*ptr->val < ptr->max)
                     *ptr->val += ptr->step;
@@ -768,7 +781,7 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
                 if (*ptr->val > ptr->min)
                     *ptr->val -= ptr->step;
             }
-            SET_PRINTVALUE(p);
+            SET_PRINTVALUE(*flags);
             if (p->func) {
                 p->func(pDisplay, p);
             }
@@ -776,7 +789,7 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
         break;
     case OME_TAB:
         if (p->type == OME_TAB) {
-            OSD_TAB_t *ptr = p->data;
+            const OSD_TAB_t *ptr = p->data;
             if (key == KEY_RIGHT) {
                 if (*ptr->val < ptr->max)
                     *ptr->val += 1;
@@ -784,14 +797,14 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
                 if (*ptr->val > 0)
                     *ptr->val -= 1;
             }
+            SET_PRINTVALUE(*flags);
             if (p->func)
                 p->func(pDisplay, p->data);
-            SET_PRINTVALUE(p);
         }
         break;
     case OME_INT8:
         if (p->data) {
-            OSD_INT8_t *ptr = p->data;
+            const OSD_INT8_t *ptr = p->data;
             if (key == KEY_RIGHT) {
                 if (*ptr->val < ptr->max)
                     *ptr->val += ptr->step;
@@ -799,7 +812,7 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
                 if (*ptr->val > ptr->min)
                     *ptr->val -= ptr->step;
             }
-            SET_PRINTVALUE(p);
+            SET_PRINTVALUE(*flags);
             if (p->func) {
                 p->func(pDisplay, p);
             }
@@ -807,7 +820,7 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
         break;
     case OME_UINT16:
         if (p->data) {
-            OSD_UINT16_t *ptr = p->data;
+            const OSD_UINT16_t *ptr = p->data;
             if (key == KEY_RIGHT) {
                 if (*ptr->val < ptr->max)
                     *ptr->val += ptr->step;
@@ -815,7 +828,7 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
                 if (*ptr->val > ptr->min)
                     *ptr->val -= ptr->step;
             }
-            SET_PRINTVALUE(p);
+            SET_PRINTVALUE(*flags);
             if (p->func) {
                 p->func(pDisplay, p);
             }
@@ -823,7 +836,7 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
         break;
     case OME_INT16:
         if (p->data) {
-            OSD_INT16_t *ptr = p->data;
+            const OSD_INT16_t *ptr = p->data;
             if (key == KEY_RIGHT) {
                 if (*ptr->val < ptr->max)
                     *ptr->val += ptr->step;
@@ -831,7 +844,7 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
                 if (*ptr->val > ptr->min)
                     *ptr->val -= ptr->step;
             }
-            SET_PRINTVALUE(p);
+            SET_PRINTVALUE(*flags);
             if (p->func) {
                 p->func(pDisplay, p);
             }
