@@ -296,19 +296,27 @@ static void convertVtxPower(spektrumVtx_t * vtx) {
 #if defined(USE_VTX_TRAMP)
     case VTXDEV_TRAMP:
         powerIndexTable = vtxTrampPi;
-        vtx->powerValue = trampPowerTable[vtx->power - 1];     // Lookup the device power value, 0-based table vs 1-based index. Doh.
+        // Lookup the device power value, 0-based table vs 1-based index. Doh. Index 0 is power off.
+        if (vtx->power >= 1 && vtx->power <= VTX_TRAMP_POWER_COUNT) {
+            vtx->powerValue = trampPowerTable[vtx->power - 1];
+        }
         break;
 #endif
 #if defined(USE_VTX_SMARTAUDIO)
     case VTXDEV_SMARTAUDIO:
         powerIndexTable = vtxSaPi;
-        vtx->powerValue = saPowerTable[vtx->power - 1].rfpower;
+        if (vtx->power >= 1 && vtx->power <= VTX_SMARTAUDIO_POWER_COUNT) {
+            vtx->powerValue = saPowerTable[vtx->power - 1].rfpower;
+        }
         break;
 #endif
 #if defined(USE_VTX_BEESIGN)
     case VTXDEV_BEESIGN:
         powerIndexTable = vtxBsPi;
-        vtx->powerValue = bsPowerTable[vtx->power - 1];
+        // The device power index is outside the table in pit mode.
+        if (vtx->power >= 1 && vtx->power <= BEESIGN_POWER_TABLE_COUNT) {
+            vtx->powerValue = bsPowerTable[vtx->power - 1];
+        }
         break;
 #endif
 #if defined(USE_VTX_RTC6705)
@@ -340,8 +348,10 @@ static void convertVtxTmData(spektrumVtx_t * vtx) {
             break;
         }
     }
-    // De-bump channel no 1 based interally, 0-based in Spektrum.
-    vtx->channel--;
+    // De-bump channel no 1 based interally, 0-based in Spektrum. A VTX that reports channel 0 has none yet.
+    if (vtx->channel > 0) {
+        vtx->channel--;
+    }
     // Convert Power index to Spektrum ranges, different per brand.
     convertVtxPower(vtx);
 }

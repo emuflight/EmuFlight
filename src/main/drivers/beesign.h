@@ -180,7 +180,8 @@ typedef struct beeSignDevice_s {
 
 extern const char * const bsPowerNames[];
 extern const char * const bsModeNames[];
-extern const uint16_t bsPowerTable[];
+#define BEESIGN_POWER_TABLE_COUNT   5
+extern const uint16_t bsPowerTable[BEESIGN_POWER_TABLE_COUNT];
 extern const uint16_t beesignTable[5][8];
 extern beeSignDevice_t bsDevice;
 
