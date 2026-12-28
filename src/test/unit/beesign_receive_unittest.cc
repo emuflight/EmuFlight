@@ -41,6 +41,8 @@ const int STATUS_CRC_INDEX = STATUS_FRAME_SIZE - 1;
 const uint8_t STATUS_PAYLOAD_LEN = 5;
 const uint8_t CRC_POLY = 0xB2;
 
+static_assert(BEESIGN_PL_MAX_LEN == 60, "payload limit changed: review the length boundary tests");
+
 // Frame: header, type, length, payload, CRC. The CRC is reflected poly 0xB2 over the bytes before it (beesignCRC).
 uint8_t crcOf(const uint8_t *data, int count)
 {
