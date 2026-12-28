@@ -134,9 +134,14 @@ void vtxUpdateActivatedChannel(void) {
         }
     }
     static bool wasArmed = false;
+    static uint8_t configPowerAtArming;
     const bool armed = ARMING_FLAG(ARMED);
     if (armed && !wasArmed) {
         armingPower = vtxGetEffectiveSettings().power;
+        configPowerAtArming = vtxSettingsConfig()->power;
+    } else if (armed && vtxSettingsConfig()->power != configPowerAtArming) {
+        // A power change after arming is not the arming request: no later request may pass as the arming write.
+        armingPower = VTX_SETTINGS_DEFAULT_POWER;
     }
     wasArmed = armed;
 }

@@ -431,14 +431,19 @@ TEST(VtxTest, ArmingPowerIsTheFlightPowerSelectedWhenArmingStarts)
     vtxUpdateActivatedChannel();
     EXPECT_EQ(2, vtxGetArmingPower());
 
-    // A switch change in flight must not move it.
+    // A switch change in flight ends the arming request: no later request may pass as the arming write.
     rcData[AUX1] = 1800;
     vtxUpdateActivatedChannel();
     EXPECT_EQ(3, vtxSettingsConfig()->power);
-    EXPECT_EQ(2, vtxGetArmingPower());
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+    rcData[AUX1] = 1200;
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
 
     // The next arming captures again.
     DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    rcData[AUX1] = 1800;
     vtxUpdateActivatedChannel();
     ENABLE_ARMING_FLAG(ARMED);
     vtxUpdateActivatedChannel();
