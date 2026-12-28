@@ -437,13 +437,10 @@ TEST(VtxTest, ArmingPowerIsTheFlightPowerSelectedWhenArmingStarts)
     EXPECT_EQ(3, vtxSettingsConfig()->power);
     EXPECT_EQ(3, vtxGetArmingPower());
 
-    // After the shared loop requested the power, a switch change ends the arming request:
-    // no later request may pass as the arming write.
+    // After the shared loop requested the power, no later request is the arming write.
     vtxCloseArmingWindow();
-    rcData[AUX1] = 1200;
-    vtxUpdateActivatedChannel();
     EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
-    rcData[AUX1] = 1800;
+    rcData[AUX1] = 1200;
     vtxUpdateActivatedChannel();
     EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
 
@@ -522,14 +519,65 @@ TEST(VtxTest, ArmingPowerIsFixedOnceTheSharedLoopRequestedThePower)
     }
     EXPECT_EQ(2, windowTestPower);
 
-    // The stored power returns to the device level, then moves again: neither may reopen the exception.
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
     rcData[AUX1] = 1800; // condition inactive: the stored power stays as set below
     vtxSettingsConfigMutable()->power = 1;
     vtxUpdateActivatedChannel();
-    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
     vtxSettingsConfigMutable()->power = 2;
     vtxUpdateActivatedChannel();
     EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    vtxCommonSetDevice(NULL);
+}
+
+TEST(VtxTest, ArmingPowerEndsWithoutAWriteWhenPitFrequencyHoldsTheGroundPower)
+{
+    vtxCommonSetDevice(&windowDevice);
+    ResetVtxActivationConditions();
+    ResetVtxConfig();
+    vtxSettingsConfigMutable()->band = 0;
+    vtxSettingsConfigMutable()->lowPowerDisarm = 0;
+    vtxSettingsConfigMutable()->pitModeFreq = 5300;
+    modeActivationConditionsMutable(0)->auxChannelIndex = 1;
+    modeActivationConditionsMutable(0)->modeId = BOXVTXPITMODE;
+    modeActivationConditionsMutable(0)->range.startStep = CHANNEL_VALUE_TO_STEP(1750);
+    modeActivationConditionsMutable(0)->range.endStep = CHANNEL_VALUE_TO_STEP(CHANNEL_RANGE_MAX);
+    windowTestPower = 1;
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+
+    vtxChannelActivationCondition_t *cac = &vtxConfigMutable()->vtxChannelActivationConditions[0];
+    cac->auxChannelIndex = 0;
+    cac->power = 2;
+    (&cac->range)->startStep = CHANNEL_VALUE_TO_STEP(1000);
+    (&cac->range)->endStep = CHANNEL_VALUE_TO_STEP(1500);
+    rcData[AUX1] = 1200;
+    rcData[AUX2] = 1000;
+    updateActivatedModes();
+    vtxUpdateActivatedChannel();
+    ENABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(2, vtxGetArmingPower());
+
+    // The pit frequency becomes active after arming and before the first power request: it holds the ground power.
+    rcData[AUX2] = 1800;
+    updateActivatedModes();
+    for (int i = 0; i < 4; i++) {
+        vtxUpdate(0);
+    }
+    EXPECT_EQ(1, windowTestPower); // no write
+
+    // The override ends in flight: the stored power 2 must not pass as the arming write.
+    rcData[AUX2] = 1000;
+    updateActivatedModes();
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+
+    modeActivationConditionsMutable(0)->modeId = (boxId_e)0;
+    modeActivationConditionsMutable(0)->range.startStep = 0;
+    modeActivationConditionsMutable(0)->range.endStep = 0;
+    vtxSettingsConfigMutable()->pitModeFreq = 0;
     DISABLE_ARMING_FLAG(ARMED);
     vtxUpdateActivatedChannel();
     vtxCommonSetDevice(NULL);

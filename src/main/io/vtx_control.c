@@ -67,8 +67,11 @@ static uint8_t armingPower = VTX_SETTINGS_DEFAULT_POWER;
 // True from arming until the shared loop has requested the power once: the arming write is still pending.
 static bool armingWindowOpen = false;
 
+// The shared loop has requested the power once while armed: the arming write passed, was not needed or was refused.
+// No later request is the arming write.
 void vtxCloseArmingWindow(void) {
     armingWindowOpen = false;
+    armingPower = VTX_SETTINGS_DEFAULT_POWER;
 }
 
 uint8_t vtxGetArmingPower(void) {
@@ -147,9 +150,6 @@ void vtxUpdateActivatedChannel(void) {
         armingPower = vtxGetEffectiveSettings().power;
         configPowerAtArming = vtxSettingsConfig()->power;
         armingWindowOpen = true;
-    } else if (armed && vtxSettingsConfig()->power != configPowerAtArming) {
-        // A power change after the arming request is not the arming request: no later request may pass as the arming write.
-        armingPower = VTX_SETTINGS_DEFAULT_POWER;
     }
     wasArmed = armed;
 }
