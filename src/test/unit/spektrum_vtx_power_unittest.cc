@@ -73,21 +73,21 @@ TEST(SpektrumVtxPowerTest, OffAndLowestLevelMapToTheMinimumOnABuildWithoutAPower
 {
     registerRtc6705();
     // Spektrum power 0 (off) and 1 (up to 14 mW) map to device index 0 in the table.
-    EXPECT_EQ(VTX_RTC6705_MIN_POWER, convertSpektrumVtxPowerIndex(0));
-    EXPECT_EQ(VTX_RTC6705_MIN_POWER, convertSpektrumVtxPowerIndex(1));
+    EXPECT_EQ(VTX_RTC6705_MIN_POWER, convertSpektrumVtxPowerIndex(SPEKTRUM_VTX_POWER_OFF));
+    EXPECT_EQ(VTX_RTC6705_MIN_POWER, convertSpektrumVtxPowerIndex(SPEKTRUM_VTX_POWER_14));
 }
 
 TEST(SpektrumVtxPowerTest, HigherLevelsKeepTheirMapping)
 {
     registerRtc6705();
-    EXPECT_EQ(VTX_6705_POWER_25, convertSpektrumVtxPowerIndex(2));
-    EXPECT_EQ(VTX_6705_POWER_200, convertSpektrumVtxPowerIndex(4));
-    EXPECT_EQ(VTX_6705_POWER_200, convertSpektrumVtxPowerIndex(7));
+    EXPECT_EQ(VTX_6705_POWER_25, convertSpektrumVtxPowerIndex(SPEKTRUM_VTX_POWER_25));
+    EXPECT_EQ(VTX_6705_POWER_200, convertSpektrumVtxPowerIndex(SPEKTRUM_VTX_POWER_299));
+    EXPECT_EQ(VTX_6705_POWER_200, convertSpektrumVtxPowerIndex(SPEKTRUM_VTX_POWER_MAN));
 }
 
 
 extern "C" {
-vtxSettingsConfig_t vtxSettingsConfig_System;
+vtxSettingsConfig_t vtxSettingsConfig_System = {};
 void saveConfigAndNotify(void) {}
 uint16_t vtx58_Bandchan2Freq(const uint8_t, const uint8_t) { return 0; }
 }
