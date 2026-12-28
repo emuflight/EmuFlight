@@ -48,16 +48,6 @@
 #include "sensors/gyro.h"
 
 void targetConfiguration(void) {
-#ifdef USE_OSD_BEESIGN
-    osdConfigMutable()->item_pos[OSD_CRAFT_NAME]        = OSD_POS(6, 9)  | VISIBLE_FLAG;
-    osdConfigMutable()->item_pos[OSD_MAIN_BATT_VOLTAGE] = OSD_POS(19, 8) | VISIBLE_FLAG;
-    osdConfigMutable()->item_pos[OSD_ITEM_TIMER_2]      = OSD_POS(0,  8) | VISIBLE_FLAG;
-    osdConfigMutable()->item_pos[OSD_FLYMODE]           = OSD_POS(14, 8) | VISIBLE_FLAG;
-    osdConfigMutable()->item_pos[OSD_VTX_CHANNEL]       = OSD_POS(7,  8) | VISIBLE_FLAG;
-    osdConfigMutable()->item_pos[OSD_RSSI_VALUE]        = OSD_POS(0, 9)  | VISIBLE_FLAG;
-    osdConfigMutable()->item_pos[OSD_WARNINGS]          = OSD_POS(7, 9);
-    osdConfigMutable()->item_pos[OSD_CURRENT_DRAW]      = OSD_POS(18, 9)  | VISIBLE_FLAG;
-#else
     osdConfigMutable()->item_pos[OSD_CRAFT_NAME]        = OSD_POS(9, 10) | VISIBLE_FLAG;
     osdConfigMutable()->item_pos[OSD_MAIN_BATT_VOLTAGE] = OSD_POS(23, 9) | VISIBLE_FLAG;
     osdConfigMutable()->item_pos[OSD_ITEM_TIMER_2]      = OSD_POS(2,  9) | VISIBLE_FLAG;
@@ -66,7 +56,6 @@ void targetConfiguration(void) {
     osdConfigMutable()->item_pos[OSD_RSSI_VALUE]        = OSD_POS(2, 10) | VISIBLE_FLAG;
     osdConfigMutable()->item_pos[OSD_WARNINGS]          = OSD_POS(9, 10);
     osdConfigMutable()->item_pos[OSD_CURRENT_DRAW]      = OSD_POS(22, 10) | VISIBLE_FLAG;
-#endif
     batteryConfigMutable()->batteryCapacity = 250;
     batteryConfigMutable()->vbatmincellvoltage = 28;
     batteryConfigMutable()->vbatwarningcellvoltage = 32;
