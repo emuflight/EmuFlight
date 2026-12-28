@@ -456,6 +456,42 @@ TEST(VtxTest, ArmingPowerIsTheFlightPowerSelectedWhenArmingStarts)
     vtxUpdateActivatedChannel();
 }
 
+TEST(VtxTest, ArmingPowerCapturesTheAuxValueAppliedOnTheArmingPass)
+{
+    vtxCommonSetDevice(&testVtxDevice);
+    ResetVtxActivationConditions();
+    ResetVtxConfig();
+    vtxSettingsConfigMutable()->pitModeFreq = 0;
+    vtxSettingsConfigMutable()->lowPowerDisarm = 0;
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+
+    vtxChannelActivationCondition_t *low = &vtxConfigMutable()->vtxChannelActivationConditions[0];
+    low->auxChannelIndex = 0;
+    low->power = 2;
+    (&low->range)->startStep = CHANNEL_VALUE_TO_STEP(1000);
+    (&low->range)->endStep = CHANNEL_VALUE_TO_STEP(1500);
+    vtxChannelActivationCondition_t *high = &vtxConfigMutable()->vtxChannelActivationConditions[1];
+    high->auxChannelIndex = 0;
+    high->power = 3;
+    (&high->range)->startStep = CHANNEL_VALUE_TO_STEP(1500);
+    (&high->range)->endStep = CHANNEL_VALUE_TO_STEP(2000);
+
+    rcData[AUX1] = 1200;
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(2, vtxSettingsConfig()->power);
+
+    // The switch moves in the same pass that arms: the first call that sees ARMED applies it, then captures.
+    rcData[AUX1] = 1800;
+    ENABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(3, vtxSettingsConfig()->power);
+    EXPECT_EQ(3, vtxGetArmingPower());
+
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+}
+
 static uint8_t windowTestPower = 1;
 static vtxDevType_e windowTestGetDeviceType(const vtxDevice_t *) { return VTXDEV_RTC6705; }
 static bool windowTestGetPowerIndex(const vtxDevice_t *, uint8_t *pIndex) { *pIndex = windowTestPower; return true; }
