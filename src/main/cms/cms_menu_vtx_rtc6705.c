@@ -92,10 +92,14 @@ static long cmsx_Vtx_onEnter(void) {
 
 static long cmsx_Vtx_onExit(const OSD_Entry *self) {
     UNUSED(self);
+    vtxDevice_t *vtxDevice = vtxCommonDevice();
+    // A target can register SmartAudio or Tramp instead; their power range differs, so this menu leaves their settings alone.
+    if (vtxDevice && vtxCommonGetDeviceType(vtxDevice) != VTXDEV_RTC6705) {
+        return 0;
+    }
     cmsx_Vtx_ConfigWriteback();
 #ifdef RTC6705_POWER_PIN
-    vtxDevice_t *vtxDevice = vtxCommonDevice();
-    if (vtxDevice && vtxCommonGetDeviceType(vtxDevice) == VTXDEV_RTC6705) {
+    if (vtxDevice) {
         // The power the shared loop requests, so low power on disarm is kept.
         const uint8_t power = vtxGetEffectiveSettings().power;
         // The chip must not power on for a moment between the two changes: power first when pit mode ends, pit first when it starts.
