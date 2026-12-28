@@ -252,6 +252,21 @@ TEST(VtxRtc6705PitTest, NewPowerStoredWithPitOffApplies)
     EXPECT_EQ(2, device->powerIndex);
 }
 
+TEST(VtxRtc6705PitTest, PowerIndexAtThePowerCountIsRejected)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 2);
+    vtxCommonSetPitMode(device, 1);
+    enableCount = 0;
+
+    // MSP can store power 3; the common setter passes it on because it accepts the count itself.
+    storedPower = VTX_RTC6705_POWER_COUNT;
+    vtxCommonSetPitMode(device, 0);
+
+    EXPECT_EQ(2, device->powerIndex);
+    EXPECT_EQ(2, lastRFPower);
+}
+
 TEST(VtxRtc6705PitTest, PowerOnAndOffAreIgnoredWhileArmed)
 {
     vtxDevice_t *device = freshDevice();
