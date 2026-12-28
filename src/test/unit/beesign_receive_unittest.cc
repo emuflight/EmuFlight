@@ -95,6 +95,15 @@ TEST(BeesignReceiveTest, OversizedLengthFrameDoesNotSwallowTheNextStatusFrame)
     EXPECT_EQ(31, bsDevice.channel);
 }
 
+TEST(BeesignReceiveTest, MaximumLengthFrameIsAccepted)
+{
+    memset(&bsDevice, 0, sizeof(bsDevice));
+    uint8_t frame[BEESIGN_PL_MAX_LEN + 4] = { BEESIGN_HDR, BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM, BEESIGN_PL_MAX_LEN, 37, 0x16, 0xE0 };
+    frame[sizeof(frame) - 1] = crcOf(frame, sizeof(frame) - 1);
+    feed(frame, sizeof(frame));
+    EXPECT_EQ(37, bsDevice.channel);
+}
+
 TEST(BeesignReceiveTest, BadCrcFrameIsRejected)
 {
     memset(&bsDevice, 0, sizeof(bsDevice));
