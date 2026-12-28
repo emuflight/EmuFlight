@@ -81,6 +81,7 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerAppliesAtArmingWithLowPowerOnDisarm)
 
     EXPECT_EQ(1, rfPowerCount);
     EXPECT_EQ(2, device->powerIndex);
+    EXPECT_EQ(2, lastRFPower);
 }
 
 TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerChangeIsIgnoredAfterTheArmingWrite)

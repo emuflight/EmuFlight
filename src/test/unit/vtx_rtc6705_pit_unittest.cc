@@ -267,7 +267,7 @@ TEST(VtxRtc6705PitTest, PowerIndexAtThePowerCountIsRejected)
     EXPECT_EQ(2, lastRFPower);
 }
 
-TEST(VtxRtc6705PitTest, PowerOnAndOffAreIgnoredWhileArmed)
+TEST(VtxRtc6705PitTest, PowerOnIsIgnoredAndPowerOffAppliesWhileArmed)
 {
     vtxDevice_t *device = freshDevice();
 
@@ -277,17 +277,20 @@ TEST(VtxRtc6705PitTest, PowerOnAndOffAreIgnoredWhileArmed)
     EXPECT_EQ(0, enableCount);
     EXPECT_EQ(0, device->powerIndex);
 
-    // Chip on, armed: power off would cut the video.
+    // Chip on, armed: an explicit power off request applies.
     armingFlags = 0;
     vtxCommonSetPowerByIndex(device, 2);
     EXPECT_EQ(1, enableCount);
     armingFlags = ARMED;
     disableCount = 0;
     vtxCommonSetPowerByIndex(device, 0);
-    EXPECT_EQ(0, disableCount);
-    EXPECT_EQ(2, device->powerIndex);
+    EXPECT_EQ(1, disableCount);
+    EXPECT_EQ(0, device->powerIndex);
 
     // Level change on a powered chip stays allowed in flight.
+    armingFlags = 0;
+    vtxCommonSetPowerByIndex(device, 2);
+    armingFlags = ARMED;
     rfPowerCount = 0;
     vtxCommonSetPowerByIndex(device, 1);
     EXPECT_EQ(1, rfPowerCount);
