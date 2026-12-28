@@ -1248,6 +1248,16 @@ vtx_unittest_DEFINES := \
         USE_VTX_RTC6705= \
 		USE_VTX_SMARTAUDIO
 
+spektrum_vtx_power_unittest_SRC := \
+        $(USER_DIR)/io/spektrum_vtx_control.c \
+        $(USER_DIR)/drivers/vtx_common.c
+
+spektrum_vtx_power_unittest_DEFINES := \
+        USE_SPEKTRUM_VTX_CONTROL \
+        USE_VTX_COMMON \
+        USE_VTX_CONTROL \
+        USE_VTX_RTC6705=
+
 vtx_beesign_unittest_SRC := \
         $(USER_DIR)/io/vtx_beesign.c \
         $(USER_DIR)/io/vtx_string.c

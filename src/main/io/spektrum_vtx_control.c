@@ -24,7 +24,11 @@
 #include <string.h>
 
 #include "fc/config.h"
+#include "common/maths.h"
 #include "drivers/vtx_common.h"
+#ifdef USE_VTX_RTC6705
+#include "drivers/vtx_rtc6705.h"
+#endif
 #include "io/vtx.h"
 #include "io/vtx_string.h"
 
@@ -121,7 +125,8 @@ uint8_t convertSpektrumVtxPowerIndex(uint8_t sPower) {
     switch (vtxCommonGetDeviceType(vtxDevice)) {
 #ifdef USE_VTX_RTC6705
     case VTXDEV_RTC6705:
-        devicePower = vtxRTC6705Pi[sPower];
+        // Off and the lowest levels map to index 0, which only a power pin or dynamic power can honor: the driver reports the minimum level otherwise.
+        devicePower = MAX(vtxRTC6705Pi[sPower], VTX_RTC6705_MIN_POWER);
         break;
 #endif // USE_VTX_RTC6705
 #ifdef USE_VTX_SMARTAUDIO
