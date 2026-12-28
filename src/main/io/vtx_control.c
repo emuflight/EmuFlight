@@ -143,12 +143,11 @@ void vtxUpdateActivatedChannel(void) {
         }
     }
     static bool wasArmed = false;
-    static uint8_t configPowerAtArming;
     const bool armed = ARMING_FLAG(ARMED);
-    if (armed && (!wasArmed || (armingWindowOpen && vtxSettingsConfig()->power != configPowerAtArming))) {
-        // Arming, or a power switch moved before the shared loop requested the arming power: the pilot's choice at arming.
+    if (armed && (!wasArmed || armingWindowOpen)) {
+        // Arming, or a change of the effective power (a power switch, the pit-frequency override) before the shared loop
+        // requested the arming power: the arming request is the effective power now.
         armingPower = vtxGetEffectiveSettings().power;
-        configPowerAtArming = vtxSettingsConfig()->power;
         armingWindowOpen = true;
     }
     wasArmed = armed;

@@ -619,6 +619,50 @@ TEST(VtxTest, ArmingPowerEndsWithoutAWriteWhenPitFrequencyHoldsTheGroundPower)
     vtxCommonSetDevice(NULL);
 }
 
+TEST(VtxTest, ArmingPowerFollowsThePitFrequencyReleasedBeforeTheFirstPowerRequest)
+{
+    vtxCommonSetDevice(&windowDevice);
+    ResetVtxActivationConditions();
+    ResetVtxConfig();
+    vtxSettingsConfigMutable()->band = 0;
+    vtxSettingsConfigMutable()->lowPowerDisarm = 0;
+    vtxSettingsConfigMutable()->pitModeFreq = 5300;
+    vtxSettingsConfigMutable()->power = 2;
+    modeActivationConditionsMutable(0)->auxChannelIndex = 1;
+    modeActivationConditionsMutable(0)->modeId = BOXVTXPITMODE;
+    modeActivationConditionsMutable(0)->range.startStep = CHANNEL_VALUE_TO_STEP(1750);
+    modeActivationConditionsMutable(0)->range.endStep = CHANNEL_VALUE_TO_STEP(CHANNEL_RANGE_MAX);
+    windowTestPower = 1;
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+
+    // Pit frequency active at arming: the effective power is the ground power.
+    rcData[AUX2] = 1800;
+    updateActivatedModes();
+    ENABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+
+    // Released before the first power request: the stored power is the arming request.
+    rcData[AUX2] = 1000;
+    updateActivatedModes();
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(2, vtxGetArmingPower());
+    for (int i = 0; i < 4; i++) {
+        vtxUpdate(0);
+    }
+    EXPECT_EQ(2, windowTestPower);
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+
+    modeActivationConditionsMutable(0)->modeId = (boxId_e)0;
+    modeActivationConditionsMutable(0)->range.startStep = 0;
+    modeActivationConditionsMutable(0)->range.endStep = 0;
+    vtxSettingsConfigMutable()->pitModeFreq = 0;
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    vtxCommonSetDevice(NULL);
+}
+
 // STUBS
 extern "C" {
 bool vtxRTC6705CanUpdate(void) { return true; }
