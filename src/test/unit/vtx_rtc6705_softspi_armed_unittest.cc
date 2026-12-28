@@ -24,6 +24,7 @@ extern "C" {
 
     #include "drivers/vtx_common.h"
     #include "fc/runtime_config.h"
+    #include "io/vtx.h"
     #include "io/vtx_rtc6705.h"
     #include "io/vtx_string.h"
 }
@@ -38,6 +39,7 @@ static int lastRFPower;
 static vtxDevice_t *freshDevice(void)
 {
     armingFlags = 0;
+    vtxSettingsConfigMutable()->lowPowerDisarm = 0;
     EXPECT_TRUE(vtxRTC6705Init());
     vtxDevice_t *device = vtxCommonDevice();
     vtxCommonSetPowerByIndex(device, 1);
@@ -68,6 +70,19 @@ TEST(VtxRtc6705SoftSpiArmedTest, LevelChangeAppliesWhenDisarmed)
     EXPECT_EQ(2, device->powerIndex);
 }
 
+TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerAppliesAtArmingWithLowPowerOnDisarm)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxSettingsConfigMutable()->lowPowerDisarm = 1;
+
+    // The shared loop writes the flight power once after arming.
+    armingFlags = ARMED;
+    vtxCommonSetPowerByIndex(device, 2);
+
+    EXPECT_EQ(1, rfPowerCount);
+    EXPECT_EQ(2, device->powerIndex);
+}
+
 TEST(VtxRtc6705SoftSpiArmedTest, SameLevelWhileArmedKeepsState)
 {
     vtxDevice_t *device = freshDevice();
@@ -81,6 +96,8 @@ TEST(VtxRtc6705SoftSpiArmedTest, SameLevelWhileArmedKeepsState)
 
 extern "C" {
 uint8_t armingFlags;
+vtxSettingsConfig_t vtxSettingsConfig_System;
+vtxSettingsConfig_t vtxGetEffectiveSettings(void) { return vtxSettingsConfig_System; }
 void rtc6705SetFrequency(uint16_t) {}
 void rtc6705SetRFPower(uint8_t power) { lastRFPower = power; rfPowerCount++; }
 void rtc6705Disable(void) {}

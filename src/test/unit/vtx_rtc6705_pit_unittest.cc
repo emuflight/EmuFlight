@@ -24,6 +24,7 @@ extern "C" {
 
     #include "drivers/vtx_common.h"
     #include "fc/runtime_config.h"
+    #include "io/vtx.h"
     #include "io/vtx_rtc6705.h"
     #include "io/vtx_string.h"
 }
@@ -38,10 +39,13 @@ static int disableCount;
 static int lastRFPower;
 static int rfPowerCount;
 static int lastFrequency;
+// Power a caller stored with a pit request; -1 means the stored power equals the device power.
+static int storedPower;
 
 static vtxDevice_t *freshDevice(void)
 {
     armingFlags = 0;
+    storedPower = -1;
     EXPECT_TRUE(vtxRTC6705Init());
     vtxDevice_t *device = vtxCommonDevice();
     // Same state for every test: pit off, power index 0 (chip off).
@@ -217,6 +221,37 @@ TEST(VtxRtc6705PitTest, PowerOffSetBeforePitOffNeverPowersChipOn)
     EXPECT_EQ(0, pitState(device));
 }
 
+TEST(VtxRtc6705PitTest, PowerOffStoredWithPitOffNeverPowersChipOn)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 2);
+    vtxCommonSetPitMode(device, 1);
+    enableCount = 0;
+
+    // MSP and Spektrum store the new power, then request pit off: the device still holds power 2.
+    storedPower = 0;
+    vtxCommonSetPitMode(device, 0);
+
+    EXPECT_EQ(0, enableCount);
+    EXPECT_EQ(0, device->powerIndex);
+    EXPECT_EQ(0, pitState(device));
+}
+
+TEST(VtxRtc6705PitTest, NewPowerStoredWithPitOffApplies)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 1);
+    vtxCommonSetPitMode(device, 1);
+    enableCount = 0;
+
+    storedPower = 2;
+    vtxCommonSetPitMode(device, 0);
+
+    EXPECT_EQ(1, enableCount);
+    EXPECT_EQ(2, lastRFPower);
+    EXPECT_EQ(2, device->powerIndex);
+}
+
 TEST(VtxRtc6705PitTest, PowerOnAndOffAreIgnoredWhileArmed)
 {
     vtxDevice_t *device = freshDevice();
@@ -246,6 +281,12 @@ TEST(VtxRtc6705PitTest, PowerOnAndOffAreIgnoredWhileArmed)
 
 extern "C" {
 uint8_t armingFlags;
+vtxSettingsConfig_t vtxGetEffectiveSettings(void)
+{
+    vtxSettingsConfig_t settings = {};
+    settings.power = (storedPower >= 0) ? storedPower : vtxCommonDevice()->powerIndex;
+    return settings;
+}
 // Stubs for the chip driver and timing.
 void rtc6705SetFrequency(uint16_t frequency) { lastFrequency = frequency; }
 void rtc6705SetRFPower(uint8_t power) { lastRFPower = power; rfPowerCount++; }

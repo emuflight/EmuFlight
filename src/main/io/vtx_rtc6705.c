@@ -38,6 +38,7 @@
 
 #include "fc/runtime_config.h"
 
+#include "io/vtx.h"
 #include "io/vtx_rtc6705.h"
 #include "io/vtx_string.h"
 
@@ -142,7 +143,6 @@ static void vtxRTC6705SetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, ui
 }
 
 static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
-    while (!vtxRTC6705CanUpdate());
 #ifdef RTC6705_POWER_PIN
     // Powering the chip on waits VTX_RTC6705_BOOT_DELAY and powering it off cuts the video: neither is allowed in flight.
     if (ARMING_FLAG(ARMED) && ((index == 0) != (vtxDevice->powerIndex == 0))) {
@@ -151,10 +151,12 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #endif
 #ifdef USE_VTX_RTC6705_SOFTSPI
     // A soft-SPI register write busy-waits about 51 ms, which stalls the gyro and PID task in flight.
-    if (ARMING_FLAG(ARMED)) {
+    // With low power on disarm the loop writes the flight power once at arming, on the ground: that write must pass.
+    if (ARMING_FLAG(ARMED) && !vtxSettingsConfig()->lowPowerDisarm) {
         return;
     }
 #endif
+    while (!vtxRTC6705CanUpdate());
 #ifdef RTC6705_POWER_PIN
     if (index == 0) {
         // power device off
@@ -210,6 +212,8 @@ static void vtxRTC6705SetPitMode(vtxDevice_t *vtxDevice, uint8_t onoff) {
             rtc6705Disable();
         }
     } else if (rtc6705PitModeActive) {
+        // A caller may have stored a new power with the pit request: take it while the chip is still off, so a combined power off and pit off never starts the chip.
+        vtxRTC6705SetPowerByIndex(vtxDevice, vtxGetEffectiveSettings().power);
         rtc6705PitModeActive = false;
         // Power index 0 is the user's off setting: the chip stays off.
         if (vtxDevice->powerIndex > 0) {
