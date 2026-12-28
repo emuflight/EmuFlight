@@ -68,7 +68,10 @@ static void cmsx_Vtx_ConfigRead(void) {
     cmsx_vtxPower = constrain(vtxSettingsConfig()->power, VTX_RTC6705_MIN_POWER, VTX_RTC6705_POWER_COUNT - 1) - VTX_RTC6705_MIN_POWER;
 #ifdef RTC6705_POWER_PIN
     cmsx_vtxPit = 0;
-    vtxCommonGetPitMode(vtxCommonDevice(), &cmsx_vtxPit);
+    const vtxDevice_t *vtxDevice = vtxCommonDevice();
+    if (vtxDevice) {
+        vtxCommonGetPitMode(vtxDevice, &cmsx_vtxPit);
+    }
 #endif
 }
 
