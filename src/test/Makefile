@@ -1245,6 +1245,7 @@ vtx_unittest_SRC := \
 vtx_unittest_DEFINES := \
 		USE_VTX_COMMON \
 		USE_VTX_CONTROL \
+        USE_VTX_RTC6705= \
 		USE_VTX_SMARTAUDIO
 
 vtx_beesign_unittest_SRC := \

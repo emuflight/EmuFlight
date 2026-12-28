@@ -36,6 +36,7 @@ extern "C" {
     #include "flight/mixer.h"
     #include "flight/pid.h"
     #include "flight/servos.h"
+    #include "drivers/vtx_rtc6705.h"
     #include "io/beeper.h"
     #include "io/gps.h"
     #include "io/vtx.h"
@@ -191,12 +192,32 @@ TEST(VtxTest, CyclePowerOneOriginDriversWrapToLevelOne)
     }
 }
 
-TEST(VtxTest, CyclePowerRtc6705IsZeroOrigin)
+TEST(VtxTest, CyclePowerRtc6705WrapsToTheLowestValidLevel)
 {
-    // indexes 0..2: level 2 is reachable and wraps to 0
-    EXPECT_EQ(1, cyclePowerFrom(VTXDEV_RTC6705, 3, 0));
+    // indexes MIN..2 (this build has no power pin: MIN is 1, index 0 cannot switch the chip off)
+    EXPECT_EQ(VTX_RTC6705_MIN_POWER + 1, cyclePowerFrom(VTXDEV_RTC6705, 3, VTX_RTC6705_MIN_POWER));
     EXPECT_EQ(2, cyclePowerFrom(VTXDEV_RTC6705, 3, 1));
-    EXPECT_EQ(0, cyclePowerFrom(VTXDEV_RTC6705, 3, 2));
+    EXPECT_EQ(VTX_RTC6705_MIN_POWER, cyclePowerFrom(VTXDEV_RTC6705, 3, 2));
+}
+
+TEST(VtxTest, PowerIndexRangePerDeviceType)
+{
+    cycleDevice.capability.powerCount = 3;
+    cycleTestType = VTXDEV_RTC6705;
+    vtxCommonSetDevice(&cycleDevice);
+    EXPECT_EQ(VTX_RTC6705_MIN_POWER == 0, vtxIsPowerIndexValid(&cycleDevice, 0));
+    EXPECT_TRUE(vtxIsPowerIndexValid(&cycleDevice, 1));
+    EXPECT_TRUE(vtxIsPowerIndexValid(&cycleDevice, 2));
+    EXPECT_FALSE(vtxIsPowerIndexValid(&cycleDevice, 3));
+    EXPECT_FALSE(vtxIsPowerIndexValid(&cycleDevice, 255));
+
+    cycleDevice.capability.powerCount = 4;
+    cycleTestType = VTXDEV_SMARTAUDIO;
+    EXPECT_FALSE(vtxIsPowerIndexValid(&cycleDevice, 0));
+    EXPECT_TRUE(vtxIsPowerIndexValid(&cycleDevice, 1));
+    EXPECT_TRUE(vtxIsPowerIndexValid(&cycleDevice, 4));
+    EXPECT_FALSE(vtxIsPowerIndexValid(&cycleDevice, 5));
+    vtxCommonSetDevice(NULL);
 }
 
 void ResetVtxActivationConditions(void) {
@@ -382,6 +403,7 @@ TEST(VtxTest, VtxShouldNotUpdateBandAndChannelOnceArmed)
 
 // STUBS
 extern "C" {
+bool vtxRTC6705CanUpdate(void) { return true; }
     uint32_t micros(void) { return simulationTime; }
     uint32_t millis(void) { return micros() / 1000; }
     bool rxIsReceivingSignal(void) { return simulationHaveRx; }
