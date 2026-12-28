@@ -192,6 +192,9 @@ TEST(VtxTest, CyclePowerOneOriginDriversWrapToLevelOne)
     }
 }
 
+// This test build defines neither a power pin nor dynamic power: index 0 cannot switch the chip off.
+static_assert(VTX_RTC6705_MIN_POWER == 1, "the RTC6705 range tests assume the no-pin minimum");
+
 TEST(VtxTest, CyclePowerRtc6705WrapsToTheLowestValidLevel)
 {
     // indexes MIN..2 (this build has no power pin: MIN is 1, index 0 cannot switch the chip off)
