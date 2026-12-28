@@ -202,6 +202,33 @@ TEST(VtxRtc6705PitTest, PowerChangeOnPoweredChipDuringPitModeIsOnlySaved)
     EXPECT_EQ(2, lastRFPower);
 }
 
+TEST(VtxRtc6705PitTest, PowerOnAndOffAreIgnoredWhileArmed)
+{
+    vtxDevice_t *device = freshDevice();
+
+    // Chip off, armed: power on would wait VTX_RTC6705_BOOT_DELAY.
+    armingFlags = ARMED;
+    vtxCommonSetPowerByIndex(device, 2);
+    EXPECT_EQ(0, enableCount);
+    EXPECT_EQ(0, device->powerIndex);
+
+    // Chip on, armed: power off would cut the video.
+    armingFlags = 0;
+    vtxCommonSetPowerByIndex(device, 2);
+    EXPECT_EQ(1, enableCount);
+    armingFlags = ARMED;
+    disableCount = 0;
+    vtxCommonSetPowerByIndex(device, 0);
+    EXPECT_EQ(0, disableCount);
+    EXPECT_EQ(2, device->powerIndex);
+
+    // Level change on a powered chip stays allowed in flight.
+    rfPowerCount = 0;
+    vtxCommonSetPowerByIndex(device, 1);
+    EXPECT_EQ(1, rfPowerCount);
+    EXPECT_EQ(1, lastRFPower);
+}
+
 extern "C" {
 uint8_t armingFlags;
 // Stubs for the chip driver and timing.

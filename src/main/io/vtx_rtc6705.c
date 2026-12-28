@@ -144,6 +144,10 @@ static void vtxRTC6705SetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, ui
 static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
     while (!vtxRTC6705CanUpdate());
 #ifdef RTC6705_POWER_PIN
+    // Powering the chip on waits VTX_RTC6705_BOOT_DELAY and powering it off cuts the video: neither is allowed in flight.
+    if (ARMING_FLAG(ARMED) && ((index == 0) != (vtxDevice->powerIndex == 0))) {
+        return;
+    }
     if (index == 0) {
         // power device off
         if (vtxDevice->powerIndex > 0) {
