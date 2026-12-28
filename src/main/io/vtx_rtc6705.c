@@ -157,8 +157,14 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #ifdef USE_VTX_RTC6705_SOFTSPI
     // A soft-SPI register write busy-waits about 51 ms, which stalls the gyro and PID task in flight.
     // With low power on disarm the loop writes the flight power from the ground power once after arming: that write passes.
-    // A power off writes no register while armed, so it is not held back.
-    if (ARMING_FLAG(ARMED) && index != 0 && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER)) {
+    // Only a power off through the power pin writes no register while armed, so only that request is not held back.
+    // Without the pin, index 0 is the lowest level and writes the register.
+#ifdef RTC6705_POWER_PIN
+    const bool writesNoRegister = index == 0;
+#else
+    const bool writesNoRegister = false;
+#endif
+    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER)) {
         return;
     }
 #endif
