@@ -42,9 +42,6 @@
 #if defined(RTC6705_POWER_PIN)
 #error "ENABLE_RTC6705_DYNAMIC_POWER_CTRL and RTC6705_POWER_PIN cannot both be defined"
 #endif
-#if defined(USE_VTX_RTC6705_SOFTSPI)
-#error "ENABLE_RTC6705_DYNAMIC_POWER_CTRL is not supported with USE_VTX_RTC6705_SOFTSPI"
-#endif
 #define VTX_RTC6705_POWER_COUNT     3   // index 0 to 2 = external codes 00, 01, 10 (code 11 is undefined and unsafe)
 #else
 #define VTX_RTC6705_POWER_COUNT     3
