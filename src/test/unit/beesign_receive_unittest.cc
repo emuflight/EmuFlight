@@ -36,6 +36,11 @@ extern "C" {
 
 namespace {
 
+const int STATUS_FRAME_SIZE = 9;            // header, type, length, 5 payload bytes, CRC
+const int STATUS_CRC_INDEX = STATUS_FRAME_SIZE - 1;
+const uint8_t STATUS_PAYLOAD_LEN = 5;
+const uint8_t CRC_POLY = 0xB2;
+
 // Frame: header, type, length, payload, CRC. The CRC is reflected poly 0xB2 over the bytes before it (beesignCRC).
 uint8_t crcOf(const uint8_t *data, int count)
 {
@@ -43,7 +48,7 @@ uint8_t crcOf(const uint8_t *data, int count)
     for (int i = 0; i < count; i++) {
         crc ^= data[i];
         for (int bit = 0; bit < 8; bit++) {
-            crc = (crc & 1) ? (uint8_t)((crc >> 1) ^ 0xB2) : (uint8_t)(crc >> 1);
+            crc = (crc & 1) ? (uint8_t)((crc >> 1) ^ CRC_POLY) : (uint8_t)(crc >> 1);
         }
     }
     return crc;
@@ -61,8 +66,8 @@ void feed(const uint8_t *data, int count)
 TEST(BeesignReceiveTest, StatusFrameIsAccepted)
 {
     memset(&bsDevice, 0, sizeof(bsDevice));
-    uint8_t frame[] = { BEESIGN_HDR, BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM, 5, 7, 0x16, 0x5D, 0, 0, 0 };
-    frame[8] = crcOf(frame, 8);
+    uint8_t frame[] = { BEESIGN_HDR, BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM, STATUS_PAYLOAD_LEN, 7, 0x16, 0x5D, 0, 0, 0 };
+    frame[STATUS_CRC_INDEX] = crcOf(frame, STATUS_CRC_INDEX);
     feed(frame, sizeof(frame));
     EXPECT_EQ(7, bsDevice.channel);
 }
@@ -72,16 +77,36 @@ TEST(BeesignReceiveTest, LengthZeroFrameDoesNotSwallowTheNextStatusFrame)
     memset(&bsDevice, 0, sizeof(bsDevice));
     // Header, type, length 0: the parser must resync at the next header byte.
     const uint8_t bad[] = { BEESIGN_HDR, 0x11, 0x00 };
-    uint8_t good[] = { BEESIGN_HDR, BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM, 5, 23, 0x17, 0x39, 0, 0, 0 };
-    good[8] = crcOf(good, 8);
+    uint8_t good[] = { BEESIGN_HDR, BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM, STATUS_PAYLOAD_LEN, 23, 0x17, 0x39, 0, 0, 0 };
+    good[STATUS_CRC_INDEX] = crcOf(good, STATUS_CRC_INDEX);
     feed(bad, sizeof(bad));
     feed(good, sizeof(good));
     EXPECT_EQ(23, bsDevice.channel);
 }
 
+TEST(BeesignReceiveTest, OversizedLengthFrameDoesNotSwallowTheNextStatusFrame)
+{
+    memset(&bsDevice, 0, sizeof(bsDevice));
+    const uint8_t bad[] = { BEESIGN_HDR, 0x11, BEESIGN_PL_MAX_LEN + 1 };
+    uint8_t good[STATUS_FRAME_SIZE] = { BEESIGN_HDR, BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM, STATUS_PAYLOAD_LEN, 31, 0x16, 0x0A, 0, 0, 0 };
+    good[STATUS_CRC_INDEX] = crcOf(good, STATUS_CRC_INDEX);
+    feed(bad, sizeof(bad));
+    feed(good, sizeof(good));
+    EXPECT_EQ(31, bsDevice.channel);
+}
+
+TEST(BeesignReceiveTest, BadCrcFrameIsRejected)
+{
+    memset(&bsDevice, 0, sizeof(bsDevice));
+    uint8_t frame[STATUS_FRAME_SIZE] = { BEESIGN_HDR, BEESIGN_V_GET_STATUS | BEESIGN_TYPE_MASK_FM, STATUS_PAYLOAD_LEN, 9, 0x16, 0x5D, 0, 0, 0 };
+    frame[STATUS_CRC_INDEX] = crcOf(frame, STATUS_CRC_INDEX) ^ 0x01;
+    feed(frame, sizeof(frame));
+    EXPECT_EQ(0, bsDevice.channel);
+}
+
 extern "C" {
-int16_t debug[DEBUG16_VALUE_COUNT];
-uint8_t debugMode;
+int16_t debug[DEBUG16_VALUE_COUNT] = {};
+uint8_t debugMode = 0;
 serialPortConfig_t *findSerialPortConfig(serialPortFunction_e) { return nullptr; }
 serialPort_t *openSerialPort(serialPortIdentifier_e, serialPortFunction_e, serialReceiveCallbackPtr, void *, uint32_t, portMode_e, portOptions_e) { return nullptr; }
 void serialWrite(serialPort_t *, uint8_t) {}
