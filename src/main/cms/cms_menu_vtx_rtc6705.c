@@ -47,6 +47,11 @@ static uint8_t cmsx_vtxPower;
 
 static OSD_TAB_t entryVtxBand =         {&cmsx_vtxBand, VTX_RTC6705_BAND_COUNT - 1, &vtx58BandNames[1]};
 static OSD_UINT8_t entryVtxChannel =    {&cmsx_vtxChannel, 1, VTX_SETTINGS_CHANNEL_COUNT, 1};
+#ifdef RTC6705_POWER_PIN
+static uint8_t cmsx_vtxPit;
+static const char * const cmsxVtxPitNames[] = {"OFF", "ON "};
+static OSD_TAB_t entryVtxPit = {&cmsx_vtxPit, 1, cmsxVtxPitNames};
+#endif
 static OSD_TAB_t entryVtxPower =        {&cmsx_vtxPower, VTX_RTC6705_POWER_COUNT - 1 - VTX_RTC6705_MIN_POWER, &rtc6705PowerNames[VTX_RTC6705_MIN_POWER]};
 
 static void cmsx_Vtx_ConfigRead(void) {
@@ -61,6 +66,14 @@ static void cmsx_Vtx_ConfigRead(void) {
     cmsx_vtxChannel = channel;
     // MSP or an aux condition can store a power this device does not offer: keep the table index in range.
     cmsx_vtxPower = constrain(vtxSettingsConfig()->power, VTX_RTC6705_MIN_POWER, VTX_RTC6705_POWER_COUNT - 1) - VTX_RTC6705_MIN_POWER;
+#ifdef RTC6705_POWER_PIN
+    cmsx_vtxPit = 0;
+    const vtxDevice_t *vtxDevice = vtxCommonDevice();
+    // A target can register another VTX type; this menu drives the RTC6705 only.
+    if (vtxDevice && vtxCommonGetDeviceType(vtxDevice) == VTXDEV_RTC6705) {
+        vtxCommonGetPitMode(vtxDevice, &cmsx_vtxPit);
+    }
+#endif
 }
 
 static void cmsx_Vtx_ConfigWriteback(void) {
@@ -79,7 +92,26 @@ static long cmsx_Vtx_onEnter(void) {
 
 static long cmsx_Vtx_onExit(const OSD_Entry *self) {
     UNUSED(self);
+    vtxDevice_t *vtxDevice = vtxCommonDevice();
+    // A target can register SmartAudio or Tramp instead; their power range differs, so this menu leaves their settings alone.
+    if (vtxDevice && vtxCommonGetDeviceType(vtxDevice) != VTXDEV_RTC6705) {
+        return 0;
+    }
     cmsx_Vtx_ConfigWriteback();
+#ifdef RTC6705_POWER_PIN
+    if (vtxDevice) {
+        // The power the shared loop requests, so low power on disarm is kept.
+        const uint8_t power = vtxGetEffectiveSettings().power;
+        // The chip must not power on for a moment between the two changes: power first when pit mode ends, pit first when it starts.
+        if (cmsx_vtxPit) {
+            vtxCommonSetPitMode(vtxDevice, 1);
+            vtxCommonSetPowerByIndex(vtxDevice, power);
+        } else {
+            vtxCommonSetPowerByIndex(vtxDevice, power);
+            vtxCommonSetPitMode(vtxDevice, 0);
+        }
+    }
+#endif
     return 0;
 }
 
@@ -89,6 +121,9 @@ static const OSD_Entry cmsx_menuVtxEntries[] = {
     {"BAND", OME_TAB, NULL, &entryVtxBand, 0},
     {"CHANNEL", OME_UINT8, NULL, &entryVtxChannel, 0},
     {"POWER", OME_TAB, NULL, &entryVtxPower, 0},
+#ifdef RTC6705_POWER_PIN
+    {"PIT", OME_TAB, NULL, &entryVtxPit, 0},
+#endif
     {"BACK", OME_Back, NULL, NULL, 0},
     {NULL, OME_END, NULL, NULL, 0}
 };
