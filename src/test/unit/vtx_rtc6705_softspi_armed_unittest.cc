@@ -83,6 +83,20 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerAppliesAtArmingWithLowPowerOnDisarm)
     EXPECT_EQ(2, device->powerIndex);
 }
 
+TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerChangeIsIgnoredAfterTheArmingWrite)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxSettingsConfigMutable()->lowPowerDisarm = 1;
+    armingFlags = ARMED;
+    vtxCommonSetPowerByIndex(device, 2);
+    EXPECT_EQ(1, rfPowerCount);
+
+    // An aux power change in flight must not reach the 51 ms register write.
+    vtxCommonSetPowerByIndex(device, 1);
+    EXPECT_EQ(1, rfPowerCount);
+    EXPECT_EQ(2, device->powerIndex);
+}
+
 TEST(VtxRtc6705SoftSpiArmedTest, SameLevelWhileArmedKeepsState)
 {
     vtxDevice_t *device = freshDevice();
