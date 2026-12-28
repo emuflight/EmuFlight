@@ -151,7 +151,7 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #endif
 #ifdef USE_VTX_RTC6705_SOFTSPI
     // A soft-SPI register write busy-waits about 51 ms, which stalls the gyro and PID task in flight.
-    if (ARMING_FLAG(ARMED) && index != vtxDevice->powerIndex) {
+    if (ARMING_FLAG(ARMED)) {
         return;
     }
 #endif

@@ -75,6 +75,7 @@ TEST(VtxRtc6705SoftSpiArmedTest, SameLevelWhileArmedKeepsState)
     armingFlags = ARMED;
     vtxCommonSetPowerByIndex(device, 1);
 
+    EXPECT_EQ(0, rfPowerCount);
     EXPECT_EQ(1, device->powerIndex);
 }
 
