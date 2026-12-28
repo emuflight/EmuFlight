@@ -1278,6 +1278,18 @@ vtx_rtc6705_pit_unittest_DEFINES := \
         USE_VTX_COMMON \
         RTC6705_POWER_PIN=PA6
 
+vtx_rtc6705_softspi_armed_unittest_SRC := \
+        $(USER_DIR)/io/vtx_rtc6705.c \
+        $(USER_DIR)/drivers/vtx_common.c \
+        $(USER_DIR)/io/vtx_string.c
+
+vtx_rtc6705_softspi_armed_unittest_DEFINES := \
+        USE_VTX_RTC6705= \
+        USE_VTX_RTC6705_SOFTSPI \
+        USE_VTX_CONTROL \
+        USE_VTX_COMMON \
+        RTC6705_POWER_PIN=PA6
+
 vtx_rtc6705_unittest_SRC := \
 		$(USER_DIR)/drivers/vtx_rtc6705.c
 
