@@ -320,7 +320,12 @@ static void convertVtxPower(spektrumVtx_t * vtx) {
     case VTXDEV_RTC6705:
         powerIndexTable = vtxRTC6705Pi;
         // No power value table available.Hard code some "knowledge" here. Doh.
+#ifdef RTC6705_POWER_PIN
+        // Device power index 0 powers the chip off.
+        vtx->powerValue = vtx->power == 0 ? 0 : (vtx->power == VTX_6705_POWER_200 ? 200 : 25);
+#else
         vtx->powerValue = vtx->power == VTX_6705_POWER_200 ? 200 : 25;
+#endif
         break;
 #endif
     case VTXDEV_UNKNOWN:
