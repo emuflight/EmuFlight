@@ -2091,7 +2091,11 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
                 bool pitModeRequested = false;
                 uint8_t newPitmode = 0;
                 if (sbufBytesRemaining(src) > 1) {
-                    vtxSettingsConfigMutable()->power = sbufReadU8(src);
+                    // An index outside the device's range keeps the stored power: the device driver would ignore it and the VTX loop would resend it.
+                    const uint8_t newPower = sbufReadU8(src);
+                    if (vtxIsPowerIndexValid(vtxDevice, newPower)) {
+                        vtxSettingsConfigMutable()->power = newPower;
+                    }
                     newPitmode = sbufReadU8(src);
                     pitModeRequested = true;
                 }

@@ -35,6 +35,9 @@
 #include "drivers/light_led.h"
 #include "drivers/time.h"
 #include "drivers/vtx_common.h"
+#ifdef USE_VTX_RTC6705
+#include "drivers/vtx_rtc6705.h"
+#endif
 
 #include "fc/config.h"
 #include "fc/runtime_config.h"
@@ -151,20 +154,42 @@ void vtxCycleBandOrChannel(const uint8_t bandStep, const uint8_t channelStep) {
     }
 }
 
+// Lowest and highest power index the device accepts.
+// RTC6705 indexes are zero-origin (VTX_RTC6705_MIN_POWER to count - 1); the minimum is 1 on a build where index 0 cannot switch the chip off.
+// SmartAudio, Tramp and Beesign are one-origin (1 to count) and ignore index 0.
+static bool vtxGetPowerRange(const vtxDevice_t *vtxDevice, int *minPower, int *maxPower) {
+    vtxDeviceCapability_t capability;
+    if (!vtxCommonGetDeviceCapability(vtxDevice, &capability)) {
+        return false;
+    }
+    if (vtxCommonGetDeviceType(vtxDevice) == VTXDEV_RTC6705) {
+#ifdef USE_VTX_RTC6705
+        *minPower = VTX_RTC6705_MIN_POWER;
+#else
+        *minPower = 0;
+#endif
+        *maxPower = capability.powerCount - 1;
+    } else {
+        *minPower = 1;
+        *maxPower = capability.powerCount;
+    }
+    return true;
+}
+
+bool vtxIsPowerIndexValid(const vtxDevice_t *vtxDevice, uint8_t power) {
+    int minPower, maxPower;
+    return vtxGetPowerRange(vtxDevice, &minPower, &maxPower) && power >= minPower && power <= maxPower;
+}
+
 void vtxCyclePower(const uint8_t powerStep) {
     const vtxDevice_t *vtxDevice = vtxCommonDevice();
     if (vtxDevice) {
         uint8_t power = 0;
-        vtxDeviceCapability_t capability;
-        const bool haveAllNeededInfo = vtxCommonGetPowerIndex(vtxDevice, &power) && vtxCommonGetDeviceCapability(vtxDevice, &capability);
+        int minPower, maxPower;
+        const bool haveAllNeededInfo = vtxCommonGetPowerIndex(vtxDevice, &power) && vtxGetPowerRange(vtxDevice, &minPower, &maxPower);
         if (!haveAllNeededInfo) {
             return;
         }
-        // RTC6705 power indexes are zero-origin (0 to count - 1).
-        // SmartAudio, Tramp and Beesign are one-origin (1 to count) and ignore index 0.
-        const bool zeroOrigin = (vtxCommonGetDeviceType(vtxDevice) == VTXDEV_RTC6705);
-        const int minPower = zeroOrigin ? 0 : 1;
-        const int maxPower = zeroOrigin ? capability.powerCount - 1 : capability.powerCount;
         int newPower = power + powerStep;
         if (newPower > maxPower) {
             newPower = minPower;
