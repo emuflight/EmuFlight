@@ -62,6 +62,22 @@ PG_RESET_TEMPLATE(vtxConfig_t, vtxConfig,
 STATIC_UNIT_TESTED uint8_t locked = 0;
 
 
+// The power the shared loop requests once arming starts, captured on the loop that sees the ARMED flag first.
+static uint8_t armingPower = VTX_SETTINGS_DEFAULT_POWER;
+// True from arming until the shared loop has requested the power once: the arming write is still pending.
+static bool armingWindowOpen = false;
+
+// The shared loop has requested the power once while armed: the arming write passed, was not needed or was refused.
+// No later request is the arming write.
+void vtxCloseArmingWindow(void) {
+    armingWindowOpen = false;
+    armingPower = VTX_SETTINGS_DEFAULT_POWER;
+}
+
+uint8_t vtxGetArmingPower(void) {
+    return armingPower;
+}
+
 void vtxControlInit(void) {
     // NOTHING TO DO
 }
@@ -126,6 +142,15 @@ void vtxUpdateActivatedChannel(void) {
             }
         }
     }
+    static bool wasArmed = false;
+    const bool armed = ARMING_FLAG(ARMED);
+    if (armed && (!wasArmed || armingWindowOpen)) {
+        // Arming, or a change of the effective power (a power switch, the pit-frequency override) before the shared loop
+        // requested the arming power: the arming request is the effective power now.
+        armingPower = vtxGetEffectiveSettings().power;
+        armingWindowOpen = true;
+    }
+    wasArmed = armed;
 }
 
 void vtxCycleBandOrChannel(const uint8_t bandStep, const uint8_t channelStep) {
