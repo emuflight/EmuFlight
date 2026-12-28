@@ -161,7 +161,7 @@ void targetConfiguration(void)
 
     vtxSettingsConfigMutable()->band = 5;
     vtxSettingsConfigMutable()->channel = 8;
-    vtxSettingsConfigMutable()->power = 3;
+    vtxSettingsConfigMutable()->power = 2;
 
     gyroConfigMutable()->gyro_sync_denom = 1; // This looks like 8k in GUI but actually 3.2k
     gyroConfigMutable()->gyro_lowpass_type = FILTER_PT1;
