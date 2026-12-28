@@ -35,6 +35,7 @@ extern "C" {
 // A soft-SPI register write busy-waits about 51 ms, so the power setter ignores level changes while armed.
 static int rfPowerCount;
 static int lastRFPower;
+static int disableCount;
 
 static vtxDevice_t *freshDevice(void)
 {
@@ -44,6 +45,7 @@ static vtxDevice_t *freshDevice(void)
     vtxDevice_t *device = vtxCommonDevice();
     vtxCommonSetPowerByIndex(device, 1);
     rfPowerCount = 0;
+    disableCount = 0;
     lastRFPower = -1;
     return device;
 }
@@ -98,6 +100,19 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerChangeIsIgnoredAfterTheArmingWrite)
     EXPECT_EQ(2, device->powerIndex);
 }
 
+TEST(VtxRtc6705SoftSpiArmedTest, PowerOffAppliesWhileArmedWithoutRegisterWrite)
+{
+    vtxDevice_t *device = freshDevice();
+
+    // Low power on disarm off: the off request must still pass, and a disabled chip needs no 51 ms register write.
+    armingFlags = ARMED;
+    vtxCommonSetPowerByIndex(device, 0);
+
+    EXPECT_EQ(1, disableCount);
+    EXPECT_EQ(0, rfPowerCount);
+    EXPECT_EQ(0, device->powerIndex);
+}
+
 TEST(VtxRtc6705SoftSpiArmedTest, SameLevelWhileArmedKeepsState)
 {
     vtxDevice_t *device = freshDevice();
@@ -115,7 +130,7 @@ vtxSettingsConfig_t vtxSettingsConfig_System;
 vtxSettingsConfig_t vtxGetEffectiveSettings(void) { return vtxSettingsConfig_System; }
 void rtc6705SetFrequency(uint16_t) {}
 void rtc6705SetRFPower(uint8_t power) { lastRFPower = power; rfPowerCount++; }
-void rtc6705Disable(void) {}
+void rtc6705Disable(void) { disableCount++; }
 void rtc6705Enable(void) {}
 void delay(uint32_t) {}
 }
