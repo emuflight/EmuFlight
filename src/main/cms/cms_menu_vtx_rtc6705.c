@@ -47,6 +47,11 @@ static uint8_t cmsx_vtxPower;
 
 static OSD_TAB_t entryVtxBand =         {&cmsx_vtxBand, VTX_RTC6705_BAND_COUNT - 1, &vtx58BandNames[1]};
 static OSD_UINT8_t entryVtxChannel =    {&cmsx_vtxChannel, 1, VTX_SETTINGS_CHANNEL_COUNT, 1};
+#ifdef RTC6705_POWER_PIN
+static uint8_t cmsx_vtxPit;
+static const char * const cmsxVtxPitNames[] = {"OFF", "ON "};
+static OSD_TAB_t entryVtxPit = {&cmsx_vtxPit, 1, cmsxVtxPitNames};
+#endif
 static OSD_TAB_t entryVtxPower =        {&cmsx_vtxPower, VTX_RTC6705_POWER_COUNT - 1 - VTX_RTC6705_MIN_POWER, &rtc6705PowerNames[VTX_RTC6705_MIN_POWER]};
 
 static void cmsx_Vtx_ConfigRead(void) {
@@ -61,6 +66,10 @@ static void cmsx_Vtx_ConfigRead(void) {
     cmsx_vtxChannel = channel;
     // MSP or an aux condition can store a power this device does not offer: keep the table index in range.
     cmsx_vtxPower = constrain(vtxSettingsConfig()->power, VTX_RTC6705_MIN_POWER, VTX_RTC6705_POWER_COUNT - 1) - VTX_RTC6705_MIN_POWER;
+#ifdef RTC6705_POWER_PIN
+    cmsx_vtxPit = 0;
+    vtxCommonGetPitMode(vtxCommonDevice(), &cmsx_vtxPit);
+#endif
 }
 
 static void cmsx_Vtx_ConfigWriteback(void) {
@@ -79,6 +88,12 @@ static long cmsx_Vtx_onEnter(void) {
 
 static long cmsx_Vtx_onExit(const OSD_Entry *self) {
     UNUSED(self);
+#ifdef RTC6705_POWER_PIN
+    vtxDevice_t *vtxDevice = vtxCommonDevice();
+    if (vtxDevice) {
+        vtxCommonSetPitMode(vtxDevice, cmsx_vtxPit);
+    }
+#endif
     cmsx_Vtx_ConfigWriteback();
     return 0;
 }
@@ -89,6 +104,9 @@ static const OSD_Entry cmsx_menuVtxEntries[] = {
     {"BAND", OME_TAB, NULL, &entryVtxBand, 0},
     {"CHANNEL", OME_UINT8, NULL, &entryVtxChannel, 0},
     {"POWER", OME_TAB, NULL, &entryVtxPower, 0},
+#ifdef RTC6705_POWER_PIN
+    {"PIT", OME_TAB, NULL, &entryVtxPit, 0},
+#endif
     {"BACK", OME_Back, NULL, NULL, 0},
     {NULL, OME_END, NULL, NULL, 0}
 };
