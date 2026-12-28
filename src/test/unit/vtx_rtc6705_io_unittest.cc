@@ -31,8 +31,9 @@ extern "C" {
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
 
-// The RTC6705 driver has no pit mode. Its getter must report "off" and succeed, so a caller
-// that needs all VTX values (Spektrum telemetry) gets the other fields too.
+// A target without a chip power pin has no pit mode: the chip cannot be switched off. The getter
+// must report "off" and succeed, so a caller that needs all VTX values (Spektrum telemetry) gets
+// the other fields too.
 TEST(VtxRtc6705IoTest, PitModeIsReportedOff)
 {
     ASSERT_TRUE(vtxRTC6705Init());
