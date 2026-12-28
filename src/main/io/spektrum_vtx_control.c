@@ -24,7 +24,11 @@
 #include <string.h>
 
 #include "fc/config.h"
+#include "common/maths.h"
 #include "drivers/vtx_common.h"
+#ifdef USE_VTX_RTC6705
+#include "drivers/vtx_rtc6705.h"
+#endif
 #include "io/vtx.h"
 #include "io/vtx_string.h"
 
@@ -121,7 +125,8 @@ uint8_t convertSpektrumVtxPowerIndex(uint8_t sPower) {
     switch (vtxCommonGetDeviceType(vtxDevice)) {
 #ifdef USE_VTX_RTC6705
     case VTXDEV_RTC6705:
-        devicePower = vtxRTC6705Pi[sPower];
+        // Off and the lowest levels map to index 0, which only a power pin or dynamic power can honor: the driver reports the minimum level otherwise.
+        devicePower = MAX(vtxRTC6705Pi[sPower], VTX_RTC6705_MIN_POWER);
         break;
 #endif // USE_VTX_RTC6705
 #ifdef USE_VTX_SMARTAUDIO
@@ -210,13 +215,6 @@ void spektrumVtxControl(void) {
         if (prevSettings.power != power) {
             newSettings.power   = power;
         }
-        // Everyone seems to agree on what PIT ON/OFF means
-        uint8_t currentPitMode = 0;
-        if (vtxCommonGetPitMode(vtxDevice, &currentPitMode)) {
-            if (currentPitMode != vtx.pitMode) {
-                vtxCommonSetPitMode(vtxDevice, vtx.pitMode);
-            }
-        }
     }
     if (memcmp(&prevSettings, &newSettings, sizeof(vtxSettingsConfig_t))) {
         vtxSettingsConfigMutable()->band = newSettings.band;
@@ -224,6 +222,16 @@ void spektrumVtxControl(void) {
         vtxSettingsConfigMutable()->power   = newSettings.power;
         vtxSettingsConfigMutable()->freq    = newSettings.freq;
         saveConfigAndNotify();
+    }
+    if (vtxDevice) {
+        // Everyone seems to agree on what PIT ON/OFF means.
+        // The device reads the stored power on pit exit, so the settings are written first.
+        uint8_t currentPitMode = 0;
+        if (vtxCommonGetPitMode(vtxDevice, &currentPitMode)) {
+            if (currentPitMode != vtx.pitMode) {
+                vtxCommonSetPitMode(vtxDevice, vtx.pitMode);
+            }
+        }
     }
 #ifdef USE_SPEKTRUM_REGION_CODES
     // Save region code

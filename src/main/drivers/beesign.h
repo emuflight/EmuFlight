@@ -180,7 +180,8 @@ typedef struct beeSignDevice_s {
 
 extern const char * const bsPowerNames[];
 extern const char * const bsModeNames[];
-extern const uint16_t bsPowerTable[];
+#define BEESIGN_POWER_TABLE_COUNT   5
+extern const uint16_t bsPowerTable[BEESIGN_POWER_TABLE_COUNT];
 extern const uint16_t beesignTable[5][8];
 extern beeSignDevice_t bsDevice;
 
@@ -202,18 +203,3 @@ void bsSetFreq(uint16_t freq);
 void bsGetVtxState(void);
 
 void bsCloseOsd(void);
-void bsSetOsdMode(uint8_t mode);
-void bsSetOsdHosOffset(uint8_t offset);
-void bsSetOsdVosOffset(uint8_t offset);
-void bsCleanScreen(void);
-void bsClearScreenBuff(void);
-void bsWriteBuffChar(uint8_t x, uint8_t y, uint8_t c);
-void bsWriteBuffRow(uint8_t x, uint8_t y, const char *buff);
-void bsDisplay(void);
-void bsDisplayAllScreen(void);
-void bsSetDisplayContentOneFrame(uint8_t pos, uint8_t *data, uint8_t len);
-void bsSetDisplayOneChar(uint8_t x, uint8_t y, uint8_t data);
-void bsSetDisplayInOneRow(uint8_t x, uint8_t y, uint8_t *data);
-void bsClearDisplay(void);
-bool bsBuffersSynced(void);
-void bsUpdateCharacterFont(uint8_t id, uint8_t *data);
