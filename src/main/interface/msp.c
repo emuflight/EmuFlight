@@ -2088,21 +2088,30 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
                     vtxSettingsConfigMutable()->band = 0;
                     vtxSettingsConfigMutable()->freq = newFrequency;
                 }
+                bool pitModeRequested = false;
+                uint8_t newPitmode = 0;
                 if (sbufBytesRemaining(src) > 1) {
-                    vtxSettingsConfigMutable()->power = sbufReadU8(src);
-                    // Delegate pitmode to vtx directly
-                    const uint8_t newPitmode = sbufReadU8(src);
-                    uint8_t currentPitmode = 0;
-                    vtxCommonGetPitMode(vtxDevice, &currentPitmode);
-                    if (currentPitmode != newPitmode) {
-                        vtxCommonSetPitMode(vtxDevice, newPitmode);
+                    // An index outside the device's range keeps the stored power: the device driver would ignore it and the VTX loop would resend it.
+                    const uint8_t newPower = sbufReadU8(src);
+                    if (vtxIsPowerIndexValid(vtxDevice, newPower)) {
+                        vtxSettingsConfigMutable()->power = newPower;
                     }
+                    newPitmode = sbufReadU8(src);
+                    pitModeRequested = true;
                 }
                 // MSP 1.54
                 if (sbufBytesRemaining(src) >= 1) {
                     vtxSettingsConfigMutable()->lowPowerDisarm = sbufReadU8(src);
                 }
                 // END MSP 1.54
+                // Delegate pitmode to vtx directly, after every setting is stored: pit exit reads the effective power.
+                if (pitModeRequested) {
+                    uint8_t currentPitmode = 0;
+                    vtxCommonGetPitMode(vtxDevice, &currentPitmode);
+                    if (currentPitmode != newPitmode) {
+                        vtxCommonSetPitMode(vtxDevice, newPitmode);
+                    }
+                }
             }
         }
     }

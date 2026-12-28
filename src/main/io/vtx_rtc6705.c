@@ -36,6 +36,10 @@
 #include "drivers/time.h"
 #include "drivers/vtx_rtc6705.h"
 
+#include "fc/runtime_config.h"
+
+#include "io/vtx.h"
+#include "io/vtx_control.h"
 #include "io/vtx_rtc6705.h"
 #include "io/vtx_string.h"
 
@@ -63,6 +67,11 @@ static vtxDevice_t vtxRTC6705 = {
 };
 #endif
 
+#ifdef RTC6705_POWER_PIN
+// Pit mode powers the chip off through the power pin; the chip keeps no state while off.
+static bool rtc6705PitModeActive;
+#endif
+
 static void vtxRTC6705SetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, uint8_t channel);
 static void vtxRTC6705SetFrequency(vtxDevice_t *vtxDevice, uint16_t frequency);
 
@@ -83,7 +92,8 @@ bool vtxRTC6705CanUpdate(void) {
 #ifdef RTC6705_POWER_PIN
 static void vtxRTC6705Configure(vtxDevice_t *vtxDevice) {
     rtc6705SetRFPower(vtxDevice->powerIndex);
-    vtxRTC6705SetBandAndChannel(vtxDevice, vtxDevice->band, vtxDevice->channel);
+    // The last frequency written covers a band and channel and a direct frequency request.
+    vtxRTC6705SetFrequency(vtxDevice, vtxDevice->frequency);
 }
 
 static void vtxRTC6705EnableAndConfigure(vtxDevice_t *vtxDevice) {
@@ -134,6 +144,34 @@ static void vtxRTC6705SetBandAndChannel(vtxDevice_t *vtxDevice, uint8_t band, ui
 }
 
 static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
+    // The common setter accepts an index equal to the power count and a stored setting can hold a higher one: the highest level applies.
+    index = MIN(index, VTX_RTC6705_POWER_COUNT - 1);
+    // Index 0 is the lowest level where it cannot switch the chip off. A request for the level in use changes nothing and writes no register.
+    if (MAX(index, VTX_RTC6705_MIN_POWER) == vtxDevice->powerIndex) {
+        return;
+    }
+#ifdef RTC6705_POWER_PIN
+    // Powering the chip on waits VTX_RTC6705_BOOT_DELAY, which stalls the gyro and PID task: not allowed in flight.
+    // Power off is an explicit request and takes no time, so it stays allowed.
+    if (ARMING_FLAG(ARMED) && index != 0 && vtxDevice->powerIndex == 0) {
+        return;
+    }
+#endif
+#ifdef USE_VTX_RTC6705_SOFTSPI
+    // A soft-SPI register write busy-waits about 51 ms, which stalls the gyro and PID task in flight.
+    // With low power on disarm the loop writes the flight power from the ground power once after arming: only that write passes.
+    // When the flight power equals the ground power, no arming write exists and every armed request is an aux change.
+    // Only a power off through the power pin writes no register while armed, so only that request is not held back.
+    // Without the pin, index 0 is the lowest level and writes the register.
+#ifdef RTC6705_POWER_PIN
+    const bool writesNoRegister = index == 0;
+#else
+    const bool writesNoRegister = false;
+#endif
+    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER || index != MIN(vtxGetArmingPower(), VTX_RTC6705_POWER_COUNT - 1))) {
+        return;
+    }
+#endif
     while (!vtxRTC6705CanUpdate());
 #ifdef RTC6705_POWER_PIN
     if (index == 0) {
@@ -142,7 +180,9 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
             // on, power it off
             vtxDevice->powerIndex = index;
             rtc6705Disable();
-            rtc6705SetRFPower(2);  // set 6705 rf power to high
+            if (!ARMING_FLAG(ARMED)) {
+                rtc6705SetRFPower(2);  // set 6705 rf power to high
+            }
             return;
         } else {
             // already off
@@ -151,30 +191,52 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
         // change rf power and maybe turn the device on first
         if (vtxDevice->powerIndex == 0) {
             // if it's powered down, power it up, wait and configure channel, band and power.
+            // Pit mode keeps the chip off: the saved power applies when pit mode ends.
             vtxDevice->powerIndex = index;
-            vtxRTC6705EnableAndConfigure(vtxDevice);
+            if (!rtc6705PitModeActive) {
+                vtxRTC6705EnableAndConfigure(vtxDevice);
+            }
             return;
         } else {
             // if it's powered up, just set the rf power
             vtxDevice->powerIndex = index;
-            rtc6705SetRFPower(index);
+            if (!rtc6705PitModeActive) {
+                rtc6705SetRFPower(index);
+            }
         }
     }
 #else
-#if ENABLE_RTC6705_DYNAMIC_POWER_CTRL
-    // Valid levels are 0 to VTX_RTC6705_POWER_COUNT - 1.
-    if (index >= VTX_RTC6705_POWER_COUNT) {
-        return;
-    }
-#endif
     vtxDevice->powerIndex = MAX(index, VTX_RTC6705_MIN_POWER);
     rtc6705SetRFPower(index);
 #endif
 }
 
 static void vtxRTC6705SetPitMode(vtxDevice_t *vtxDevice, uint8_t onoff) {
+#ifdef RTC6705_POWER_PIN
+    // Powering the chip on waits VTX_RTC6705_BOOT_DELAY and a pit change cuts the video: neither is allowed in flight.
+    if (ARMING_FLAG(ARMED)) {
+        return;
+    }
+    while (!vtxRTC6705CanUpdate());
+    if (onoff) {
+        if (!rtc6705PitModeActive) {
+            rtc6705PitModeActive = true;
+            rtc6705Disable();
+        }
+    } else if (rtc6705PitModeActive) {
+        // A caller may have stored a new power with the pit request: take it while the chip is still off, so a combined power off and pit off never starts the chip.
+        vtxCommonSetPowerByIndex(vtxDevice, vtxGetEffectiveSettings().power);
+        rtc6705PitModeActive = false;
+        // Power index 0 is the user's off setting: the chip stays off.
+        if (vtxDevice->powerIndex > 0) {
+            vtxRTC6705EnableAndConfigure(vtxDevice);
+        }
+    }
+#else
+    // Without a power pin the chip cannot be switched off: no pit mode.
     UNUSED(vtxDevice);
     UNUSED(onoff);
+#endif
 }
 
 static void vtxRTC6705SetFrequency(vtxDevice_t *vtxDevice, uint16_t frequency) {
@@ -198,8 +260,11 @@ static bool vtxRTC6705GetPowerIndex(const vtxDevice_t *vtxDevice, uint8_t *pInde
 
 static bool vtxRTC6705GetPitMode(const vtxDevice_t *vtxDevice, uint8_t *pOnOff) {
     UNUSED(vtxDevice);
-    // No pit mode in this driver (vtxRTC6705SetPitMode does nothing): it is always off.
+#ifdef RTC6705_POWER_PIN
+    *pOnOff = rtc6705PitModeActive;
+#else
     *pOnOff = 0;
+#endif
     return true;
 }
 
