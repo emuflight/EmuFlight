@@ -103,8 +103,19 @@ static void vtxRTC6705EnableAndConfigure(vtxDevice_t *vtxDevice) {
 }
 #endif
 
+#ifdef USE_VTX_RTC6705_SOFTSPI
+// The flight power the shared loop writes once after arming. A request for another level in flight is an aux change.
+static uint8_t armingPower = VTX_SETTINGS_DEFAULT_POWER;
+#endif
+
 static void vtxRTC6705Process(vtxDevice_t *vtxDevice, timeUs_t now) {
     UNUSED(now);
+#ifdef USE_VTX_RTC6705_SOFTSPI
+    // The shared loop runs this hook on every pass while disarmed: the latch holds the pilot power when arming starts.
+    if (!ARMING_FLAG(ARMED)) {
+        armingPower = MIN(vtxSettingsConfig()->power, VTX_RTC6705_POWER_COUNT - 1);
+    }
+#endif
 #if ENABLE_RTC6705_DYNAMIC_POWER_CTRL
     // Level 0 is a valid level, so the requested power cannot tell whether the chip was written.
     // Write the current level once, whatever is requested.
@@ -158,7 +169,8 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #endif
 #ifdef USE_VTX_RTC6705_SOFTSPI
     // A soft-SPI register write busy-waits about 51 ms, which stalls the gyro and PID task in flight.
-    // With low power on disarm the loop writes the flight power from the ground power once after arming: that write passes.
+    // With low power on disarm the loop writes the flight power from the ground power once after arming: only that write passes.
+    // When the flight power equals the ground power, no arming write exists and every armed request is an aux change.
     // Only a power off through the power pin writes no register while armed, so only that request is not held back.
     // Without the pin, index 0 is the lowest level and writes the register.
 #ifdef RTC6705_POWER_PIN
@@ -166,7 +178,7 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #else
     const bool writesNoRegister = false;
 #endif
-    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER)) {
+    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER || index != armingPower)) {
         return;
     }
 #endif

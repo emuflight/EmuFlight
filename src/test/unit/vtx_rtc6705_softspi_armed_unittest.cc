@@ -41,6 +41,7 @@ static vtxDevice_t *freshDevice(void)
 {
     armingFlags = 0;
     vtxSettingsConfigMutable()->lowPowerDisarm = 0;
+    vtxSettingsConfigMutable()->power = 1;
     EXPECT_TRUE(vtxRTC6705Init());
     vtxDevice_t *device = vtxCommonDevice();
     vtxCommonSetPowerByIndex(device, 1);
@@ -76,6 +77,8 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerAppliesAtArmingWithLowPowerOnDisarm)
 {
     vtxDevice_t *device = freshDevice();
     vtxSettingsConfigMutable()->lowPowerDisarm = 1;
+    vtxSettingsConfigMutable()->power = 2;
+    vtxCommonProcess(device, 0);
 
     // The shared loop writes the flight power once after arming.
     armingFlags = ARMED;
@@ -90,6 +93,8 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerChangeIsIgnoredAfterTheArmingWrite)
 {
     vtxDevice_t *device = freshDevice();
     vtxSettingsConfigMutable()->lowPowerDisarm = 1;
+    vtxSettingsConfigMutable()->power = 2;
+    vtxCommonProcess(device, 0);
     armingFlags = ARMED;
     vtxCommonSetPowerByIndex(device, 2);
     EXPECT_EQ(1, rfPowerCount);
@@ -98,6 +103,21 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerChangeIsIgnoredAfterTheArmingWrite)
     vtxCommonSetPowerByIndex(device, 1);
     EXPECT_EQ(1, rfPowerCount);
     EXPECT_EQ(2, device->powerIndex);
+}
+
+TEST(VtxRtc6705SoftSpiArmedTest, AuxPowerChangeAtGroundPowerIsIgnoredWhileArmed)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxSettingsConfigMutable()->lowPowerDisarm = 1;
+    // Flight power equals the ground power: arming needs no write.
+    vtxCommonProcess(device, 0);
+    armingFlags = ARMED;
+
+    // An aux power change in flight must not run the 51 ms register write.
+    vtxCommonSetPowerByIndex(device, 2);
+
+    EXPECT_EQ(0, rfPowerCount);
+    EXPECT_EQ(1, device->powerIndex);
 }
 
 TEST(VtxRtc6705SoftSpiArmedTest, PowerOffAppliesWhileArmedWithoutRegisterWrite)
