@@ -69,7 +69,8 @@ static void cmsx_Vtx_ConfigRead(void) {
 #ifdef RTC6705_POWER_PIN
     cmsx_vtxPit = 0;
     const vtxDevice_t *vtxDevice = vtxCommonDevice();
-    if (vtxDevice) {
+    // A target can register another VTX type; this menu drives the RTC6705 only.
+    if (vtxDevice && vtxCommonGetDeviceType(vtxDevice) == VTXDEV_RTC6705) {
         vtxCommonGetPitMode(vtxDevice, &cmsx_vtxPit);
     }
 #endif
@@ -91,10 +92,12 @@ static long cmsx_Vtx_onEnter(void) {
 
 static long cmsx_Vtx_onExit(const OSD_Entry *self) {
     UNUSED(self);
+    cmsx_Vtx_ConfigWriteback();
 #ifdef RTC6705_POWER_PIN
     vtxDevice_t *vtxDevice = vtxCommonDevice();
-    if (vtxDevice) {
-        const uint8_t power = cmsx_vtxPower + VTX_RTC6705_MIN_POWER;
+    if (vtxDevice && vtxCommonGetDeviceType(vtxDevice) == VTXDEV_RTC6705) {
+        // The power the shared loop requests, so low power on disarm is kept.
+        const uint8_t power = vtxGetEffectiveSettings().power;
         // The chip must not power on for a moment between the two changes: power first when pit mode ends, pit first when it starts.
         if (cmsx_vtxPit) {
             vtxCommonSetPitMode(vtxDevice, 1);
@@ -105,7 +108,6 @@ static long cmsx_Vtx_onExit(const OSD_Entry *self) {
         }
     }
 #endif
-    cmsx_Vtx_ConfigWriteback();
     return 0;
 }
 
