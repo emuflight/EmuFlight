@@ -148,14 +148,18 @@ static bool vtxProcessFrequency(vtxDevice_t *vtxDevice) {
 
 static bool vtxProcessPower(vtxDevice_t *vtxDevice) {
     uint8_t vtxPower;
+    bool requested = false;
     if (vtxCommonGetPowerIndex(vtxDevice, &vtxPower)) {
         const vtxSettingsConfig_t settings = vtxGetSettings();
         if (vtxPower != settings.power) {
             vtxCommonSetPowerByIndex(vtxDevice, settings.power);
-            return true;
+            requested = true;
         }
     }
-    return false;
+    if (ARMING_FLAG(ARMED)) {
+        vtxCloseArmingWindow();
+    }
+    return requested;
 }
 
 static bool vtxProcessPitMode(vtxDevice_t *vtxDevice) {

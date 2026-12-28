@@ -25,6 +25,7 @@
 
 #include "platform.h"
 
+#include "drivers/vtx_common.h"
 #include "pg/pg.h"
 #include "fc/rc_modes.h"
 
@@ -53,9 +54,12 @@ void vtxDecrementBand(void);
 void vtxIncrementChannel(void);
 void vtxDecrementChannel(void);
 
+bool vtxIsPowerIndexValid(const vtxDevice_t *vtxDevice, uint8_t power);
 void vtxCyclePower(const uint8_t powerStep);
 void vtxCycleBandOrChannel(const uint8_t bandStep, const uint8_t channelStep);
 
 void vtxUpdateActivatedChannel(void);
+uint8_t vtxGetArmingPower(void);
+void vtxCloseArmingWindow(void);
 
 void handleVTXControlButton(void);

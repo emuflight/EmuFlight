@@ -45,7 +45,7 @@
 
 #if defined(USE_CMS) || defined(USE_VTX_COMMON)
 
-const uint16_t bsPowerTable[] = {
+const uint16_t bsPowerTable[BEESIGN_POWER_TABLE_COUNT] = {
     25, 100, 200, 400, 600
 };
 
