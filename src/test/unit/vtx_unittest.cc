@@ -403,6 +403,49 @@ TEST(VtxTest, VtxShouldNotUpdateBandAndChannelOnceArmed)
 }
 
 
+TEST(VtxTest, ArmingPowerIsTheFlightPowerSelectedWhenArmingStarts)
+{
+    vtxCommonSetDevice(&testVtxDevice);
+    ResetVtxActivationConditions();
+    ResetVtxConfig();
+    vtxSettingsConfigMutable()->pitModeFreq = 0;
+    vtxSettingsConfigMutable()->lowPowerDisarm = 0;
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+
+    vtxChannelActivationCondition_t *low = &vtxConfigMutable()->vtxChannelActivationConditions[0];
+    low->auxChannelIndex = 0;
+    low->power = 2;
+    (&low->range)->startStep = CHANNEL_VALUE_TO_STEP(1000);
+    (&low->range)->endStep = CHANNEL_VALUE_TO_STEP(1500);
+    vtxChannelActivationCondition_t *high = &vtxConfigMutable()->vtxChannelActivationConditions[1];
+    high->auxChannelIndex = 0;
+    high->power = 3;
+    (&high->range)->startStep = CHANNEL_VALUE_TO_STEP(1500);
+    (&high->range)->endStep = CHANNEL_VALUE_TO_STEP(2000);
+
+    // The power switch moves just before arming, in the same loop pass as the arm.
+    rcData[AUX1] = 1200;
+    vtxUpdateActivatedChannel();
+    ENABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(2, vtxGetArmingPower());
+
+    // A switch change in flight must not move it.
+    rcData[AUX1] = 1800;
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(3, vtxSettingsConfig()->power);
+    EXPECT_EQ(2, vtxGetArmingPower());
+
+    // The next arming captures again.
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    ENABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(3, vtxGetArmingPower());
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+}
 
 // STUBS
 extern "C" {

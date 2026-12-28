@@ -59,5 +59,6 @@ void vtxCyclePower(const uint8_t powerStep);
 void vtxCycleBandOrChannel(const uint8_t bandStep, const uint8_t channelStep);
 
 void vtxUpdateActivatedChannel(void);
+uint8_t vtxGetArmingPower(void);
 
 void handleVTXControlButton(void);

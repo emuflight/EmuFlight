@@ -62,6 +62,13 @@ PG_RESET_TEMPLATE(vtxConfig_t, vtxConfig,
 STATIC_UNIT_TESTED uint8_t locked = 0;
 
 
+// The power the shared loop requests once arming starts, captured on the loop that sees the ARMED flag first.
+static uint8_t armingPower = VTX_SETTINGS_DEFAULT_POWER;
+
+uint8_t vtxGetArmingPower(void) {
+    return armingPower;
+}
+
 void vtxControlInit(void) {
     // NOTHING TO DO
 }
@@ -126,6 +133,12 @@ void vtxUpdateActivatedChannel(void) {
             }
         }
     }
+    static bool wasArmed = false;
+    const bool armed = ARMING_FLAG(ARMED);
+    if (armed && !wasArmed) {
+        armingPower = vtxGetEffectiveSettings().power;
+    }
+    wasArmed = armed;
 }
 
 void vtxCycleBandOrChannel(const uint8_t bandStep, const uint8_t channelStep) {

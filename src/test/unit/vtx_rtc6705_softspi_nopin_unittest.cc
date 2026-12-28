@@ -105,6 +105,7 @@ extern "C" {
 uint8_t armingFlags;
 vtxSettingsConfig_t vtxSettingsConfig_System;
 vtxSettingsConfig_t vtxGetEffectiveSettings(void) { return vtxSettingsConfig_System; }
+uint8_t vtxGetArmingPower(void) { return 1; }
 void rtc6705SetFrequency(uint16_t) {}
 void rtc6705SetRFPower(uint8_t power) { lastRFPower = power; rfPowerCount++; }
 void rtc6705Disable(void) {}

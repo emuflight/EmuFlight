@@ -36,12 +36,14 @@ extern "C" {
 static int rfPowerCount;
 static int lastRFPower;
 static int disableCount;
+static uint8_t armingPower;
 
 static vtxDevice_t *freshDevice(void)
 {
     armingFlags = 0;
     vtxSettingsConfigMutable()->lowPowerDisarm = 0;
     vtxSettingsConfigMutable()->power = 1;
+    armingPower = 1;
     EXPECT_TRUE(vtxRTC6705Init());
     vtxDevice_t *device = vtxCommonDevice();
     vtxCommonSetPowerByIndex(device, 1);
@@ -77,8 +79,7 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerAppliesAtArmingWithLowPowerOnDisarm)
 {
     vtxDevice_t *device = freshDevice();
     vtxSettingsConfigMutable()->lowPowerDisarm = 1;
-    vtxSettingsConfigMutable()->power = 2;
-    vtxCommonProcess(device, 0);
+    armingPower = 2;
 
     // The shared loop writes the flight power once after arming.
     armingFlags = ARMED;
@@ -93,8 +94,7 @@ TEST(VtxRtc6705SoftSpiArmedTest, FlightPowerChangeIsIgnoredAfterTheArmingWrite)
 {
     vtxDevice_t *device = freshDevice();
     vtxSettingsConfigMutable()->lowPowerDisarm = 1;
-    vtxSettingsConfigMutable()->power = 2;
-    vtxCommonProcess(device, 0);
+    armingPower = 2;
     armingFlags = ARMED;
     vtxCommonSetPowerByIndex(device, 2);
     EXPECT_EQ(1, rfPowerCount);
@@ -110,7 +110,6 @@ TEST(VtxRtc6705SoftSpiArmedTest, AuxPowerChangeAtGroundPowerIsIgnoredWhileArmed)
     vtxDevice_t *device = freshDevice();
     vtxSettingsConfigMutable()->lowPowerDisarm = 1;
     // Flight power equals the ground power: arming needs no write.
-    vtxCommonProcess(device, 0);
     armingFlags = ARMED;
 
     // An aux power change in flight must not run the 51 ms register write.
@@ -148,6 +147,7 @@ extern "C" {
 uint8_t armingFlags;
 vtxSettingsConfig_t vtxSettingsConfig_System;
 vtxSettingsConfig_t vtxGetEffectiveSettings(void) { return vtxSettingsConfig_System; }
+uint8_t vtxGetArmingPower(void) { return armingPower; }
 void rtc6705SetFrequency(uint16_t) {}
 void rtc6705SetRFPower(uint8_t power) { lastRFPower = power; rfPowerCount++; }
 void rtc6705Disable(void) { disableCount++; }

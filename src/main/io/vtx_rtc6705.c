@@ -39,6 +39,7 @@
 #include "fc/runtime_config.h"
 
 #include "io/vtx.h"
+#include "io/vtx_control.h"
 #include "io/vtx_rtc6705.h"
 #include "io/vtx_string.h"
 
@@ -103,19 +104,8 @@ static void vtxRTC6705EnableAndConfigure(vtxDevice_t *vtxDevice) {
 }
 #endif
 
-#ifdef USE_VTX_RTC6705_SOFTSPI
-// The flight power the shared loop writes once after arming. A request for another level in flight is an aux change.
-static uint8_t armingPower = VTX_SETTINGS_DEFAULT_POWER;
-#endif
-
 static void vtxRTC6705Process(vtxDevice_t *vtxDevice, timeUs_t now) {
     UNUSED(now);
-#ifdef USE_VTX_RTC6705_SOFTSPI
-    // The shared loop runs this hook on every pass while disarmed: the latch holds the pilot power when arming starts.
-    if (!ARMING_FLAG(ARMED)) {
-        armingPower = MIN(vtxSettingsConfig()->power, VTX_RTC6705_POWER_COUNT - 1);
-    }
-#endif
 #if ENABLE_RTC6705_DYNAMIC_POWER_CTRL
     // Level 0 is a valid level, so the requested power cannot tell whether the chip was written.
     // Write the current level once, whatever is requested.
@@ -178,7 +168,7 @@ static void vtxRTC6705SetPowerByIndex(vtxDevice_t *vtxDevice, uint8_t index) {
 #else
     const bool writesNoRegister = false;
 #endif
-    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER || index != armingPower)) {
+    if (ARMING_FLAG(ARMED) && !writesNoRegister && (!vtxSettingsConfig()->lowPowerDisarm || vtxDevice->powerIndex != VTX_SETTINGS_DEFAULT_POWER || index != MIN(vtxGetArmingPower(), VTX_RTC6705_POWER_COUNT - 1))) {
         return;
     }
 #endif
