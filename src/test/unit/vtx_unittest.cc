@@ -431,12 +431,19 @@ TEST(VtxTest, ArmingPowerIsTheFlightPowerSelectedWhenArmingStarts)
     vtxUpdateActivatedChannel();
     EXPECT_EQ(2, vtxGetArmingPower());
 
-    // A switch change in flight ends the arming request: no later request may pass as the arming write.
+    // The switch moves before the shared loop requested the arming power: the new level is the arming request.
     rcData[AUX1] = 1800;
     vtxUpdateActivatedChannel();
     EXPECT_EQ(3, vtxSettingsConfig()->power);
-    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+    EXPECT_EQ(3, vtxGetArmingPower());
+
+    // After the shared loop requested the power, a switch change ends the arming request:
+    // no later request may pass as the arming write.
+    vtxCloseArmingWindow();
     rcData[AUX1] = 1200;
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+    rcData[AUX1] = 1800;
     vtxUpdateActivatedChannel();
     EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
 
@@ -450,6 +457,82 @@ TEST(VtxTest, ArmingPowerIsTheFlightPowerSelectedWhenArmingStarts)
     EXPECT_EQ(3, vtxGetArmingPower());
     DISABLE_ARMING_FLAG(ARMED);
     vtxUpdateActivatedChannel();
+}
+
+static uint8_t windowTestPower = 1;
+static vtxDevType_e windowTestGetDeviceType(const vtxDevice_t *) { return VTXDEV_RTC6705; }
+static bool windowTestGetPowerIndex(const vtxDevice_t *, uint8_t *pIndex) { *pIndex = windowTestPower; return true; }
+static void windowTestSetPowerByIndex(vtxDevice_t *, uint8_t index) { windowTestPower = index; }
+static void windowTestProcess(vtxDevice_t *, timeUs_t) {}
+static bool windowTestGetBandAndChannel(const vtxDevice_t *, uint8_t *pBand, uint8_t *pChannel) { *pBand = 0; *pChannel = 0; return true; }
+static bool windowTestGetPitMode(const vtxDevice_t *, uint8_t *pOnOff) { *pOnOff = 0; return true; }
+static bool windowTestGetFrequency(const vtxDevice_t *, uint16_t *pFrequency) { *pFrequency = 0; return true; }
+static const vtxVTable_t windowTestVTable = {
+    .process = windowTestProcess,
+    .getDeviceType = windowTestGetDeviceType,
+    .isReady = NULL,
+    .setBandAndChannel = NULL,
+    .setPowerByIndex = windowTestSetPowerByIndex,
+    .setPitMode = NULL,
+    .setFrequency = NULL,
+    .getBandAndChannel = windowTestGetBandAndChannel,
+    .getPowerIndex = windowTestGetPowerIndex,
+    .getPitMode = windowTestGetPitMode,
+    .getFrequency = windowTestGetFrequency,
+};
+static vtxDevice_t windowDevice = {
+    .vTable = &windowTestVTable,
+    .capability = { .bandCount = 0, .channelCount = 0, .powerCount = 3, .filler = 0 },
+    .frequencyTable = NULL,
+    .bandNames = NULL,
+    .channelNames = NULL,
+    .powerNames = NULL,
+    .frequency = 0,
+    .band = 0,
+    .channel = 0,
+    .powerIndex = 1,
+    .pitMode = 0
+};
+
+TEST(VtxTest, ArmingPowerIsFixedOnceTheSharedLoopRequestedThePower)
+{
+    vtxCommonSetDevice(&windowDevice);
+    ResetVtxActivationConditions();
+    ResetVtxConfig();
+    vtxSettingsConfigMutable()->pitModeFreq = 0;
+    vtxSettingsConfigMutable()->lowPowerDisarm = 0;
+    windowTestPower = 1;
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+
+    vtxChannelActivationCondition_t *cac = &vtxConfigMutable()->vtxChannelActivationConditions[0];
+    cac->auxChannelIndex = 0;
+    cac->power = 2;
+    (&cac->range)->startStep = CHANNEL_VALUE_TO_STEP(1000);
+    (&cac->range)->endStep = CHANNEL_VALUE_TO_STEP(1500);
+    rcData[AUX1] = 1200;
+    vtxUpdateActivatedChannel();
+    ENABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(2, vtxGetArmingPower());
+
+    // One pass of the shared loop reaches the power request and closes the arming window.
+    for (int i = 0; i < 4; i++) {
+        vtxUpdate(0);
+    }
+    EXPECT_EQ(2, windowTestPower);
+
+    // The stored power returns to the device level, then moves again: neither may reopen the exception.
+    rcData[AUX1] = 1800; // condition inactive: the stored power stays as set below
+    vtxSettingsConfigMutable()->power = 1;
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+    vtxSettingsConfigMutable()->power = 2;
+    vtxUpdateActivatedChannel();
+    EXPECT_EQ(VTX_SETTINGS_DEFAULT_POWER, vtxGetArmingPower());
+    DISABLE_ARMING_FLAG(ARMED);
+    vtxUpdateActivatedChannel();
+    vtxCommonSetDevice(NULL);
 }
 
 // STUBS

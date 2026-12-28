@@ -64,6 +64,12 @@ STATIC_UNIT_TESTED uint8_t locked = 0;
 
 // The power the shared loop requests once arming starts, captured on the loop that sees the ARMED flag first.
 static uint8_t armingPower = VTX_SETTINGS_DEFAULT_POWER;
+// True from arming until the shared loop has requested the power once: the arming write is still pending.
+static bool armingWindowOpen = false;
+
+void vtxCloseArmingWindow(void) {
+    armingWindowOpen = false;
+}
 
 uint8_t vtxGetArmingPower(void) {
     return armingPower;
@@ -136,11 +142,13 @@ void vtxUpdateActivatedChannel(void) {
     static bool wasArmed = false;
     static uint8_t configPowerAtArming;
     const bool armed = ARMING_FLAG(ARMED);
-    if (armed && !wasArmed) {
+    if (armed && (!wasArmed || (armingWindowOpen && vtxSettingsConfig()->power != configPowerAtArming))) {
+        // Arming, or a power switch moved before the shared loop requested the arming power: the pilot's choice at arming.
         armingPower = vtxGetEffectiveSettings().power;
         configPowerAtArming = vtxSettingsConfig()->power;
+        armingWindowOpen = true;
     } else if (armed && vtxSettingsConfig()->power != configPowerAtArming) {
-        // A power change after arming is not the arming request: no later request may pass as the arming write.
+        // A power change after the arming request is not the arming request: no later request may pass as the arming write.
         armingPower = VTX_SETTINGS_DEFAULT_POWER;
     }
     wasArmed = armed;
