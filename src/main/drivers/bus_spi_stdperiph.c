@@ -133,6 +133,21 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
 
 #define SPI_DMA_THRESHOLD 8
 
+// spiCalculateDivider() assumes a base clock of SystemCoreClock / 2. SPI2 and SPI3 sit on APB1, which runs at
+// HCLK / 4 on F405 and similar parts (half the base) but at HCLK / 2 on F401 and F411 (equal to the base).
+static uint16_t spiScaleDivisorForApb(const SPI_TypeDef *instance, uint16_t divisor)
+{
+    if (instance == SPI2 || instance == SPI3) {
+        RCC_ClocksTypeDef clocks;
+        RCC_GetClocksFreq(&clocks);
+        const uint32_t ratio = (SystemCoreClock / 2) / clocks.PCLK1_Frequency;
+        if (ratio > 1) {
+            divisor /= ratio;
+        }
+    }
+    return divisor;
+}
+
 // DMA transfer setup and start (BF 4.5-maintenance parity, stdperiph API).
 // Handles per-device speed and polarity switching, then dispatches to DMA path
 // (when bus->useDMA is enabled by spiInitBusDMA, Stage M.3.d) or polled path.
@@ -151,9 +166,7 @@ FAST_CODE void spiSequenceStart(const extDevice_t *dev)
     if (dev->busType_u.spi.speed != bus->busType_u.spi.speed) {
 #define BR_BITS ((BIT(5) | BIT(4) | BIT(3)))
         uint16_t divisor = dev->busType_u.spi.speed;
-        if (instance == SPI2 || instance == SPI3) {
-            divisor /= 2;
-        }
+        divisor = spiScaleDivisorForApb(instance, divisor);
         // BF parity: constrain after halving — divisor=1 after /=2 gives prescaler 256
         // via ffs(-1)<<3, causing SPI at ~164kHz which overruns spiTransfer timeout (1000 iters).
         divisor = (divisor < 2) ? 2 : divisor;
@@ -400,9 +413,7 @@ void spiInternalStopDMA(const extDevice_t *dev)
 void spiSetDivisor(SPI_TypeDef *instance, uint16_t divisor) {
 #define BR_BITS ((BIT(5) | BIT(4) | BIT(3)))
     const uint16_t requestedDivisor = divisor;
-    if (instance == SPI2 || instance == SPI3) {
-        divisor /= 2;
-    }
+    divisor = spiScaleDivisorForApb(instance, divisor);
     divisor = (divisor < 2) ? 2 : divisor;
     SPI_Cmd(instance, DISABLE);
     const uint16_t tempRegister = (instance->CR1 & ~BR_BITS);
