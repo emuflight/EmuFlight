@@ -1256,6 +1256,14 @@ vtx_beesign_unittest_DEFINES := \
         USE_VTX_CONTROL \
         USE_VTX_COMMON
 
+beesign_receive_unittest_SRC := \
+        $(USER_DIR)/drivers/beesign.c
+
+beesign_receive_unittest_DEFINES := \
+        USE_VTX_BEESIGN \
+        USE_VTX_CONTROL \
+        USE_VTX_COMMON
+
 vtx_rtc6705_io_unittest_SRC := \
         $(USER_DIR)/io/vtx_rtc6705.c \
         $(USER_DIR)/drivers/vtx_common.c \
