@@ -94,7 +94,15 @@ static long cmsx_Vtx_onExit(const OSD_Entry *self) {
 #ifdef RTC6705_POWER_PIN
     vtxDevice_t *vtxDevice = vtxCommonDevice();
     if (vtxDevice) {
-        vtxCommonSetPitMode(vtxDevice, cmsx_vtxPit);
+        const uint8_t power = cmsx_vtxPower + VTX_RTC6705_MIN_POWER;
+        // The chip must not power on for a moment between the two changes: power first when pit mode ends, pit first when it starts.
+        if (cmsx_vtxPit) {
+            vtxCommonSetPitMode(vtxDevice, 1);
+            vtxCommonSetPowerByIndex(vtxDevice, power);
+        } else {
+            vtxCommonSetPowerByIndex(vtxDevice, power);
+            vtxCommonSetPitMode(vtxDevice, 0);
+        }
     }
 #endif
     cmsx_Vtx_ConfigWriteback();

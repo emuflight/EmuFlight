@@ -202,6 +202,21 @@ TEST(VtxRtc6705PitTest, PowerChangeOnPoweredChipDuringPitModeIsOnlySaved)
     EXPECT_EQ(2, lastRFPower);
 }
 
+TEST(VtxRtc6705PitTest, PowerOffSetBeforePitOffNeverPowersChipOn)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 2);
+    vtxCommonSetPitMode(device, 1);
+    enableCount = 0;
+
+    // CMS exit order when the user selects POWER=OFF and PIT=OFF together.
+    vtxCommonSetPowerByIndex(device, 0);
+    vtxCommonSetPitMode(device, 0);
+
+    EXPECT_EQ(0, enableCount);
+    EXPECT_EQ(0, pitState(device));
+}
+
 TEST(VtxRtc6705PitTest, PowerOnAndOffAreIgnoredWhileArmed)
 {
     vtxDevice_t *device = freshDevice();
