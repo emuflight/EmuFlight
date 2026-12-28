@@ -352,9 +352,7 @@ void bsSetBandAndChannel(uint8_t band, uint8_t channel) {
     // bsDevice.channel = deviceChannel;
     // bsDevice.freq = beesignTable[band][channel];
     beesignSend(BEESIGN_V_SET_CHAN, 1, &deviceChannel, BEESIGN_CMD_ADD_BUFF);
-#ifndef USE_OSD_BEESIGN
     beesignSend(BEESIGN_M_SAVE_SETTING, 1, &vtxSaveData, BEESIGN_CMD_ADD_BUFF);
-#endif
     bsGetVtxState();
 }
 
@@ -366,9 +364,7 @@ void bsSetPower(uint8_t index) {
     // bsDevice.power = index;
     index -= 1;
     beesignSend(BEESIGN_V_SET_PWR, 1, &index, BEESIGN_CMD_ADD_BUFF);
-#ifndef USE_OSD_BEESIGN
     beesignSend(BEESIGN_M_SAVE_SETTING, 1, &vtxSaveData, BEESIGN_CMD_ADD_BUFF);
-#endif
     bsGetVtxState();
 }
 
@@ -377,9 +373,7 @@ void bsSetVtxMode(uint8_t mode) {
     if (mode > 2) return;
     // bsDevice.mode = mode;
     beesignSend(BEESIGN_V_SET_MODE, 1, &mode, BEESIGN_CMD_ADD_BUFF);
-#ifndef USE_OSD_BEESIGN
     beesignSend(BEESIGN_M_SAVE_SETTING, 1, &vtxSaveData, BEESIGN_CMD_ADD_BUFF);
-#endif
     bsGetVtxState();
 }
 
@@ -395,9 +389,7 @@ void bsSetFreq(uint16_t freq) {
     // bsDevice.freq = freq;
     // bsDevice.channel = BEESIGN_ERROR_CHANNEL;
     beesignSend(BEESIGN_V_SET_FREQ, 2, buf, BEESIGN_CMD_ADD_BUFF);
-#ifndef USE_OSD_BEESIGN
     beesignSend(BEESIGN_M_SAVE_SETTING, 1, &vtxSaveData, BEESIGN_CMD_ADD_BUFF);
-#endif
     bsGetVtxState();
 }
 
@@ -413,184 +405,6 @@ void bsCloseOsd(void) {
 
 /******************************** BEESIGN VTX END ******************************************/
 
-/********************************** BEESIGN OSD ********************************************/
-#if defined(USE_OSD_BEESIGN)
-
-static uint8_t bsScreenBuffer[BEESIGN_CHARS_PER_SCREEN];
-static uint8_t bsShadowBuffer[BEESIGN_CHARS_PER_SCREEN];
-
-void bsSetOsdMode(uint8_t mode) {
-    if (mode > BEESIGN_OSD_MODE_CUSTOM) {
-        mode = BEESIGN_OSD_MODE_OFF;
-    }
-    beesignSend(BEESIGN_O_SET_MODE, 1, &mode, BEESIGN_CMD_ADD_BUFF);
-}
-
-void bsSetOsdHosOffset(uint8_t offset) {
-    offset += 4;
-    if (offset > BEESIGN_OSD_HOS_MAX) {
-        offset = BEESIGN_OSD_HOS_MAX;
-    }
-    beesignSend(BEESIGN_O_SET_HOS, 1, &offset, BEESIGN_CMD_ADD_BUFF);
-}
-
-void bsSetOsdVosOffset(uint8_t offset) {
-    offset += 20;
-    if (offset > BEESIGN_OSD_VOS_MAX) {
-        offset = BEESIGN_OSD_VOS_MAX;
-    }
-    beesignSend(BEESIGN_O_SET_VOS, 1, &offset, BEESIGN_CMD_ADD_BUFF);
-}
-
-void bsClearDisplay(void) {
-    uint8_t clrData = 0;
-    beesignSend(BEESIGN_O_CLR_DISPLAY, 1, &clrData, BEESIGN_CMD_ADD_BUFF);
-}
-
-void bsSetDisplayContentOneFrame(uint8_t pos, uint8_t *data, uint8_t len) {
-    uint8_t s[BEESIGN_PL_MAX_LEN];
-    if (pos >= BEESIGN_CHARS_PER_SCREEN) {
-        return;
-    }
-    if (len > BEESIGN_PL_MAX_LEN - 1) {
-        len = BEESIGN_PL_MAX_LEN - 1;
-    }
-    s[0] = pos;
-    for (int i = 0; i < len; i++) {
-        s[i + 1] = data[i];
-    }
-    beesignSend(BEESIGN_O_SET_DISPLAY, len + 1, s, BEESIGN_CMD_ADD_BUFF);
-}
-
-void bsSetDisplayOneChar(uint8_t x, uint8_t y, uint8_t data) {
-    if (y >= BEESIGN_LINES_PER_SCREEN) {
-        return;
-    }
-    if (x >= BEESIGN_CHARS_PER_LINE) {
-        return;
-    }
-    bsSetDisplayContentOneFrame(y * BEESIGN_CHARS_PER_LINE + x, &data, 1);
-}
-
-void bsSetDisplayInOneRow(uint8_t x, uint8_t y, uint8_t *data) {
-    int i = 0;
-    if (y >= BEESIGN_LINES_PER_SCREEN) {
-        return;
-    }
-    for (i = 0; * (data + i); i++) {
-        if (x + i > BEESIGN_CHARS_PER_LINE) {
-            break;
-        }
-    }
-    bsSetDisplayContentOneFrame(y * BEESIGN_CHARS_PER_LINE + x, data, i);
-}
-
-void bsClearScreenBuff(void) {
-    memset(bsScreenBuffer, 0x20, BEESIGN_CHARS_PER_SCREEN);
-}
-
-void bsCleanScreen(void) {
-    memset(bsScreenBuffer, 0x20, BEESIGN_CHARS_PER_SCREEN);
-    memset(bsShadowBuffer, 0x20, BEESIGN_CHARS_PER_SCREEN);
-    // beesignCmdCount = 0;
-    bsClearDisplay();
-}
-
-void bsWriteBuffChar(uint8_t x, uint8_t y, uint8_t c) {
-    if (y >= BEESIGN_LINES_PER_SCREEN) {
-        return;
-    }
-    if (x >= BEESIGN_CHARS_PER_LINE) {
-        return;
-    }
-    bsScreenBuffer[y * BEESIGN_CHARS_PER_LINE + x] = c;
-}
-
-void bsWriteBuffRow(uint8_t x, uint8_t y, const char *buff) {
-    if (y >= BEESIGN_LINES_PER_SCREEN) {
-        return;
-    }
-    if (x >= BEESIGN_CHARS_PER_LINE) {
-        return;
-    }
-    for (int i = 0; * (buff + i); i++) {
-        if (x + i < BEESIGN_CHARS_PER_LINE) { // Do not write over screen
-            bsScreenBuffer[y * BEESIGN_CHARS_PER_LINE + x + i] = *(buff + i);
-        }
-    }
-}
-
-void bsDisplay(void) {
-    uint8_t buffStartPos = 0xFF;
-    uint8_t buffEndPos = 0xFF;
-    uint8_t seriaBuff[BEESIGN_CHARS_PER_LINE + 1];
-    for (int i = 0; i < BEESIGN_CHARS_PER_SCREEN; i++) {
-        if (bsScreenBuffer[i] != bsShadowBuffer[i]) {
-            if (buffStartPos == 0xFF) {
-                buffStartPos = i;
-            }
-            seriaBuff[i - buffStartPos + 1] = bsScreenBuffer[i];
-            if (i - buffStartPos + 1 >= BEESIGN_CHARS_PER_LINE) {
-                seriaBuff[0] = buffStartPos;
-                beesignSend(BEESIGN_O_SET_DISPLAY, i - buffStartPos + 2, seriaBuff, BEESIGN_CMD_ADD_BUFF);
-                buffStartPos = 0xFF;
-            }
-            buffEndPos = i;
-            bsShadowBuffer[i] = bsScreenBuffer[i];
-        } else {
-            if ((buffStartPos != 0xFF)) {
-                if (i - buffStartPos + 1 < 10) {
-                    seriaBuff[i - buffStartPos + 1] = bsScreenBuffer[i];
-                } else {
-                    seriaBuff[0] = buffStartPos;
-                    beesignSend(BEESIGN_O_SET_DISPLAY, buffEndPos - buffStartPos + 2, seriaBuff, BEESIGN_CMD_ADD_BUFF);
-                    buffStartPos = 0xFF;
-                }
-            }
-        }
-    }
-    if (buffStartPos != 0xFF) {
-        seriaBuff[0] = buffStartPos;
-        beesignSend(BEESIGN_O_SET_DISPLAY, buffEndPos - buffStartPos + 2, seriaBuff, BEESIGN_CMD_ADD_BUFF);
-        buffStartPos = 0xFF;
-    }
-}
-
-void bsDisplayAllScreen(void) {
-    for (int i = 0; i < BEESIGN_LINES_PER_SCREEN; i++) {
-        bsSetDisplayContentOneFrame(i * BEESIGN_CHARS_PER_LINE, &bsScreenBuffer[BEESIGN_CHARS_PER_LINE * i], BEESIGN_CHARS_PER_LINE);
-    }
-    memcpy(bsShadowBuffer, bsScreenBuffer, BEESIGN_CHARS_PER_SCREEN);
-}
-
-bool bsBuffersSynced(void) {
-    for (int i = 0; i < BEESIGN_CHARS_PER_SCREEN; i++) {
-        if (bsScreenBuffer[i] != bsShadowBuffer[i]) {
-            return false;
-        }
-    }
-    return true;
-}
-
-void bsUpdateCharacterFont(uint8_t id, uint8_t *data) {
-    uint8_t sendData[BEESIGN_CHARS_FONT_LEN + 1];
-    uint16_t unlockData = BEESIGN_CHARS_UNLOCK;
-    if (id > BEESIGN_CHARS_MAX) {
-        return;
-    }
-    if (id < BEESIGN_CHARS_UNLOCK_ADDR_MIN) {
-        uint8_t buf[2] = {unlockData >> 8, unlockData & 0x00FF};
-        beesignSend(BEESIGN_O_FONT_UNLOCK, 2, buf, BEESIGN_CMD_ADD_BUFF);
-    }
-    *sendData = id;
-    memcpy(&sendData[1], data, BEESIGN_CHARS_FONT_LEN);
-    beesignSend(BEESIGN_O_UDT_FONT, BEESIGN_CHARS_FONT_LEN + 1, sendData, BEESIGN_CMD_ADD_BUFF);
-}
-
-
-#endif //defined(USE_OSD_BEESIGN)
-/******************************** BEESIGN OSD END ******************************************/
-
 bool beesignInit(void) {
 #if defined(USE_BEESIGN_UART)
     beesignSerialPort = openSerialPort(USE_BEESIGN_UART, FUNCTION_VTX_BEESIGN, NULL, NULL, 115200, MODE_RXTX, SERIAL_BIDIR | SERIAL_BIDIR_PP | SERIAL_BIDIR_NOPULL);
@@ -603,9 +417,7 @@ bool beesignInit(void) {
     if(!beesignSerialPort) {
         return false;
     }
-#ifndef USE_OSD_BEESIGN
     bsCloseOsd();
-#endif
     return true;
 }
 
@@ -624,32 +436,11 @@ void beesignUpdate(timeUs_t currentTimeUs) {
             lastProbeUs = currentTimeUs;
             bsGetVtxState();
         }
-#ifdef USE_OSD_BEESIGN
-        static uint32_t beesignTaskCounter = 0;
-        static uint32_t beesignSendNextCounterPoint = 0;
-        static uint32_t beesignSendLineNextCounterPoint = 0;
-        static uint8_t sendScreenLine = 0;
-        // static uint32_t beesignClearShadowBufferPoint = 60;
-        if (beesignTaskCounter >= beesignSendNextCounterPoint) {
-            beesignSendNextCounterPoint += beesignSendCmd() / 8 + 2;       // send command and get next send time
-        }
-#else
         while (serialRxBytesWaiting(beesignSerialPort) > 0) {
             const uint8_t ch = serialRead(beesignSerialPort);
             bsReceiveFrame(ch);
         }
         beesignSendCmd();
-#endif
-        // send every line to prevent data loss
-#ifdef USE_OSD_BEESIGN
-        if (beesignTaskCounter >= beesignSendLineNextCounterPoint) {
-            beesignSendLineNextCounterPoint += 15;       // send command and get next send time
-            bsSetDisplayContentOneFrame(sendScreenLine * BEESIGN_CHARS_PER_LINE, &bsScreenBuffer[BEESIGN_CHARS_PER_LINE * sendScreenLine], BEESIGN_CHARS_PER_LINE);
-            sendScreenLine++;
-            if (sendScreenLine >= BEESIGN_LINES_PER_SCREEN) sendScreenLine = 0;
-        }
-        beesignTaskCounter++;
-#endif
     }
 }
 
