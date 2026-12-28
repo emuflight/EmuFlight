@@ -69,6 +69,38 @@ TEST(VtxRtc6705SoftSpiNoPinTest, PowerIndexZeroAppliesLowestLevelWhenDisarmed)
     EXPECT_EQ(1, device->powerIndex);
 }
 
+TEST(VtxRtc6705SoftSpiNoPinTest, RepeatedRequestForTheLowestLevelWritesOnce)
+{
+    vtxDevice_t *device = freshDevice();
+
+    vtxCommonSetPowerByIndex(device, 0);
+    EXPECT_EQ(1, rfPowerCount);
+    EXPECT_EQ(1, device->powerIndex);
+
+    // The shared loop asks again while the stored setting stays 0: no further register write, disarmed or armed.
+    vtxCommonSetPowerByIndex(device, 0);
+    vtxSettingsConfigMutable()->lowPowerDisarm = 1;
+    armingFlags = ARMED;
+    vtxCommonSetPowerByIndex(device, 0);
+    EXPECT_EQ(1, rfPowerCount);
+}
+
+TEST(VtxRtc6705SoftSpiNoPinTest, IndexAtThePowerCountAppliesTheHighestLevelOnce)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 1);
+    rfPowerCount = 0;
+
+    // A setting stored before the range was enforced (target default 3) applies the highest level.
+    vtxCommonSetPowerByIndex(device, VTX_RTC6705_POWER_COUNT);
+    EXPECT_EQ(1, rfPowerCount);
+    EXPECT_EQ(VTX_RTC6705_POWER_COUNT - 1, lastRFPower);
+    EXPECT_EQ(VTX_RTC6705_POWER_COUNT - 1, device->powerIndex);
+
+    vtxCommonSetPowerByIndex(device, VTX_RTC6705_POWER_COUNT);
+    EXPECT_EQ(1, rfPowerCount);
+}
+
 extern "C" {
 uint8_t armingFlags;
 vtxSettingsConfig_t vtxSettingsConfig_System;

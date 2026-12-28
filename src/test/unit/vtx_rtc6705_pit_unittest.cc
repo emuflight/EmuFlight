@@ -252,19 +252,34 @@ TEST(VtxRtc6705PitTest, NewPowerStoredWithPitOffApplies)
     EXPECT_EQ(2, device->powerIndex);
 }
 
-TEST(VtxRtc6705PitTest, PowerIndexAtThePowerCountIsRejected)
+TEST(VtxRtc6705PitTest, PowerIndexAtThePowerCountAppliesTheHighestLevel)
 {
     vtxDevice_t *device = freshDevice();
-    vtxCommonSetPowerByIndex(device, 2);
+    vtxCommonSetPowerByIndex(device, 1);
     vtxCommonSetPitMode(device, 1);
     enableCount = 0;
 
-    // MSP can store power 3; the common setter passes it on because it accepts the count itself.
+    // A target default or an old setting of 3 (the count itself) must not leave the chip off: pit exit applies the highest level.
     storedPower = VTX_RTC6705_POWER_COUNT;
     vtxCommonSetPitMode(device, 0);
 
-    EXPECT_EQ(2, device->powerIndex);
-    EXPECT_EQ(2, lastRFPower);
+    EXPECT_EQ(VTX_RTC6705_POWER_COUNT - 1, device->powerIndex);
+    EXPECT_EQ(VTX_RTC6705_POWER_COUNT - 1, lastRFPower);
+    EXPECT_EQ(1, enableCount);
+}
+
+TEST(VtxRtc6705PitTest, PowerIndexAtThePowerCountPowersTheChipOnAtTheHighestLevel)
+{
+    vtxDevice_t *device = freshDevice();
+    vtxCommonSetPowerByIndex(device, 0);
+    enableCount = 0;
+
+    // Target default 3 after a config reset: the chip starts off and must come on.
+    vtxCommonSetPowerByIndex(device, VTX_RTC6705_POWER_COUNT);
+
+    EXPECT_EQ(1, enableCount);
+    EXPECT_EQ(VTX_RTC6705_POWER_COUNT - 1, device->powerIndex);
+    EXPECT_EQ(VTX_RTC6705_POWER_COUNT - 1, lastRFPower);
 }
 
 TEST(VtxRtc6705PitTest, PowerOnIsIgnoredAndPowerOffAppliesWhileArmed)
