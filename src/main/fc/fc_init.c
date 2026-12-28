@@ -571,12 +571,6 @@ void init(void) {
 #if defined(USE_OSD)
     //The OSD need to be initialised after GYRO to avoid GYRO initialisation failure on some targets
     if (feature(FEATURE_OSD)) {
-#if defined(USE_OSD_BEESIGN)
-        // If there is a beesign for the OSD then use it
-        if (!osdDisplayPort) {
-            osdDisplayPort = beesignDisplayPortInit(vcdProfile());
-        }
-#endif
 #if defined(USE_HDZERO_OSD)
         if (!osdDisplayPort) {
             osdDisplayPort = hdzeroOsdDisplayPortInit();
