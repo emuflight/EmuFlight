@@ -815,7 +815,7 @@ static bool osdDrawSingleElement(uint8_t item) {
         osdFormatPID(buff, "YAW", &currentPidProfile->pid[PID_YAW]);
         break;
     case OSD_POWER:
-        tfp_sprintf(buff, "%4dW", getAmperage() * getBatteryVoltage() / 10000);
+        tfp_sprintf(buff, "%4dW", (int32_t)((int64_t)getAmperage() * getBatteryVoltage() / 10000));
         break;
     case OSD_PIDRATE_PROFILE:
         tfp_sprintf(buff, "%d-%d", getCurrentPidProfileIndex() + 1, getCurrentControlRateProfileIndex() + 1);

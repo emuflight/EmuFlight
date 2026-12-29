@@ -317,7 +317,7 @@ int32_t getSensorValue(uint8_t sensor) {
         return getMAhDrawn();
         break;
     case EX_POWER:
-        return (getBatteryVoltageLatest() * getAmperageLatest() / 1000);
+        return (int32_t)((int64_t)getBatteryVoltageLatest() * getAmperageLatest() / 1000);
         break;
     case EX_ROLL_ANGLE:
         return attitude.values.roll;
