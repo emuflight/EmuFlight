@@ -180,6 +180,24 @@ TEST(TelemetryCrsfTest, TestBattery)
     EXPECT_EQ(crfsCrc(frame, frameLen), frame[11]);
 }
 
+TEST(TelemetryCrsfTest, TestBatteryCellVoltage)
+{
+    uint8_t frame[CRSF_FRAME_SIZE_MAX];
+    telemetryConfigMutable()->report_cell_voltage = true;
+
+    // 3.45V pack over the 3-cell stub is 1.15V per cell: half up to 1.2V, in 0.1V units
+    testBatteryVoltage = 345;
+    getCrsfFrame(frame, CRSF_FRAMETYPE_BATTERY_SENSOR);
+    EXPECT_EQ(12, frame[3] << 8 | frame[4]);
+
+    // 3.44V is 1.146V per cell, rounded down to 1.1V
+    testBatteryVoltage = 344;
+    getCrsfFrame(frame, CRSF_FRAMETYPE_BATTERY_SENSOR);
+    EXPECT_EQ(11, frame[3] << 8 | frame[4]);
+
+    telemetryConfigMutable()->report_cell_voltage = false;
+}
+
 TEST(TelemetryCrsfTest, TestAttitude)
 {
     uint8_t frame[CRSF_FRAME_SIZE_MAX];

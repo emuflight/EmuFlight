@@ -186,7 +186,8 @@ static void setIbusSensorType(ibusAddress_t address) {
 static uint16_t getVoltage() {
     uint16_t voltage = getBatteryVoltage();
     if (telemetryConfig()->report_cell_voltage) {
-        voltage /= getBatteryCellCount();
+        const uint8_t cellCount = getBatteryCellCount();
+        voltage = cellCount ? voltage / cellCount : 0;
     }
     return voltage;
 }

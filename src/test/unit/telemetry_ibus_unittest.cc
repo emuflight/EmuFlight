@@ -477,6 +477,16 @@ TEST_F(IbusTelemteryProtocolUnitTest, Test_IbusRespondToGetMeasurementVbattCellV
     checkResponseToCommand("\x04\xA1\x5a\xff", 4, "\x06\xA1\x64\x00\xf4\xFe", 6);
 }
 
+TEST_F(IbusTelemteryProtocolUnitTest, Test_IbusRespondToGetMeasurementVbattCellVoltageNoCells)
+{
+    telemetryConfigMutable()->report_cell_voltage = true;
+
+    //No pack detected: the cell count is 0, so we respond with 0 volts and do not divide by zero
+    testBatteryCellCount = 0;
+    testBatteryVoltage = 300;
+    checkResponseToCommand("\x04\xA1\x5a\xff", 4, "\x06\xA1\x00\x00\x58\xFF", 6);
+}
+
 TEST_F(IbusTelemteryProtocolUnitTest, Test_IbusRespondToGetMeasurementVbattPackVoltage)
 {
     telemetryConfigMutable()->report_cell_voltage = false;
