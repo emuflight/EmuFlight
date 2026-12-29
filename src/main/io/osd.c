@@ -243,13 +243,6 @@ static int osdGetBatteryAverageCellVoltage(void) {
     return getBatteryAverageCellVoltage();
 }
 
-/**
- * Converts a 0.01V reading to 0.1V steps with rounding, for one-decimal display.
- */
-static int osdCentiVoltsToDeci(int centiVolts) {
-    return (centiVolts + 5) / 10;
-}
-
 static char osdGetBatterySymbol(int cellVoltage) {
     if (getBatteryState() == BATTERY_CRITICAL) {
         return SYM_MAIN_BATT; // FIXME: currently the BAT- symbol, ideally replace with a battery with exclamation mark
@@ -1463,22 +1456,20 @@ static void osdShowStats(uint16_t endBatteryVoltage) {
         osdDisplayStatisticLabel(top++, "MAX DISTANCE", buff);
     }
     if (osdStatGetState(OSD_STAT_MIN_BATTERY)) {
-        const int minVoltage = osdCentiVoltsToDeci(stats.min_voltage);
-        tfp_sprintf(buff, "%d.%1d%c", minVoltage / 10, minVoltage % 10, SYM_VOLT);
+        tfp_sprintf(buff, "%d.%02d%c", stats.min_voltage / 100, stats.min_voltage % 100, SYM_VOLT);
         osdDisplayStatisticLabel(top++, osdConfig()->stat_show_cell_value? "MIN CELL" : "MIN BATTERY", buff);
     }
     if (osdStatGetState(OSD_STAT_END_BATTERY)) {
-        const int endVoltage = osdCentiVoltsToDeci(endBatteryVoltage);
-        tfp_sprintf(buff, "%d.%1d%c", endVoltage / 10, endVoltage % 10, SYM_VOLT);
+        tfp_sprintf(buff, "%d.%02d%c", endBatteryVoltage / 100, endBatteryVoltage % 100, SYM_VOLT);
         osdDisplayStatisticLabel(top++, osdConfig()->stat_show_cell_value ? "END CELL" : "END BATTERY", buff);
     }
     if (osdStatGetState(OSD_STAT_BATTERY)) {
         if(osdConfig()->stat_show_cell_value){
-            const int cellVoltage = osdCentiVoltsToDeci(getBatteryAverageCellVoltage());
-            tfp_sprintf(buff, "%d.%1d%c", cellVoltage / 10, cellVoltage % 10, SYM_VOLT);
+            const uint16_t cellVoltage = getBatteryAverageCellVoltage();
+            tfp_sprintf(buff, "%d.%02d%c", cellVoltage / 100, cellVoltage % 100, SYM_VOLT);
         }
         else {
-            tfp_sprintf(buff, "%d.%1d%c", getLegacyBatteryVoltage() / 10, getLegacyBatteryVoltage() % 10, SYM_VOLT);
+            tfp_sprintf(buff, "%d.%02d%c", getBatteryVoltage() / 100, getBatteryVoltage() % 100, SYM_VOLT);
         }
         osdDisplayStatisticLabel(top++, osdConfig()->stat_show_cell_value ? "BATT (CELL)" : "BATTERY", buff);
     }
