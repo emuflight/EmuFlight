@@ -168,7 +168,7 @@ void EXTIEnable(IO_t io, bool enable) {
         *imrReg |= extiLine;
     } else {
         *imrReg &= ~extiLine;
-        // An edge latched while the line was masked must not fire on the next enable.
+        // Drop any edge still pending: it must not fire on the next enable.
 #if defined(STM32H7)
         EXTI->PR1 = extiLine;
 #else
