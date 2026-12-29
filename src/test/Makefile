@@ -871,6 +871,25 @@ else
 msp_reboot_unittest_LDFLAGS := -Wl,--gc-sections
 endif
 
+msp_vbat_unittest_SRC := \
+        $(USER_DIR)/fc/runtime_config.c \
+        $(USER_DIR)/common/time.c \
+        $(USER_DIR)/common/printf.c \
+        $(USER_DIR)/common/typeconversion.c \
+        $(USER_DIR)/common/streambuf.c \
+        $(USER_DIR)/common/maths.c \
+        $(TEST_DIR)/msp_reboot_test_support.c
+
+# Compile the whole MSP translation unit, keep only the vbat helper.
+msp_vbat_unittest_CFLAGS := -ffunction-sections -fdata-sections
+msp_vbat_unittest_DEFINES := \
+        USE_RTC_TIME
+ifdef MACOSX
+msp_vbat_unittest_LDFLAGS := -Wl,-dead_strip
+else
+msp_vbat_unittest_LDFLAGS := -Wl,--gc-sections
+endif
+
 osd_unittest_SRC := \
 		$(USER_DIR)/io/osd.c \
 		$(USER_DIR)/common/typeconversion.c \

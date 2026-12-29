@@ -261,6 +261,12 @@ extern "C" {
     uint16_t getBatteryVoltage(void) {
         return testBatteryVoltage;
     }
+    uint16_t getLegacyBatteryVoltage(void) {
+        return (testBatteryVoltage + 5) / 10;
+    }
+    uint16_t getBatteryAverageCellVoltage(void) {
+        return testBatteryVoltage;
+    }
     bool isAmperageConfigured(void) { return true; }
     int32_t getAmperage(void) {
         return testAmperage;

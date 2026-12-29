@@ -129,7 +129,6 @@ uint16_t    mAh Drawn
 #define FRAME_HEADER_FOOTER_LEN 4
 
 // Shared test constants for battery telemetry conversion
-constexpr int kVoltScale = 10;  // 0.1V → 0.01V
 constexpr int kMahScale = 10;   // 0.1mAh → 1mAh
 
 
@@ -153,7 +152,7 @@ TEST(TelemetryGhstTest, DISABLED_TestBattery)
     ASSERT_TRUE(ghstRxInit(rxConfig(), &rxRuntimeState));
 
     // Initialize with battery config enabled
-    testBatteryVoltage = 0; // 0.1V units
+    testBatteryVoltage = 0; // 0.01V units
     testAmperage = 0;
     testmAhDrawn = 0;
     
@@ -179,7 +178,7 @@ TEST(TelemetryGhstTest, DISABLED_TestBattery)
     EXPECT_EQ(0, usedMah);
 
     // Update battery values and test again
-    testBatteryVoltage = 124; // 12.4V (units are 0.1V)
+    testBatteryVoltage = 1240; // 12.40V (units are 0.01V)
     testAmperage = 2960; // 29.60A (units are 0.01A)
     testmAhDrawn = 1234;
 
@@ -192,7 +191,7 @@ TEST(TelemetryGhstTest, DISABLED_TestBattery)
 
     // Validate updated values with explicit unit conversion
     voltage = (uint16_t)telemetryBuf[4] << 8 | telemetryBuf[3]; // volts * 100 (little-endian)
-    EXPECT_EQ(testBatteryVoltage * kVoltScale, voltage);
+    EXPECT_EQ(testBatteryVoltage, voltage);
     current = (uint16_t)telemetryBuf[6] << 8 | telemetryBuf[5]; // amps * 100 (little-endian)
     EXPECT_EQ(testAmperage, current);
     usedMah = ((uint32_t)telemetryBuf[9] << 16) | ((uint32_t)telemetryBuf[8] << 8) | (uint32_t)telemetryBuf[7]; // mAh (LE)
@@ -218,7 +217,7 @@ TEST(TelemetryGhstTest, DISABLED_TestBatteryCellVoltage)
     rxRuntimeConfig_t rxRuntimeState;
     ASSERT_TRUE(ghstRxInit(rxConfig(), &rxRuntimeState));
 
-    testBatteryVoltage = 124; // 12.4V (units are 0.1V)
+    testBatteryVoltage = 1240; // 12.40V (units are 0.01V)
     testBatteryCellVoltage = 413; // 4.13V (units are 0.01V)
     testBatteryCellCount = 3;
     testAmperage = 2960; // 29.60A (units are 0.01A)

@@ -81,7 +81,7 @@ typedef struct controlRateConfig_s {
     uint8_t throttle_limit_type;            // Sets the throttle limiting type - off, scale or clip
     uint8_t throttle_limit_percent;         // Sets the maximum pilot commanded throttle limit
     uint8_t vbat_comp_type;                 // Sets the type of battery compensation: off, boost, limit or both
-    uint8_t vbat_comp_ref;                  // Sets the voltage reference to calculate the battery compensation
+    uint16_t vbat_comp_ref;                 // Sets the per-cell voltage reference to calculate the battery compensation, in 0.01V units
 } controlRateConfig_t;
 
 PG_DECLARE_ARRAY(controlRateConfig_t, CONTROL_RATE_PROFILE_COUNT, controlRateProfiles);

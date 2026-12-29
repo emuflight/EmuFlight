@@ -465,15 +465,15 @@ TEST_F(IbusTelemteryProtocolUnitTest, Test_IbusRespondToGetMeasurementVbattCellV
     telemetryConfigMutable()->report_cell_voltage = true;
 
     //Given ibus command: Sensor at address 1, please send your measurement
-    //then we respond with: I'm reading 0.1 volts
+    //then we respond with: I'm reading 1.00 volts (0.01V units)
     testBatteryCellCount =3;
-    testBatteryVoltage = 30;
+    testBatteryVoltage = 300;
     checkResponseToCommand("\x04\xA1\x5a\xff", 4, "\x06\xA1\x64\x00\xf4\xFe", 6);
 
     //Given ibus command: Sensor at address 1, please send your measurement
-    //then we respond with: I'm reading 0.1 volts
+    //then we respond with: I'm reading 1.00 volts (0.01V units)
     testBatteryCellCount =1;
-    testBatteryVoltage = 10;
+    testBatteryVoltage = 100;
     checkResponseToCommand("\x04\xA1\x5a\xff", 4, "\x06\xA1\x64\x00\xf4\xFe", 6);
 }
 
@@ -482,15 +482,15 @@ TEST_F(IbusTelemteryProtocolUnitTest, Test_IbusRespondToGetMeasurementVbattPackV
     telemetryConfigMutable()->report_cell_voltage = false;
 
     //Given ibus command: Sensor at address 1, please send your measurement
-    //then we respond with: I'm reading 0.1 volts
+    //then we respond with: I'm reading 1.00 volts (0.01V units)
     testBatteryCellCount =3;
-    testBatteryVoltage = 10;
+    testBatteryVoltage = 100;
     checkResponseToCommand("\x04\xA1\x5a\xff", 4, "\x06\xA1\x64\x00\xf4\xFe", 6);
 
     //Given ibus command: Sensor at address 1, please send your measurement
-    //then we respond with: I'm reading 0.1 volts
+    //then we respond with: I'm reading 1.00 volts (0.01V units)
     testBatteryCellCount =1;
-    testBatteryVoltage = 10;
+    testBatteryVoltage = 100;
     checkResponseToCommand("\x04\xA1\x5a\xff", 4, "\x06\xA1\x64\x00\xf4\xFe", 6);
 }
 
@@ -576,9 +576,9 @@ TEST_F(IbusTelemteryProtocolUnitTestDaisyChained, Test_IbusRespondToSensorTypeQu
 TEST_F(IbusTelemteryProtocolUnitTestDaisyChained, Test_IbusRespondToGetMeasurementsBaseThree)
 {
     //Given ibus command: Sensor at address 3, please send your measurement
-    //then we respond with: I'm reading 0.1 volts
+    //then we respond with: I'm reading 1.00 volts (0.01V units)
     testBatteryCellCount = 1;
-    testBatteryVoltage = 10;
+    testBatteryVoltage = 100;
     checkResponseToCommand("\x04\xA3\x58\xff", 4, "\x06\xA3\x64\x00\xf2\xfe", 6);
 
     //Given ibus command: Sensor at address 4, please send your measurement

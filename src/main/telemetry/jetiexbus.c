@@ -305,7 +305,7 @@ void createExTelemetryTextMessage(uint8_t *exMessage, uint8_t messageID, const e
 int32_t getSensorValue(uint8_t sensor) {
     switch(sensor) {
     case EX_VOLTAGE:
-        return getBatteryVoltageLatest();
+        return (getBatteryVoltageLatest() + 5) / 10;
         break;
     case EX_CURRENT:
         return getAmperageLatest();
@@ -317,7 +317,7 @@ int32_t getSensorValue(uint8_t sensor) {
         return getMAhDrawn();
         break;
     case EX_POWER:
-        return (getBatteryVoltageLatest() * getAmperageLatest() / 100);
+        return (getBatteryVoltageLatest() * getAmperageLatest() / 1000);
         break;
     case EX_ROLL_ANGLE:
         return attitude.values.roll;

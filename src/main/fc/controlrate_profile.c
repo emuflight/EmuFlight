@@ -36,7 +36,7 @@
 
 controlRateConfig_t *currentControlRateProfile;
 
-PG_REGISTER_ARRAY_WITH_RESET_FN(controlRateConfig_t, CONTROL_RATE_PROFILE_COUNT, controlRateProfiles, PG_CONTROL_RATE_PROFILES, 2);
+PG_REGISTER_ARRAY_WITH_RESET_FN(controlRateConfig_t, CONTROL_RATE_PROFILE_COUNT, controlRateProfiles, PG_CONTROL_RATE_PROFILES, 3);
 
 void pgResetFn_controlRateProfiles(controlRateConfig_t *controlRateConfig) {
     for (int i = 0; i < CONTROL_RATE_PROFILE_COUNT; i++) {
@@ -63,7 +63,7 @@ void pgResetFn_controlRateProfiles(controlRateConfig_t *controlRateConfig) {
         .throttle_limit_type = THROTTLE_LIMIT_TYPE_OFF,
         .throttle_limit_percent = 100,
         .vbat_comp_type = VBAT_COMP_TYPE_OFF,
-        .vbat_comp_ref = 37,
+        .vbat_comp_ref = 370,
         .addRollToYawRc = 0,
         .addYawToRollRc = 0,
         .rollPitchMagExpo = 0,

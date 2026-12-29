@@ -37,3 +37,8 @@ mspResult_e testMspSetRtc(uint8_t *payload, int length)
     sbufInit(&src, payload, payload + length);
     return mspSetRtc(&src);
 }
+
+uint16_t testMspVbatFromLegacy(uint16_t stored, uint8_t legacy)
+{
+    return mspVbatFromLegacy(stored, legacy);
+}

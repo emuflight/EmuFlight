@@ -344,9 +344,9 @@ static void sendVoltageCells(void) {
         *  c: Cell number (starting at 0)
         *
         * The actual value sent for cell voltage has resolution of 0.002 volts
-        * Since vbat has resolution of 0.1 volts it has to be multiplied by 50
+        * Since vbat has resolution of 0.01 volts it has to be multiplied by 5
         */
-        cellVoltage = ((uint32_t)getBatteryVoltage() * 100 + cellCount) / (cellCount * 2);
+        cellVoltage = ((uint32_t)getBatteryVoltage() * 10 + cellCount) / (cellCount * 2);
     } else {
         currentCell = 0;
     }
@@ -364,7 +364,7 @@ static void sendVoltageCells(void) {
  * Send voltage with ID_VOLTAGE_AMP
  */
 static void sendVoltageAmp(void) {
-    uint16_t voltage = getBatteryVoltage();
+    uint16_t voltage = getLegacyBatteryVoltage();
     const uint8_t cellCount = getBatteryCellCount();
     if (telemetryConfig()->frsky_vfas_precision == FRSKY_VFAS_PRECISION_HIGH) {
         // Use new ID 0x39 to send voltage directly in 0.1 volts resolution

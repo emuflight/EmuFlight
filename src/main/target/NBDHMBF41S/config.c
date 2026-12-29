@@ -86,8 +86,8 @@ void targetConfiguration(void)
 
 
     batteryConfigMutable()->batteryCapacity = 250;
-    batteryConfigMutable()->vbatmincellvoltage = 28;
-    batteryConfigMutable()->vbatwarningcellvoltage = 32;
+    batteryConfigMutable()->vbatmincellvoltage = 280;
+    batteryConfigMutable()->vbatwarningcellvoltage = 320;
 
     imuConfigMutable()->small_angle = 180;
 
@@ -136,10 +136,10 @@ void targetConfiguration(void)
     motorConfigMutable()->motorPoleCount = 12;
     motorConfigMutable()->dev.motorPwmProtocol = PWM_TYPE_DSHOT600;
     batteryConfigMutable()->batteryCapacity = 300;
-    batteryConfigMutable()->vbatmaxcellvoltage = 45;
-    batteryConfigMutable()->vbatfullcellvoltage = 42;
-    batteryConfigMutable()->vbatmincellvoltage = 29;
-    batteryConfigMutable()->vbatwarningcellvoltage = 32;
+    batteryConfigMutable()->vbatmaxcellvoltage = 450;
+    batteryConfigMutable()->vbatfullcellvoltage = 420;
+    batteryConfigMutable()->vbatmincellvoltage = 290;
+    batteryConfigMutable()->vbatwarningcellvoltage = 320;
     voltageSensorADCConfigMutable(0)->vbatscale = 110;
     mixerConfigMutable()->yaw_motors_reversed = false;
     mixerConfigMutable()->crashflip_motor_percent = 0;

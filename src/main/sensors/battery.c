@@ -57,7 +57,7 @@
  *
  */
 
-#define VBAT_STABLE_MAX_DELTA 2 // 0.2V in 0.1V steps
+#define VBAT_STABLE_MAX_DELTA 20 // 0.2V in 0.01V steps
 #define LVC_AFFECT_TIME 10000000 //10 secs for the LVC to slowly kick in
 
 // Battery monitoring stuff
@@ -89,14 +89,14 @@ static batteryState_e consumptionState;
 #define DEFAULT_VOLTAGE_METER_SOURCE VOLTAGE_METER_NONE
 #endif
 
-PG_REGISTER_WITH_RESET_TEMPLATE(batteryConfig_t, batteryConfig, PG_BATTERY_CONFIG, 3);
+PG_REGISTER_WITH_RESET_TEMPLATE(batteryConfig_t, batteryConfig, PG_BATTERY_CONFIG, 4);
 
 PG_RESET_TEMPLATE(batteryConfig_t, batteryConfig,
                   // voltage
-                  .vbatmaxcellvoltage = 43,
-                  .vbatmincellvoltage = 33,
-                  .vbatwarningcellvoltage = 35,
-                  .vbatnotpresentcellvoltage = 30, //A cell below 3 will be ignored
+                  .vbatmaxcellvoltage = 430,
+                  .vbatmincellvoltage = 330,
+                  .vbatwarningcellvoltage = 350,
+                  .vbatnotpresentcellvoltage = 300, //A cell below 3 will be ignored
                   .voltageMeterSource = DEFAULT_VOLTAGE_METER_SOURCE,
                   .lvcPercentage = 100, //Off by default at 100%
 
@@ -111,9 +111,9 @@ PG_RESET_TEMPLATE(batteryConfig_t, batteryConfig,
                   .useVBatAlerts = true,
                   .useConsumptionAlerts = false,
                   .consumptionWarningPercentage = 10,
-                  .vbathysteresis = 1,
+                  .vbathysteresis = 10,
 
-                  .vbatfullcellvoltage = 41,
+                  .vbatfullcellvoltage = 410,
 
                   .vbatLpfPeriod = 35,
                   .ibatLpfPeriod = 10,
@@ -458,6 +458,10 @@ bool isBatteryVoltageConfigured(void) {
 
 uint16_t getBatteryVoltage(void) {
     return voltageMeter.filtered;
+}
+
+uint16_t getLegacyBatteryVoltage(void) {
+    return (voltageMeter.filtered + 5) / 10;
 }
 
 uint16_t getBatteryVoltageLatest(void) {

@@ -3654,7 +3654,7 @@ static void cliStatus(char *cmdline) {
         cliPrintLinef("Current Time: %s", buf);
     }
 #endif
-    cliPrintLinef("Voltage: %d * 0.1V (%dS battery - %s)", getBatteryVoltage(), getBatteryCellCount(), getBatteryStateString());
+    cliPrintLinef("Voltage: %d * 0.01V (%dS battery - %s)", getBatteryVoltage(), getBatteryCellCount(), getBatteryStateString());
     cliPrintf("CPU Clock=%dMHz", (SystemCoreClock / 1000000));
 #ifdef USE_ADC_INTERNAL
     uint16_t vrefintMv = getVrefMv();
