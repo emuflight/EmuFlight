@@ -140,7 +140,8 @@ static uint16_t spiScaleDivisorForApb(const SPI_TypeDef *instance, uint16_t divi
     if (instance == SPI2 || instance == SPI3) {
         RCC_ClocksTypeDef clocks;
         RCC_GetClocksFreq(&clocks);
-        const uint32_t ratio = (SystemCoreClock / 2) / clocks.PCLK1_Frequency;
+        // Live HCLK: SystemCoreClock stays stale when HSE start fails, giving a non-power-of-two ratio.
+        const uint32_t ratio = (clocks.HCLK_Frequency / 2) / clocks.PCLK1_Frequency;
         if (ratio > 1) {
             divisor /= ratio;
         }
