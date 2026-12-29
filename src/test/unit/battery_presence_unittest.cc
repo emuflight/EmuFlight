@@ -189,6 +189,8 @@ TEST_F(BatteryPresenceTest, AverageCellVoltageIsZeroWithoutCells)
     EXPECT_EQ(0, getBatteryAverageCellVoltage());
 }
 
+static_assert(VBAT_DETECT_CELL_VOLTAGE_MIN == 0 && VBAT_DETECT_CELL_VOLTAGE_MAX == 2000, "detect range");
+
 // With no capacity set, the percentage comes from the pack voltage: 4 * 3.30V is 0%, 4 * 4.30V is 100%.
 TEST_F(BatteryPresenceTest, VoltagePercentageStaysInRangeBelowMinimum)
 {

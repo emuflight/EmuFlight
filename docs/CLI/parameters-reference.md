@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-28 | Commit: `6e677e2bf` | Firmware: `0.5.0` | MSP: `1.55.5`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-29 | Commit: `267797058` | Firmware: `0.5.0` | MSP: `1.55.5`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -309,7 +309,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `vbat_hysteresis` | uint8 | master | `0` – `250` |
 | `current_meter` | uint8 | master | `NONE`, `ADC`, `VIRTUAL`, `ESC`, `MSP` |
 | `battery_meter` | uint8 | master | `NONE`, `ADC`, `ESC` |
-| `vbat_detect_cell_voltage` | uint16 | master | `100` – `500` |
+| `vbat_detect_cell_voltage` | uint16 | master | `0` – `2000` |
 | `use_vbat_alerts` | uint8 | master | `OFF`, `ON` |
 | `use_cbat_alerts` | uint8 | master | `OFF`, `ON` |
 | `cbat_alert_percent` | uint8 | master | `0` – `100` |
