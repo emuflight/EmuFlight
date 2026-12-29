@@ -168,7 +168,7 @@ void bsReceiveFrame(uint8_t ch) {
         receiveBuffer[idx++] = ch;
         break;
     case BS_STATE_LEN:
-        if (ch <= BEESIGN_PL_MAX_LEN) {
+        if (ch > 0 && ch <= BEESIGN_PL_MAX_LEN) {
             state = BS_STATE_PAYLOAD;
             len = ch;
             receiveBuffer[idx++] = ch;
