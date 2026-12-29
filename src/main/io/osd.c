@@ -571,12 +571,7 @@ static bool osdDrawSingleElement(uint8_t item) {
     }
     case OSD_MAIN_BATT_VOLTAGE:
         buff[0] = osdGetBatterySymbol(osdGetBatteryAverageCellVoltage());
-        // two decimals below 10 V, one decimal from 10 V
-        if (getBatteryVoltage() < 1000) {
-            tfp_sprintf(buff + 1, "%d.%02d%c", getBatteryVoltage() / 100, getBatteryVoltage() % 100, SYM_VOLT);
-        } else {
-            tfp_sprintf(buff + 1, "%2d.%1d%c", getLegacyBatteryVoltage() / 10, getLegacyBatteryVoltage() % 10, SYM_VOLT);
-        }
+        tfp_sprintf(buff + 1, "%d.%02d%c", getBatteryVoltage() / 100, getBatteryVoltage() % 100, SYM_VOLT);
         break;
     case OSD_CURRENT_DRAW: {
         const int32_t amperage = getAmperage();
