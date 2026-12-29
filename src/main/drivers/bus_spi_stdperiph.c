@@ -133,18 +133,22 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
 
 #define SPI_DMA_THRESHOLD 8
 
-// spiCalculateDivider() assumes a base clock of SystemCoreClock / 2. SPI2 and SPI3 sit on APB1, which runs at
-// HCLK / 4 on F405 and similar parts (half the base) but at HCLK / 2 on F401 and F411 (equal to the base).
-static uint16_t spiScaleDivisorForApb(const SPI_TypeDef *instance, uint16_t divisor)
+#define SPI_DIVISOR_MAX 256U // largest SPI_CR1 BR prescaler
+
+// spiCalculateDivider() assumes a base clock of HCLK / 2; rescale for the bus the instance really sits on.
+// APB1 (SPI2, SPI3) is HCLK / 4 on F405 and similar parts; APB1 is HCLK / 2 and APB2 is HCLK on F401 and F411.
+static uint16_t spiScaleDivisorForBus(const SPI_TypeDef *instance, uint16_t divisor)
 {
-    if (instance == SPI2 || instance == SPI3) {
-        RCC_ClocksTypeDef clocks;
-        RCC_GetClocksFreq(&clocks);
-        // Live HCLK: SystemCoreClock stays stale when HSE start fails, giving a non-power-of-two ratio.
-        const uint32_t ratio = (clocks.HCLK_Frequency / 2) / clocks.PCLK1_Frequency;
-        if (ratio > 1) {
-            divisor /= ratio;
-        }
+    RCC_ClocksTypeDef clocks;
+    RCC_GetClocksFreq(&clocks);
+    // Live HCLK: SystemCoreClock stays stale when HSE start fails, giving a non-power-of-two ratio.
+    const uint32_t baseClock = clocks.HCLK_Frequency / 2;
+    const uint32_t busClock = (instance == SPI2 || instance == SPI3) ? clocks.PCLK1_Frequency : clocks.PCLK2_Frequency;
+    if (busClock > baseClock) {
+        const uint32_t scaled = (uint32_t)divisor * (busClock / baseClock);
+        divisor = (scaled > SPI_DIVISOR_MAX) ? SPI_DIVISOR_MAX : (uint16_t)scaled;
+    } else if (busClock < baseClock) {
+        divisor /= baseClock / busClock;
     }
     return divisor;
 }
@@ -167,7 +171,7 @@ FAST_CODE void spiSequenceStart(const extDevice_t *dev)
     if (dev->busType_u.spi.speed != bus->busType_u.spi.speed) {
 #define BR_BITS ((BIT(5) | BIT(4) | BIT(3)))
         uint16_t divisor = dev->busType_u.spi.speed;
-        divisor = spiScaleDivisorForApb(instance, divisor);
+        divisor = spiScaleDivisorForBus(instance, divisor);
         // BF parity: constrain after halving — divisor=1 after /=2 gives prescaler 256
         // via ffs(-1)<<3, causing SPI at ~164kHz which overruns spiTransfer timeout (1000 iters).
         divisor = (divisor < 2) ? 2 : divisor;
@@ -414,7 +418,7 @@ void spiInternalStopDMA(const extDevice_t *dev)
 void spiSetDivisor(SPI_TypeDef *instance, uint16_t divisor) {
 #define BR_BITS ((BIT(5) | BIT(4) | BIT(3)))
     const uint16_t requestedDivisor = divisor;
-    divisor = spiScaleDivisorForApb(instance, divisor);
+    divisor = spiScaleDivisorForBus(instance, divisor);
     divisor = (divisor < 2) ? 2 : divisor;
     SPI_Cmd(instance, DISABLE);
     const uint16_t tempRegister = (instance->CR1 & ~BR_BITS);
