@@ -1700,7 +1700,7 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
                 currentControlRateProfile->throttle_limit_percent = sbufReadU8(src);
             }
             if (sbufBytesRemaining(src) >= 4) {
-                currentControlRateProfile->vbat_comp_type = sbufReadU8(src);
+                currentControlRateProfile->vbat_comp_type = constrain(sbufReadU8(src), 0, VBAT_COMP_TYPE_COUNT - 1);
                 currentControlRateProfile->vbat_comp_ref = mspVbatFromLegacy(currentControlRateProfile->vbat_comp_ref, sbufReadU8(src));
                 sbufReadU8(src);
                 sbufReadU8(src);
@@ -2529,9 +2529,9 @@ mspResult_e mspCommonProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, s
         uint16_t vbatMin = mspVbatFromLegacy(batteryConfig()->vbatmincellvoltage, sbufReadU8(src));         // vbatlevel_warn1 in MWC2.3 GUI
         uint16_t vbatMax = mspVbatFromLegacy(batteryConfig()->vbatmaxcellvoltage, sbufReadU8(src));         // vbatlevel_warn2 in MWC2.3 GUI
         uint16_t vbatWarn = mspVbatFromLegacy(batteryConfig()->vbatwarningcellvoltage, sbufReadU8(src));    // vbatlevel when buzzer starts to alert
-        batteryConfigMutable()->batteryCapacity = sbufReadU16(src);
-        batteryConfigMutable()->voltageMeterSource = sbufReadU8(src);
-        batteryConfigMutable()->currentMeterSource = sbufReadU8(src);
+        batteryConfigMutable()->batteryCapacity = constrain(sbufReadU16(src), BATTERY_CAPACITY_MIN, BATTERY_CAPACITY_MAX);
+        batteryConfigMutable()->voltageMeterSource = constrain(sbufReadU8(src), 0, VOLTAGE_METER_COUNT - 1);
+        batteryConfigMutable()->currentMeterSource = constrain(sbufReadU8(src), 0, CURRENT_METER_COUNT - 1);
         if (sbufBytesRemaining(src) >= 6) {
             vbatMin = sbufReadU16(src);
             vbatMax = sbufReadU16(src);
