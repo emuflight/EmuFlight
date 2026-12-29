@@ -62,6 +62,7 @@ extern "C" {
 
 extern "C" {
     void addGPSCoordinates(HOTT_GPS_MSG_t *hottGPSMessage, int32_t latitude, int32_t longitude);
+    void hottPrepareEAMResponse(HOTT_EAM_MSG_t *hottEAMMessage);
 }
 // See http://en.wikipedia.org/wiki/Geographic_coordinate_conversion
 
@@ -138,6 +139,23 @@ TEST(TelemetryHottTest, UpdateGPSCoordinates3)
     EXPECT_EQ(hottGPSMessage->pos_EW, 0);
     EXPECT_EQ((int16_t)(hottGPSMessage->pos_EW_dm_H << 8 | hottGPSMessage->pos_EW_dm_L), 9039);
     EXPECT_EQ((int16_t)(hottGPSMessage->pos_EW_sec_H << 8 | hottGPSMessage->pos_EW_sec_L), 9999);
+}
+
+// The EAM main voltage stays in 0.1V steps while the battery value is in 0.01V.
+TEST(TelemetryHottTest, EamVoltageIsInTenthsOfAVolt)
+{
+    HOTT_EAM_MSG_t eamMessage = {};
+
+    const uint16_t packVoltageRoundsUp = 1685;
+    testBatteryVoltage = packVoltageRoundsUp;
+    hottPrepareEAMResponse(&eamMessage);
+    EXPECT_EQ(169, static_cast<uint16_t>((static_cast<uint16_t>(eamMessage.main_voltage_H) << 8) | eamMessage.main_voltage_L));
+    EXPECT_EQ(169, static_cast<uint16_t>((static_cast<uint16_t>(eamMessage.batt1_voltage_H) << 8) | eamMessage.batt1_voltage_L));
+
+    const uint16_t packVoltageRoundsDown = 1684;
+    testBatteryVoltage = packVoltageRoundsDown;
+    hottPrepareEAMResponse(&eamMessage);
+    EXPECT_EQ(168, static_cast<uint16_t>((static_cast<uint16_t>(eamMessage.main_voltage_H) << 8) | eamMessage.main_voltage_L));
 }
 
 /*
