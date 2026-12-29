@@ -473,7 +473,7 @@ uint8_t getBatteryCellCount(void) {
 }
 
 uint16_t getBatteryAverageCellVoltage(void) {
-    return voltageMeter.filtered / batteryCellCount;
+    return batteryCellCount ? voltageMeter.filtered / batteryCellCount : 0;
 }
 
 bool isAmperageConfigured(void) {

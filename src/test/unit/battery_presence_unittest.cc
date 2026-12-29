@@ -177,6 +177,18 @@ TEST_F(BatteryPresenceTest, DefaultsAreInHundredthsOfAVolt)
     EXPECT_EQ(10, defaults.vbathysteresis); // 0.1V, as before the unit change
 }
 
+// No cell count (pack absent): the average is 0, not a division by zero.
+TEST_F(BatteryPresenceTest, AverageCellVoltageIsZeroWithoutCells)
+{
+    bypassFilter = true;
+    run(2000, 0);
+    ASSERT_EQ(0, getBatteryCellCount());
+    EXPECT_EQ(0, getBatteryAverageCellVoltage());
+    run(1000, 500);
+    ASSERT_EQ(0, getBatteryCellCount());
+    EXPECT_EQ(0, getBatteryAverageCellVoltage());
+}
+
 // Boundaries: x.x4 rounds down, x.x5 rounds up.
 TEST_F(BatteryPresenceTest, LegacyVoltageRoundsToTenthsOfAVolt)
 {

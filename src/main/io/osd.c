@@ -240,7 +240,7 @@ static char osdGetMetersToSelectedUnitSymbol(void) {
  * Gets average battery cell voltage in 0.01V units.
  */
 static int osdGetBatteryAverageCellVoltage(void) {
-    return getBatteryVoltage() / getBatteryCellCount();
+    return getBatteryAverageCellVoltage();
 }
 
 /**
