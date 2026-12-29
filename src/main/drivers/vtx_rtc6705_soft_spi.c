@@ -25,6 +25,8 @@
 
 #if defined(USE_VTX_RTC6705) && defined(USE_VTX_RTC6705_SOFTSPI)
 
+#include "common/maths.h"
+
 #include "drivers/bus_spi.h"
 #include "drivers/bus_spi_impl.h"
 #include "drivers/io.h"
@@ -40,6 +42,7 @@
 #define PA_BS_MASK                  0x0007
 
 #define PA_CONTROL_DEFAULT          0x4FBD
+#define PA_CONTROL_LOW              ((PA_CONTROL_DEFAULT | PD_Q5G_MASK) & (~(PA5G_PW_MASK | PA5G_BS_MASK)))
 
 #define RTC6705_SPICLK_ON     IOHi(rtc6705ClkPin)
 #define RTC6705_SPICLK_OFF    IOLo(rtc6705ClkPin)
@@ -78,6 +81,24 @@ static IO_t vtxPowerPin     = IO_NONE;
 #define DISABLE_VTX_POWER()         IOHi(vtxPowerPin)
 #endif
 
+#if ENABLE_RTC6705_DYNAMIC_POWER_CTRL
+#define RTC6705_EX_POWER_PIN_COUNT  2
+
+static IO_t exPowerPin[RTC6705_EX_POWER_PIN_COUNT] = { IO_NONE, IO_NONE };
+
+typedef struct rtc6705PowerLevel_s {
+    uint8_t pins;   // bit i drives exPowerPin[i]
+    uint16_t reg;   // register 0x07 data
+} rtc6705PowerLevel_t;
+
+// index = power index = external power code
+static const rtc6705PowerLevel_t rtc6705PowerLevels[VTX_RTC6705_POWER_COUNT] = {
+    { 0,      PA_CONTROL_LOW },
+    { 1 << 0, PA_CONTROL_LOW },
+    { 1 << 1, PA_CONTROL_DEFAULT },
+};
+#endif
+
 static IO_t rtc6705DataPin = IO_NONE;
 static IO_t rtc6705CsnPin = IO_NONE;
 static IO_t rtc6705ClkPin = IO_NONE;
@@ -88,6 +109,16 @@ void rtc6705IOInit(void) {
     IOInit(vtxPowerPin, OWNER_VTX, 0);
     DISABLE_VTX_POWER();
     IOConfigGPIO(vtxPowerPin, IOCFG_OUT_OD);
+#endif
+#if ENABLE_RTC6705_DYNAMIC_POWER_CTRL
+    // Both pins low at init selects code 00, the lowest power.
+    static const ioTag_t exPowerTag[RTC6705_EX_POWER_PIN_COUNT] = { IO_TAG(RTC6705_EX_POWER_1_PIN), IO_TAG(RTC6705_EX_POWER_2_PIN) };
+    for (unsigned i = 0; i < RTC6705_EX_POWER_PIN_COUNT; i++) {
+        exPowerPin[i] = IOGetByTag(exPowerTag[i]);
+        IOInit(exPowerPin[i], OWNER_VTX, i + 1);
+        IOLo(exPowerPin[i]);
+        IOConfigGPIO(exPowerPin[i], IOCFG_OUT_PP);
+    }
 #endif
     rtc6705DataPin = IOGetByTag(IO_TAG(RTC6705_SPI_MOSI_PIN));
     rtc6705CsnPin  = IOGetByTag(IO_TAG(RTC6705_CS_PIN));
@@ -152,8 +183,26 @@ void rtc6705SetFrequency(uint16_t channel_freq) {
 }
 
 void rtc6705SetRFPower(uint8_t rf_power) {
+    rf_power = constrain(rf_power, VTX_RTC6705_MIN_POWER, VTX_RTC6705_POWER_COUNT - 1);
+#if ENABLE_RTC6705_DYNAMIC_POWER_CTRL
+    const rtc6705PowerLevel_t *level = &rtc6705PowerLevels[rf_power];
+    // Clear the outgoing pins first so a level change never passes through code 11.
+    for (unsigned i = 0; i < RTC6705_EX_POWER_PIN_COUNT; i++) {
+        if (!(level->pins & (1 << i))) {
+            IOWrite(exPowerPin[i], false);
+        }
+    }
+    for (unsigned i = 0; i < RTC6705_EX_POWER_PIN_COUNT; i++) {
+        if (level->pins & (1 << i)) {
+            IOWrite(exPowerPin[i], true);
+        }
+    }
+    const uint32_t data = level->reg;
+#else
+    const uint32_t data = rf_power > 1 ? PA_CONTROL_DEFAULT : PA_CONTROL_LOW;
+#endif
     DISABLE_HW_SPI();
-    rtc6705_write_register(7, (rf_power > 1 ? PA_CONTROL_DEFAULT : (PA_CONTROL_DEFAULT | PD_Q5G_MASK) & (~(PA5G_PW_MASK | PA5G_BS_MASK))));
+    rtc6705_write_register(7, data);
     ENABLE_HW_SPI();
 }
 
