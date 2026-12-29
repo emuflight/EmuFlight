@@ -227,7 +227,7 @@ void simulateFlight(void)
     rssi = 512;
     gpsSol.groundSpeed = 800;
     GPS_distanceToHome = 50;
-    simulationBatteryVoltage = 1470;
+    simulationBatteryVoltage = 1473;
     simulationAltitude = 150;
     simulationTime += 1e6;
     osdRefresh(simulationTime);
@@ -235,7 +235,7 @@ void simulateFlight(void)
     rssi = 256;
     gpsSol.groundSpeed = 200;
     GPS_distanceToHome = 100;
-    simulationBatteryVoltage = 1520;
+    simulationBatteryVoltage = 1523;
     simulationAltitude = 200;
     simulationTime += 1e6;
     osdRefresh(simulationTime);
@@ -394,8 +394,8 @@ TEST(OsdTest, TestStatsImperial)
     displayPortTestBufferSubstring(2, row++, "LAST ARM          : 00:03");
     displayPortTestBufferSubstring(2, row++, "MAX SPEED         : 17");
     displayPortTestBufferSubstring(2, row++, "MAX DISTANCE      : 328%c", SYM_FT);
-    displayPortTestBufferSubstring(2, row++, "MIN BATTERY       : 14.70%c", SYM_VOLT);
-    displayPortTestBufferSubstring(2, row++, "END BATTERY       : 15.20%c", SYM_VOLT);
+    displayPortTestBufferSubstring(2, row++, "MIN BATTERY       : 14.73%c", SYM_VOLT);
+    displayPortTestBufferSubstring(2, row++, "END BATTERY       : 15.23%c", SYM_VOLT);
     displayPortTestBufferSubstring(2, row++, "MIN RSSI          : 25%%");
     displayPortTestBufferSubstring(2, row++, "MAX ALTITUDE      : 6.5%c", SYM_FT);
 }
@@ -444,8 +444,8 @@ TEST(OsdTest, TestStatsMetric)
     displayPortTestBufferSubstring(2, row++, "LAST ARM          : 00:03");
     displayPortTestBufferSubstring(2, row++, "MAX SPEED         : 28");
     displayPortTestBufferSubstring(2, row++, "MAX DISTANCE      : 100%c", SYM_M);
-    displayPortTestBufferSubstring(2, row++, "MIN BATTERY       : 14.70%c", SYM_VOLT);
-    displayPortTestBufferSubstring(2, row++, "END BATTERY       : 15.20%c", SYM_VOLT);
+    displayPortTestBufferSubstring(2, row++, "MIN BATTERY       : 14.73%c", SYM_VOLT);
+    displayPortTestBufferSubstring(2, row++, "END BATTERY       : 15.23%c", SYM_VOLT);
     displayPortTestBufferSubstring(2, row++, "MIN RSSI          : 25%%");
     displayPortTestBufferSubstring(2, row++, "MAX ALTITUDE      : 2.0%c", SYM_M);
 }
