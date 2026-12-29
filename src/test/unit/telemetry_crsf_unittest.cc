@@ -184,6 +184,8 @@ TEST(TelemetryCrsfTest, TestBattery)
 TEST(TelemetryCrsfTest, TestBatteryCellVoltage)
 {
     uint8_t frame[CRSF_FRAME_SIZE_MAX] = {};
+    testAmperage = 0;
+    testmAhDrawn = 0;
     telemetryConfigMutable()->report_cell_voltage = true;
 
     // 3.45V pack over the 3-cell stub is 1.15V per cell: half up to 1.2V, in 0.1V units
