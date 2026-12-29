@@ -2494,8 +2494,8 @@ mspResult_e mspCommonProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, s
         }
         if (voltageSensorADCIndex < MAX_VOLTAGE_SENSOR_ADC) {
             voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatscale = sbufReadU8(src);
-            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivval = sbufReadU8(src);
-            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivmultiplier = sbufReadU8(src);
+            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivval = constrain(sbufReadU8(src), VBAT_DIVIDER_MIN, VBAT_DIVIDER_MAX);
+            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivmultiplier = constrain(sbufReadU8(src), VBAT_MULTIPLIER_MIN, VBAT_MULTIPLIER_MAX);
         } else {
             // if we had any other types of voltage sensor to configure, this is where we'd do it.
             sbufReadU8(src);
