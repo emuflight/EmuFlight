@@ -393,11 +393,6 @@ static bool blackboxLoggedAnyFrames;
  */
 static uint16_t vbatReference;
 
-// Logs keep 0.1V units so existing decoders read the same scale.
-static uint16_t blackboxCentiVoltsToDeci(uint16_t centiVolts) {
-    return (centiVolts + 5) / 10;
-}
-
 static blackboxGpsState_t gpsHistory;
 static blackboxSlowState_t slowHistory;
 
@@ -872,7 +867,7 @@ static void blackboxStart(void) {
     blackboxHistory[0] = &blackboxHistoryRing[0];
     blackboxHistory[1] = &blackboxHistoryRing[1];
     blackboxHistory[2] = &blackboxHistoryRing[2];
-    vbatReference = blackboxCentiVoltsToDeci(getBatteryVoltageLatest());
+    vbatReference = getBatteryVoltageLatest();
     //No need to clear the content of blackboxHistoryRing since our first frame will be an intra which overwrites it
     /*
      * We use conditional tests to decide whether or not certain fields should be logged. Since our headers
@@ -1026,7 +1021,7 @@ static void loadMainState(timeUs_t currentTimeUs) {
     for (int i = 0; i < motorCount; i++) {
         blackboxCurrent->motor[i] = motor[i];
     }
-    blackboxCurrent->vbatLatest = blackboxCentiVoltsToDeci(getBatteryVoltageLatest());
+    blackboxCurrent->vbatLatest = getBatteryVoltageLatest();
     blackboxCurrent->amperageLatest = getAmperageLatest();
 #ifdef USE_BARO
     blackboxCurrent->BaroAlt = baro.BaroAlt;
@@ -1203,9 +1198,9 @@ static bool blackboxWriteSysinfo(void) {
             xmitState.headerIndex += 2; // Skip the next two vbat fields too
         }
         );
-        BLACKBOX_PRINT_HEADER_LINE("vbatcellvoltage", "%u,%u,%u",           blackboxCentiVoltsToDeci(batteryConfig()->vbatmincellvoltage),
-                                   blackboxCentiVoltsToDeci(batteryConfig()->vbatwarningcellvoltage),
-                                   blackboxCentiVoltsToDeci(batteryConfig()->vbatmaxcellvoltage));
+        BLACKBOX_PRINT_HEADER_LINE("vbatcellvoltage", "%u,%u,%u",           batteryConfig()->vbatmincellvoltage,
+                                   batteryConfig()->vbatwarningcellvoltage,
+                                   batteryConfig()->vbatmaxcellvoltage);
         BLACKBOX_PRINT_HEADER_LINE("vbatref", "%u",                         vbatReference);
         BLACKBOX_PRINT_HEADER_LINE_CUSTOM(
         if (batteryConfig()->currentMeterSource == CURRENT_METER_ADC) {
