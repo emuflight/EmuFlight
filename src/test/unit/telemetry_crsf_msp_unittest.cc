@@ -265,7 +265,7 @@ extern "C" {
         return (testBatteryVoltage + 5) / 10;
     }
     uint16_t getBatteryAverageCellVoltage(void) {
-        return testBatteryVoltage;
+        return testBatteryVoltage / 3; // matches the 3-cell getBatteryCellCount stub
     }
     bool isAmperageConfigured(void) { return true; }
     int32_t getAmperage(void) {

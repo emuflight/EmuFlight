@@ -345,7 +345,7 @@ uint16_t getLegacyBatteryVoltage(void) {
 }
 
 uint16_t getBatteryAverageCellVoltage(void) {
-    return testBatteryVoltage;
+    return testBatteryVoltage / 3; // matches the 3-cell getBatteryCellCount stub
 }
 
 batteryState_e getBatteryState(void) {
