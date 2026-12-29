@@ -80,6 +80,9 @@ extern "C" {
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
 
+static const uint16_t centivoltsPerDecivolt = 10; // 0.01 V per 0.1 V step
+static const uint16_t decivoltRoundingOffset = 5;     // half a step, rounds to nearest
+
 uint8_t crfsCrc(uint8_t *frame, int frameLen)
 {
     uint8_t crc = 0;
@@ -364,7 +367,7 @@ uint16_t getBatteryVoltage(void) {
 }
 
 uint16_t getLegacyBatteryVoltage(void) {
-    return (testBatteryVoltage + 5) / 10;
+    return (testBatteryVoltage + decivoltRoundingOffset) / centivoltsPerDecivolt;
 }
 
 uint16_t getBatteryAverageCellVoltage(void) {

@@ -37,7 +37,7 @@ extern "C" {
 
 uint16_t testMspVbatFromLegacy(uint16_t stored, uint8_t legacy);
 
-static uint32_t testMillis;
+static uint32_t testMillis = 0;
 uint32_t millis(void) { return testMillis; }
 bool isSerialTransmitBufferEmpty(const serialPort_t *) { return true; }
 void serialWrite(serialPort_t *, uint8_t) {}

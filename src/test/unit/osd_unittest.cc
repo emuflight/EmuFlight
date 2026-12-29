@@ -103,6 +103,9 @@ uint32_t simulationFeatureFlags = FEATURE_GPS;
 #include "unittest_displayport.h"
 #include "gtest/gtest.h"
 
+static const uint16_t centivoltsPerDecivolt = 10; // 0.01 V per 0.1 V step
+static const uint16_t decivoltRoundingOffset = 5;     // half a step, rounds to nearest
+
 void setDefualtSimulationState()
 {
     rssi = 1024;
@@ -1094,7 +1097,7 @@ extern "C" {
     }
 
     uint16_t getLegacyBatteryVoltage() {
-        return (simulationBatteryVoltage + 5) / 10;
+        return (simulationBatteryVoltage + decivoltRoundingOffset) / centivoltsPerDecivolt;
     }
 
     uint16_t getBatteryAverageCellVoltage() {
