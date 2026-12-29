@@ -189,6 +189,38 @@ TEST_F(BatteryPresenceTest, AverageCellVoltageIsZeroWithoutCells)
     EXPECT_EQ(0, getBatteryAverageCellVoltage());
 }
 
+// With no capacity set, the percentage comes from the pack voltage: 4 * 3.30V is 0%, 4 * 4.30V is 100%.
+TEST_F(BatteryPresenceTest, VoltagePercentageStaysInRangeBelowMinimum)
+{
+    batteryConfigMutable()->batteryCapacity = 0;
+    bypassFilter = true;
+    run(2000, 0);
+    run(3000, 1680);
+    ASSERT_EQ(4, getBatteryCellCount());
+    const struct { uint16_t centiVolt; uint8_t percent; } cases[] = {
+        { 1319, 0 }, { 1320, 0 }, { 1321, 0 }, { 1520, 50 }, { 1719, 99 }, { 1720, 100 }, { 1800, 100 },
+    };
+    for (const auto &c : cases) {
+        run(1000, c.centiVolt);
+        EXPECT_EQ(c.percent, calculateBatteryPercentageRemaining()) << c.centiVolt;
+    }
+}
+
+// Equal limits must not divide by zero: at or below the limit is 0%, above it is 100%.
+TEST_F(BatteryPresenceTest, VoltagePercentageWithEqualLimitsDoesNotDivideByZero)
+{
+    batteryConfigMutable()->batteryCapacity = 0;
+    bypassFilter = true;
+    run(2000, 0);
+    run(3000, 1680);
+    ASSERT_EQ(4, getBatteryCellCount());
+    batteryConfigMutable()->vbatmaxcellvoltage = batteryConfig()->vbatmincellvoltage;
+    run(1000, 1321);
+    EXPECT_EQ(100, calculateBatteryPercentageRemaining());
+    run(1000, 1320);
+    EXPECT_EQ(0, calculateBatteryPercentageRemaining());
+}
+
 // Boundaries: x.x4 rounds down, x.x5 rounds up.
 TEST_F(BatteryPresenceTest, LegacyVoltageRoundsToTenthsOfAVolt)
 {
