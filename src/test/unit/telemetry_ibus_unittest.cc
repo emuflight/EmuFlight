@@ -482,8 +482,9 @@ TEST_F(IbusTelemteryProtocolUnitTest, Test_IbusRespondToGetMeasurementVbattCellV
     telemetryConfigMutable()->report_cell_voltage = true;
 
     //No pack detected: the cell count is 0, so we respond with 0 volts and do not divide by zero
+    const uint16_t nonZeroPackVoltage = 300; // a zero reading would pass without the guard
     testBatteryCellCount = 0;
-    testBatteryVoltage = 300;
+    testBatteryVoltage = nonZeroPackVoltage;
     checkResponseToCommand("\x04\xA1\x5a\xff", 4, "\x06\xA1\x00\x00\x58\xFF", 6);
 }
 
