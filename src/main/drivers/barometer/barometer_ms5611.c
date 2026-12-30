@@ -30,6 +30,7 @@
 #include "barometer.h"
 #include "barometer_ms5611.h"
 
+#include "drivers/bus.h"
 #include "drivers/bus_i2c.h"
 #include "drivers/bus_i2c_busdev.h"
 #include "drivers/bus_spi.h"
@@ -48,22 +49,28 @@
 #define CMD_ADC_4096            0x08 // ADC OSR=4096
 #define CMD_PROM_RD             0xA0 // Prom read command
 #define PROM_NB                 8
+#define MS5611_DATA_FRAME_SIZE  3
+#define MS5611_MAX_SPI_CLK_HZ   10000000
 
 static void ms5611_reset(extDevice_t *dev);
 static uint16_t ms5611_prom(extDevice_t *dev, int8_t coef_num);
 STATIC_UNIT_TESTED int8_t ms5611_crc(uint16_t *prom);
-static uint32_t ms5611_read_adc(extDevice_t *dev);
-static bool ms5611_read_done(baroDev_t *baro);
 static bool ms5611_start_ut(baroDev_t *baro);
-static bool ms5611_get_ut(baroDev_t *baro);
+STATIC_UNIT_TESTED bool ms5611_read_ut(baroDev_t *baro);
+STATIC_UNIT_TESTED bool ms5611_get_ut(baroDev_t *baro);
 static bool ms5611_start_up(baroDev_t *baro);
-static bool ms5611_get_up(baroDev_t *baro);
+STATIC_UNIT_TESTED bool ms5611_read_up(baroDev_t *baro);
+STATIC_UNIT_TESTED bool ms5611_get_up(baroDev_t *baro);
 STATIC_UNIT_TESTED void ms5611_calculate(int32_t *pressure, int32_t *temperature);
 
 STATIC_UNIT_TESTED uint32_t ms5611_ut;  // static result of temperature measurement
 STATIC_UNIT_TESTED uint32_t ms5611_up;  // static result of pressure measurement
 STATIC_UNIT_TESTED uint16_t ms5611_c[PROM_NB];  // on-chip ROM
 static uint8_t ms5611_osr = CMD_ADC_4096;
+static DMA_DATA_ZERO_INIT uint8_t sensor_data[MS5611_DATA_FRAME_SIZE];
+// a conversion result is valid only after its read completed without a bus error
+STATIC_UNIT_TESTED bool ms5611UtValid;
+STATIC_UNIT_TESTED bool ms5611UpValid;
 
 void ms5611BusInit(extDevice_t *dev) {
 #ifdef USE_BARO_SPI_MS5611
@@ -71,7 +78,7 @@ void ms5611BusInit(extDevice_t *dev) {
         IOHi(dev->busType_u.spi.csnPin); // Disable
         IOInit(dev->busType_u.spi.csnPin, OWNER_BARO_CS, 0);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-        spiSetClkDivisor(dev, SPI_CLOCK_STANDARD); // XXX
+        spiSetClkDivisor(dev, spiCalculateDivider(MS5611_MAX_SPI_CLK_HZ));
     }
 #else
     UNUSED(dev);
@@ -100,7 +107,7 @@ bool ms5611Detect(baroDev_t *baro) {
         dev->busType_u.i2c.address = MS5611_I2C_ADDR;
         defaultAddressApplied = true;
     }
-    if (!busReadRegisterBuffer(dev, CMD_PROM_RD, &sig, 1) || sig == 0xFF) {
+    if (!busRawReadRegisterBuffer(dev, CMD_PROM_RD, &sig, 1) || sig == 0xFF) {
         goto fail;
     }
     ms5611_reset(dev);
@@ -115,12 +122,14 @@ bool ms5611Detect(baroDev_t *baro) {
     baro->ut_delay = 10000;
     baro->up_delay = 10000;
     baro->start_ut = ms5611_start_ut;
-    baro->read_ut = ms5611_read_done;
+    baro->read_ut = ms5611_read_ut;
     baro->get_ut = ms5611_get_ut;
     baro->start_up = ms5611_start_up;
-    baro->read_up = ms5611_read_done;
+    baro->read_up = ms5611_read_up;
     baro->get_up = ms5611_get_up;
     baro->calculate = ms5611_calculate;
+    ms5611UtValid = false;
+    ms5611UpValid = false;
     return true;
 fail:
     ;
@@ -132,13 +141,13 @@ fail:
 }
 
 static void ms5611_reset(extDevice_t *dev) {
-    busWriteRegister(dev, CMD_RESET, 1);
+    busRawWriteRegister(dev, CMD_RESET, 1);
     delayMicroseconds(2800);
 }
 
 static uint16_t ms5611_prom(extDevice_t *dev, int8_t coef_num) {
     uint8_t rxbuf[2] = { 0, 0 };
-    busReadRegisterBuffer(dev, CMD_PROM_RD + coef_num * 2, rxbuf, 2); // send PROM READ command
+    busRawReadRegisterBuffer(dev, CMD_PROM_RD + coef_num * 2, rxbuf, 2); // send PROM READ command
     return rxbuf[0] << 8 | rxbuf[1];
 }
 
@@ -168,39 +177,71 @@ STATIC_UNIT_TESTED int8_t ms5611_crc(uint16_t *prom) {
     return -1;
 }
 
-static uint32_t ms5611_read_adc(extDevice_t *dev) {
-    uint8_t rxbuf[3];
-    busReadRegisterBuffer(dev, CMD_ADC_READ, rxbuf, 3); // read ADC
-    return (rxbuf[0] << 16) | (rxbuf[1] << 8) | rxbuf[2];
-}
-
-// the bus calls are synchronous: nothing is pending when the state machine reads
-static bool ms5611_read_done(baroDev_t *baro) {
-    UNUSED(baro);
-    return true;
-}
-
 static bool ms5611_start_ut(baroDev_t *baro) {
-    busWriteRegister(&baro->dev, CMD_ADC_CONV + CMD_ADC_D2 + ms5611_osr, 1); // D2 (temperature) conversion start!
-    return true;
+    return busRawWriteRegisterStart(&baro->dev, CMD_ADC_CONV + CMD_ADC_D2 + ms5611_osr, 1); // D2 (temperature) conversion start!
 }
 
-static bool ms5611_get_ut(baroDev_t *baro) {
-    ms5611_ut = ms5611_read_adc(&baro->dev);
+STATIC_UNIT_TESTED bool ms5611_read_ut(baroDev_t *baro) {
+    if (busBusy(&baro->dev, NULL)) {
+        return false;
+    }
+    const bool started = busRawReadRegisterBufferStart(&baro->dev, CMD_ADC_READ, sensor_data, MS5611_DATA_FRAME_SIZE); // read ADC
+    if (started) {
+        ms5611UtValid = false;
+    }
+    return started;
+}
+
+STATIC_UNIT_TESTED bool ms5611_get_ut(baroDev_t *baro) {
+    bool error = false;
+    if (busBusy(&baro->dev, &error)) {
+        return false;
+    }
+    if (error) {
+        return true;
+    }
+    ms5611_ut = sensor_data[0] << 16 | sensor_data[1] << 8 | sensor_data[2];
+    ms5611UtValid = true;
     return true;
 }
 
 static bool ms5611_start_up(baroDev_t *baro) {
-    busWriteRegister(&baro->dev, CMD_ADC_CONV + CMD_ADC_D1 + ms5611_osr, 1); // D1 (pressure) conversion start!
-    return true;
+    return busRawWriteRegisterStart(&baro->dev, CMD_ADC_CONV + CMD_ADC_D1 + ms5611_osr, 1); // D1 (pressure) conversion start!
 }
 
-static bool ms5611_get_up(baroDev_t *baro) {
-    ms5611_up = ms5611_read_adc(&baro->dev);
+STATIC_UNIT_TESTED bool ms5611_read_up(baroDev_t *baro) {
+    if (busBusy(&baro->dev, NULL)) {
+        return false;
+    }
+    const bool started = busRawReadRegisterBufferStart(&baro->dev, CMD_ADC_READ, sensor_data, MS5611_DATA_FRAME_SIZE); // read ADC
+    if (started) {
+        ms5611UpValid = false;
+    }
+    return started;
+}
+
+STATIC_UNIT_TESTED bool ms5611_get_up(baroDev_t *baro) {
+    bool error = false;
+    if (busBusy(&baro->dev, &error)) {
+        return false;
+    }
+    if (error) {
+        return true;
+    }
+    ms5611_up = sensor_data[0] << 16 | sensor_data[1] << 8 | sensor_data[2];
+    ms5611UpValid = true;
     return true;
 }
 
 STATIC_UNIT_TESTED void ms5611_calculate(int32_t *pressure, int32_t *temperature) {
+    if (!ms5611UtValid || !ms5611UpValid) {
+        // a pressure of 0 marks an invalid sample
+        if (pressure)
+            *pressure = 0;
+        if (temperature)
+            *temperature = 0;
+        return;
+    }
     uint32_t press;
     int64_t temp;
     int64_t delt;
