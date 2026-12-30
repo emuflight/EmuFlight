@@ -77,7 +77,9 @@ extern "C" {
     #include "scheduler/scheduler.h"
     #include "sensors/battery.h"
 
-    const clivalue_t valueTable[] = {};
+    const clivalue_t valueTable[] = {
+        { "bat_capacity", VAR_UINT16 | MASTER_VALUE, { .minmax = { 0, 20000 } }, PG_BATTERY_CONFIG, offsetof(batteryConfig_t, batteryCapacity) }
+    };
     const uint16_t valueTableEntryCount = ARRAYLEN(valueTable);
     const lookupTableEntry_t lookupTables[] = {};
 
@@ -1142,6 +1144,13 @@ TEST_F(CliTimerDmaTest, DiffHeadingPrecedesCommentedDefault)
     EXPECT_NO_LINE(out, "# timer");
     EXPECT_HAS(out, "\r\n# dma\r\n#dma pin C08 1\r\n");
     EXPECT_LINE(out, "dma pin C08 0");
+}
+
+TEST_F(CliTimerDmaTest, DiffMasterHeadingPrecedesDefaultAndChangedValue)
+{
+    run("set bat_capacity = 1500");
+    const std::string out = run("diff defaults");
+    EXPECT_HAS(out, "\r\n# master\r\n#set bat_capacity = 0\r\nset bat_capacity = 1500\r\n");
 }
 
 TEST_F(CliTimerDmaTest, DiffAfterTimerNoneOmitsDmaPinNone)
