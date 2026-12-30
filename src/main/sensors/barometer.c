@@ -341,6 +341,7 @@ uint32_t baroUpdate(void) {
             sleepTime = baro.dev.ut_delay;
         } else {
             // the conversion did not start: a later read would return the old result
+            baroSampleAccepted = false; // stale sum must not feed calibration
             sleepTime = failSleepTime;
         }
         break;
@@ -349,6 +350,7 @@ uint32_t baroUpdate(void) {
             state = BARO_STATE_TEMPERATURE_SAMPLE;
         } else {
             // No action was taken as the read has not completed
+            baroSampleAccepted = false; // stale sum must not feed calibration
             sleepTime = failSleepTime;
         }
         break;
@@ -357,6 +359,7 @@ uint32_t baroUpdate(void) {
             state = BARO_STATE_PRESSURE_START;
         } else {
             // No action was taken as the read has not completed
+            baroSampleAccepted = false; // stale sum must not feed calibration
             sleepTime = failSleepTime;
         }
         break;
