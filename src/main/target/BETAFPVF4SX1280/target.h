@@ -93,7 +93,6 @@
 #define RX_SPI_LED_INVERTED
 #define RX_EXPRESSLRS_SPI_RESET_PIN     PB9
 #define RX_EXPRESSLRS_SPI_BUSY_PIN      PA13
-// TIM5 has no motor or LED; its table entry below enables the timer clock
 #define RX_EXPRESSLRS_TIMER_INSTANCE    TIM5
 #define RX_SPI_DEFAULT_PROTOCOL         RX_SPI_EXPRESSLRS
 #define DEFAULT_RX_FEATURE              FEATURE_RX_SPI
@@ -136,8 +135,7 @@
     TIMER_PIN_MAP( 3, PB7 , 1,  0) /* M4 */ \
     TIMER_PIN_MAP( 4, PA8 , 1,  0) /* M5 */ \
     TIMER_PIN_MAP( 5, PA10, 1,  0) /* M6 */ \
-    TIMER_PIN_MAP( 6, PB1 , 2,  0) /* LED */ \
-    TIMER_PIN_MAP( 7, PA1 , 2, -1) /* TIM5 clock enable for the ELRS timer; PA1 stays ADC */
+    TIMER_PIN_MAP( 6, PB1 , 2,  0) /* LED */
 
 #define MOTOR1_PIN              PB8
 #define MOTOR2_PIN              PA0

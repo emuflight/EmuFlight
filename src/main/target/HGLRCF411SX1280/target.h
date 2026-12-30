@@ -29,8 +29,7 @@
     TIMER_PIN_MAP( 1, PB8 , 1,  0) \
     TIMER_PIN_MAP( 2, PA0 , 1,  0) \
     TIMER_PIN_MAP( 3, PB10, 1,  0) \
-    TIMER_PIN_MAP( 4, PB7 , 1,  0) \
-    TIMER_PIN_MAP( 5, PA1 , 2, -1) /* TIM5 clock enable for the ELRS timer */
+    TIMER_PIN_MAP( 4, PB7 , 1,  0)
 #define MOTOR1_PIN           PB8
 #define MOTOR2_PIN           PA0
 #define MOTOR3_PIN           PB10

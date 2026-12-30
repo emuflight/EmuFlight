@@ -31,8 +31,7 @@
     TIMER_PIN_MAP( 3, PB10, 1,  0) \
     TIMER_PIN_MAP( 4, PB7 , 1,  0) \
     TIMER_PIN_MAP( 5, PA8 , 1,  0) \
-    TIMER_PIN_MAP( 6, PA10, 1,  0) \
-    TIMER_PIN_MAP( 7, PA1 , 2, -1) /* TIM5 clock enable for the ELRS timer */
+    TIMER_PIN_MAP( 6, PA10, 1,  0)
 #define MOTOR1_PIN           PB8
 #define MOTOR2_PIN           PA0
 #define MOTOR3_PIN           PB10
@@ -109,8 +108,12 @@
 
 #define ACC_ICM42688P_ALIGN      CW90_DEG
 #define GYRO_ICM42688P_ALIGN     CW90_DEG
+#define ACC_ICM42605_ALIGN       CW90_DEG
+#define GYRO_ICM42605_ALIGN      CW90_DEG
 #define ICM42688P_CS_PIN         PA4
 #define ICM42688P_SPI_BUS        SPIDEV_1
+#define ICM42605_CS_PIN          PA4
+#define ICM42605_SPI_BUS         SPIDEV_1
 
 #define ACC_BMI270_ALIGN         CW90_DEG
 #define GYRO_BMI270_ALIGN        CW90_DEG
