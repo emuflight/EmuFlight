@@ -59,6 +59,12 @@ baro_bmp280_unittest_DEFINES := \
                 USE_BARO_BMP280 \
                 USE_BARO_SPI_BMP280
 
+baro_lps_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_lps.c
+
+baro_lps_unittest_DEFINES := \
+                USE_BARO_SPI_LPS
+
 baro_qmp6988_unittest_SRC := \
         $(USER_DIR)/drivers/barometer/barometer_qmp6988.c
 
