@@ -27,7 +27,13 @@ include $(ROOT)/make/system-id.mk
 
 alignsensor_unittest_SRC := \
 		$(USER_DIR)/sensors/boardalignment.c \
-		$(USER_DIR)/common/maths.c
+        $(USER_DIR)/common/maths.c \
+        $(USER_DIR)/pg/pg.c
+
+alignsensor_unittest_DEFINES := \
+        DEFAULT_ALIGN_BOARD_ROLL=180 \
+        DEFAULT_ALIGN_BOARD_PITCH=-45 \
+        DEFAULT_ALIGN_BOARD_YAW=315
 
 arming_prevention_unittest_SRC := \
 		$(USER_DIR)/fc/fc_core.c \
