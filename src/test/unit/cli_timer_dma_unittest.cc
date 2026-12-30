@@ -296,9 +296,7 @@ static const dmaChannelSpec_t tim2Ch2Specs[] = { makeSpec(1, 6, 3) };
 class CliTimerDmaTest : public ::testing::Test {
 protected:
     void SetUp() override {
-        pgResetAll();
-        // dump indexes mixerNames[mixerMode - 1]; a zeroed PG reads one slot before the table.
-        mixerConfigMutable()->mixerMode = MIXER_QUADX;
+        resetConfigs();
         fakeDmaOwner = OWNER_FREE;
         fakeDmaResourceIndex = 0;
         fakeRx.clear();
@@ -1115,11 +1113,15 @@ TEST_F(CliTimerDmaTest, DumpListsTimerAndDmaSections)
     EXPECT_LINE(out, "dma UART_TX 1 NONE");
 }
 
-TEST_F(CliTimerDmaTest, DiffOfDefaultConfigPrintsNoTimerOrDmaLine)
+TEST_F(CliTimerDmaTest, DiffOfDefaultConfigOmitsEmptySections)
 {
     const std::string out = run("diff");
-    EXPECT_HAS(out, "\r\n# timer\r\n");
-    EXPECT_HAS(out, "\r\n# dma\r\n");
+    EXPECT_LINE(out, "# version");
+    EXPECT_NO_LINE(out, "# timer");
+    EXPECT_NO_LINE(out, "# dma");
+    EXPECT_NO_LINE(out, "# mixer");
+    EXPECT_NO_LINE(out, "# master");
+    EXPECT_LINE(out, "# profile");
     EXPECT_LACKS(out, "\r\ntimer ");
     EXPECT_LACKS(out, "\r\ndma ");
 }
@@ -1128,9 +1130,18 @@ TEST_F(CliTimerDmaTest, DiffAfterTimerChangePrintsTimerAndResetDmaLine)
 {
     run("timer C08 af3");
     const std::string out = run("diff");
-    EXPECT_LINE(out, "timer C08 AF3");
-    EXPECT_LINE(out, "dma pin C08 NONE");   // default option 1 was reset by the timer change
+    EXPECT_HAS(out, "\r\n# timer\r\ntimer C08 AF3\r\n");
+    EXPECT_HAS(out, "\r\n# dma\r\ndma pin C08 NONE\r\n");
     EXPECT_NO_LINE(out, "timer A01 AF1");   // the unchanged pin stays silent
+}
+
+TEST_F(CliTimerDmaTest, DiffHeadingPrecedesCommentedDefault)
+{
+    run("dma pin C08 0");
+    const std::string out = run("diff defaults");
+    EXPECT_NO_LINE(out, "# timer");
+    EXPECT_HAS(out, "\r\n# dma\r\n#dma pin C08 1\r\n");
+    EXPECT_LINE(out, "dma pin C08 0");
 }
 
 TEST_F(CliTimerDmaTest, DiffAfterTimerNoneOmitsDmaPinNone)
@@ -1512,7 +1523,11 @@ bufWriter_t *bufWriterInit(uint8_t *, int, bufWrite_t, void *)
 }
 
 // printConfig() copies the PGs, resets the live ones to defaults, prints, then restores.
-void resetConfigs(void) { pgResetAll(); }
+void resetConfigs(void) {
+    pgResetAll();
+    // Both live settings and the defaults used by diff need a valid mixerNames index.
+    mixerConfigMutable()->mixerMode = MIXER_QUADX;
+}
 float motor_disarmed[MAX_SUPPORTED_MOTORS];
 
 uint16_t batteryWarningVoltage;

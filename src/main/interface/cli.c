@@ -327,6 +327,25 @@ static void cliPrintHashLine(const char *str) {
     cliPrintLine(str);
 }
 
+// Only cliDumpPrintLinef, cliDefaultPrintLinef and dumpPgValue emit section entries.
+// Defer a diff heading until the first one, including a commented default.
+static const char *pendingDiffSection;
+
+static void cliDumpSection(const char *heading, bool doDiff) {
+    if (doDiff) {
+        pendingDiffSection = heading;
+    } else {
+        cliPrintHashLine(heading);
+    }
+}
+
+static void cliPrintPendingSection(void) {
+    if (pendingDiffSection) {
+        cliPrintHashLine(pendingDiffSection);
+        pendingDiffSection = NULL;
+    }
+}
+
 static void cliPutp(void *p, char ch) {
     bufWriterAppend(p, ch);
 }
@@ -348,6 +367,7 @@ static void cliPrintfva(const char *format, va_list va) {
 
 static bool cliDumpPrintLinef(uint8_t dumpMask, bool equalsDefault, const char *format, ...) {
     if (!((dumpMask & DO_DIFF) && equalsDefault)) {
+        cliPrintPendingSection();
         va_list va;
         va_start(va, format);
         cliPrintfva(format, va);
@@ -365,6 +385,7 @@ static void cliWrite(uint8_t ch) {
 
 static bool cliDefaultPrintLinef(uint8_t dumpMask, bool equalsDefault, const char *format, ...) {
     if ((dumpMask & SHOW_DEFAULTS) && !equalsDefault) {
+        cliPrintPendingSection();
         cliWrite('#');
         va_list va;
         va_start(va, format);
@@ -568,6 +589,7 @@ static void dumpPgValue(const clivalue_t *value, uint8_t dumpMask) {
     const int valueOffset = getValueOffset(value);
     const bool equalsDefault = valuePtrEqualsDefault(value, pg->copy + valueOffset, pg->address + valueOffset);
     if (((dumpMask & DO_DIFF) == 0) || !equalsDefault) {
+        cliPrintPendingSection();
         if (dumpMask & SHOW_DEFAULTS && !equalsDefault) {
             cliPrintf(defaultFormat, value->name);
             printValuePointer(value, (uint8_t*)pg->address + valueOffset, false);
@@ -1748,7 +1770,9 @@ static void printServoMix(uint8_t dumpMask, const servoMixer_t *customServoMixer
                           customServoMixer.box
                          );
     }
-    cliPrintLinefeed();
+    if (!pendingDiffSection) {
+        cliPrintLinefeed();
+    }
 }
 
 static void cliServoMix(char *cmdline) {
@@ -4964,22 +4988,22 @@ static void printConfig(char *cmdline, bool doDiff) {
             cliPrint("defaults nosave");
             cliPrintLinefeed();
         }
-        cliPrintHashLine("name");
+        cliDumpSection("name", doDiff);
         printName(dumpMask, &pilotConfig_Copy);
 #ifdef USE_RESOURCE_MGMT
-        cliPrintHashLine("resources");
+        cliDumpSection("resources", doDiff);
         printResource(dumpMask);
 #ifdef USE_TIMER_MGMT
-        cliPrintHashLine("timer");
+        cliDumpSection("timer", doDiff);
         printTimer(dumpMask);
 #endif
 #ifdef CLI_DMAOPT
-        cliPrintHashLine("dma");
+        cliDumpSection("dma", doDiff);
         printDmaopt(dumpMask);
 #endif
 #endif
 #ifndef USE_QUAD_MIXER_ONLY
-        cliPrintHashLine("mixer");
+        cliDumpSection("mixer", doDiff);
         const bool equalsDefault = mixerConfig_Copy.mixerMode == mixerConfig()->mixerMode;
         const char *formatMixer = "mixer %s";
         cliDefaultPrintLinef(dumpMask, equalsDefault, formatMixer, mixerNames[mixerConfig()->mixerMode - 1]);
@@ -4987,50 +5011,51 @@ static void printConfig(char *cmdline, bool doDiff) {
         cliDumpPrintLinef(dumpMask, customMotorMixer(0)->throttle == 0.0f, "\r\nmmix reset\r\n");
         printMotorMix(dumpMask, customMotorMixer_CopyArray, customMotorMixer(0));
 #ifdef USE_SERVOS
-        cliPrintHashLine("servo");
+        cliDumpSection("servo", doDiff);
         printServo(dumpMask, servoParams_CopyArray, servoParams(0));
-        cliPrintHashLine("servo mix");
+        cliDumpSection("servo mix", doDiff);
         // print custom servo mixer if exists
         cliDumpPrintLinef(dumpMask, customServoMixers(0)->rate == 0, "smix reset\r\n");
         printServoMix(dumpMask, customServoMixers_CopyArray, customServoMixers(0));
 #endif
 #endif
-        cliPrintHashLine("feature");
+        cliDumpSection("feature", doDiff);
         printFeature(dumpMask, &featureConfig_Copy, featureConfig());
 #if defined(USE_BEEPER)
-        cliPrintHashLine("beeper");
+        cliDumpSection("beeper", doDiff);
         printBeeper(dumpMask, beeperConfig_Copy.beeper_off_flags, beeperConfig()->beeper_off_flags, "beeper", BEEPER_ALLOWED_MODES);
 #if defined(USE_DSHOT)
-        cliPrintHashLine("beacon");
+        cliDumpSection("beacon", doDiff);
         printBeeper(dumpMask, beeperConfig_Copy.dshotBeaconOffFlags, beeperConfig()->dshotBeaconOffFlags, "beacon", DSHOT_BEACON_ALLOWED_MODES);
 #endif
 #endif // USE_BEEPER
-        cliPrintHashLine("map");
+        cliDumpSection("map", doDiff);
         printMap(dumpMask, &rxConfig_Copy, rxConfig());
-        cliPrintHashLine("serial");
+        cliDumpSection("serial", doDiff);
         printSerial(dumpMask, &serialConfig_Copy, serialConfig());
 #ifdef USE_LED_STRIP
-        cliPrintHashLine("led");
+        cliDumpSection("led", doDiff);
         printLed(dumpMask, ledStripConfig_Copy.ledConfigs, ledStripConfig()->ledConfigs);
-        cliPrintHashLine("color");
+        cliDumpSection("color", doDiff);
         printColor(dumpMask, ledStripConfig_Copy.colors, ledStripConfig()->colors);
-        cliPrintHashLine("mode_color");
+        cliDumpSection("mode_color", doDiff);
         printModeColor(dumpMask, &ledStripConfig_Copy, ledStripConfig());
 #endif
-        cliPrintHashLine("aux");
+        cliDumpSection("aux", doDiff);
         printAux(dumpMask, modeActivationConditions_CopyArray, modeActivationConditions(0));
-        cliPrintHashLine("adjrange");
+        cliDumpSection("adjrange", doDiff);
         printAdjustmentRange(dumpMask, adjustmentRanges_CopyArray, adjustmentRanges(0));
-        cliPrintHashLine("rxrange");
+        cliDumpSection("rxrange", doDiff);
         printRxRange(dumpMask, rxChannelRangeConfigs_CopyArray, rxChannelRangeConfigs(0));
 #ifdef USE_VTX_CONTROL
-        cliPrintHashLine("vtx");
+        cliDumpSection("vtx", doDiff);
         printVtx(dumpMask, &vtxConfig_Copy, vtxConfig());
 #endif
-        cliPrintHashLine("rxfail");
+        cliDumpSection("rxfail", doDiff);
         printRxFailsafe(dumpMask, rxFailsafeChannelConfigs_CopyArray, rxFailsafeChannelConfigs(0));
-        cliPrintHashLine("master");
+        cliDumpSection("master", doDiff);
         dumpAllValues(MASTER_VALUE, dumpMask);
+        pendingDiffSection = NULL;
         if (dumpMask & DUMP_ALL) {
             for (uint32_t pidProfileIndex = 0; pidProfileIndex < PID_PROFILE_COUNT; pidProfileIndex++) {
                 cliDumpPidProfile(pidProfileIndex, dumpMask);
