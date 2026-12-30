@@ -55,7 +55,7 @@ STATIC_UNIT_TESTED bool bmp085UpValid;
 static IO_t eocIO = IO_NONE;
 static extiCallbackRec_t bmp085_extiCallbackRec;
 
-STATIC_UNIT_TESTED bool isConversionComplete = false;
+STATIC_UNIT_TESTED volatile bool isConversionComplete = false;
 STATIC_UNIT_TESTED bool isEOCConnected = false;
 static timeUs_t conversionStartUs;
 

@@ -27,7 +27,7 @@ extern "C" {
 #include "drivers/exti.h"
 
 extern bool bmp085InitDone;
-extern bool isConversionComplete;
+extern volatile bool isConversionComplete;
 extern bool isEOCConnected;
 void bmp085_extiHandler(extiCallbackRec_t *cb);
 
