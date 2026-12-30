@@ -330,8 +330,8 @@ uint32_t baroUpdate(void) {
         return sleepTime;
     }
     // The bus calls are synchronous: a false result is a failed or refused transfer (an I2C
-    // fault has already blocked until its timeout). Retry once per conversion period, never
-    // at the 1 ms state pace.
+    // fault has already blocked until its timeout), so its time stays in the task statistics.
+    // Retry once per conversion period, never at the 1 ms state pace.
     const uint32_t failSleepTime = MAX(sleepTime, (uint32_t)baro.dev.up_delay);
     switch (state) {
     default:
@@ -341,7 +341,6 @@ uint32_t baroUpdate(void) {
             sleepTime = baro.dev.ut_delay;
         } else {
             // the conversion did not start: a later read would return the old result
-            schedulerIgnoreTaskExecTime();
             sleepTime = failSleepTime;
         }
         break;
@@ -350,7 +349,6 @@ uint32_t baroUpdate(void) {
             state = BARO_STATE_TEMPERATURE_SAMPLE;
         } else {
             // No action was taken as the read has not completed
-            schedulerIgnoreTaskExecTime();
             sleepTime = failSleepTime;
         }
         break;
@@ -359,7 +357,6 @@ uint32_t baroUpdate(void) {
             state = BARO_STATE_PRESSURE_START;
         } else {
             // No action was taken as the read has not completed
-            schedulerIgnoreTaskExecTime();
             sleepTime = failSleepTime;
         }
         break;
@@ -370,7 +367,6 @@ uint32_t baroUpdate(void) {
         } else {
             // the conversion did not start: a later read would return the old result
             baroSampleAccepted = false; // stale sum must not feed calibration
-            schedulerIgnoreTaskExecTime();
             sleepTime = failSleepTime;
         }
         break;
@@ -380,7 +376,6 @@ uint32_t baroUpdate(void) {
         } else {
             // No action was taken as the read has not completed
             baroSampleAccepted = false; // stale sum must not feed calibration
-            schedulerIgnoreTaskExecTime();
             sleepTime = failSleepTime;
         }
         break;
@@ -388,7 +383,6 @@ uint32_t baroUpdate(void) {
         if (!baro.dev.get_up(&baro.dev)) {
             // No action was taken as the read has not completed
             baroSampleAccepted = false; // stale sum must not feed calibration
-            schedulerIgnoreTaskExecTime();
             sleepTime = failSleepTime;
             break;
         }

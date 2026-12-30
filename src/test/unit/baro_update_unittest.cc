@@ -37,7 +37,8 @@ void sensorsSet(uint32_t) {}
 // the EF busBusy() always returns false (synchronous bus calls)
 bool busBusy(const extDevice_t *, bool *) { return false; }
 void schedulerIgnoreTaskStateTime(void) {}
-void schedulerIgnoreTaskExecTime(void) {}
+static int ignoreExecTimeCalls;
+void schedulerIgnoreTaskExecTime(void) { ignoreExecTimeCalls++; }
 }
 
 static const uint16_t UT_DELAY_US = 10000;
@@ -57,6 +58,7 @@ static void calc(int32_t *pressure, int32_t *temperature) { calcCalls++; *pressu
 
 static void resetFakeBaro(bool combined)
 {
+    ignoreExecTimeCalls = 0;
     startUtCalls = readUtCalls = getUtCalls = startUpCalls = readUpCalls = getUpCalls = calcCalls = 0;
     startUpOk = readUpOk = getUpOk = true;
     calcPressure = 101325;
@@ -155,3 +157,54 @@ TEST(baroUpdateTest, SeparateTemperatureCycleWhenNotCombined)
     EXPECT_EQ(1000u, baroUpdate());         // TEMPERATURE_SAMPLE -> PRESSURE_START
     EXPECT_EQ(UP_DELAY_US, baroUpdate());
 }
+
+TEST(baroUpdateTest, FailedOperationsStayInTaskExecTime)
+{
+    syncToPressureStart();
+    startUpOk = false;
+    baroUpdate();                           // PRESSURE_START fails
+    startUpOk = true;
+    baroUpdate();                           // PRESSURE_START ok
+    readUpOk = false;
+    baroUpdate();                           // PRESSURE_READ fails
+    readUpOk = true;
+    baroUpdate();                           // PRESSURE_READ ok
+    getUpOk = false;
+    baroUpdate();                           // PRESSURE_SAMPLE fails
+    getUpOk = true;
+    EXPECT_EQ(0, ignoreExecTimeCalls);      // a failed synchronous transfer already took bus time
+}
+
+// Spec: a failed start, read or get leaves the sample sum stale; calibration must wait for
+// the next accepted sample.
+static void runCombinedCycle(void)
+{
+    baroUpdate();                           // PRESSURE_START
+    baroUpdate();                           // PRESSURE_READ
+    baroUpdate();                           // PRESSURE_SAMPLE
+}
+
+static void expectCalibrationWaitsForNextSample(void (*injectFailure)(void))
+{
+    syncToPressureStart();
+    barometerConfigMutable()->baro_sample_count = 1;
+    for (int i = 0; i < 4; i++) {
+        runCombinedCycle();                 // fill the history with accepted samples
+    }
+    baroSetCalibrationCycles(1);
+    injectFailure();
+    performBaroCalibrationCycle();
+    EXPECT_FALSE(isBaroCalibrationComplete());
+    resetFakeBaro(true);
+    runCombinedCycle();                     // the retry that succeeds
+    performBaroCalibrationCycle();
+    EXPECT_TRUE(isBaroCalibrationComplete());
+}
+
+static void failStart(void) { startUpOk = false; baroUpdate(); }
+static void failRead(void) { baroUpdate(); readUpOk = false; baroUpdate(); }
+static void failGet(void) { baroUpdate(); baroUpdate(); getUpOk = false; baroUpdate(); }
+
+TEST(baroUpdateTest, FailedStartPausesCalibration) { expectCalibrationWaitsForNextSample(failStart); }
+TEST(baroUpdateTest, FailedReadPausesCalibration) { expectCalibrationWaitsForNextSample(failRead); }
+TEST(baroUpdateTest, FailedGetPausesCalibration) { expectCalibrationWaitsForNextSample(failGet); }
