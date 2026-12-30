@@ -1149,6 +1149,8 @@ TEST_F(CliTimerDmaTest, DiffHeadingPrecedesCommentedDefault)
 TEST_F(CliTimerDmaTest, DiffMasterHeadingPrecedesDefaultAndChangedValue)
 {
     run("set bat_capacity = 1500");
+    const std::string plain = run("diff");
+    EXPECT_HAS(plain, "\r\n# master\r\nset bat_capacity = 1500\r\n");
     const std::string out = run("diff defaults");
     EXPECT_HAS(out, "\r\n# master\r\n#set bat_capacity = 0\r\nset bat_capacity = 1500\r\n");
 }
