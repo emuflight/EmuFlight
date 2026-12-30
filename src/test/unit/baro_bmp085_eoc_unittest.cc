@@ -48,11 +48,14 @@ static int readStartCalls = 0;
 static uint8_t chipId = BMP085_CHIP_ID_VALUE;
 static extiCallbackRec_t *registeredCallback = NULL;
 static int dummyIo = 0;
+static uint32_t nowUs = 0;
+static const uint32_t EOC_TIMEOUT_US = 54000;    // twice the pressure conversion delay
 
 extern "C" {
 
 void delay(uint32_t) {}
 void delayMicroseconds(uint32_t) {}
+uint32_t micros(void) { return nowUs; }
 IO_t IOGetByTag(ioTag_t) { return (IO_t)&dummyIo; }
 void IOInit(IO_t, resourceOwner_e, uint8_t) {}
 void IOConfigGPIO(IO_t, ioConfig_t) {}
@@ -112,6 +115,7 @@ static bool detect(void)
     registeredCallback = NULL;
     isConversionComplete = false;
     isEOCConnected = false;
+    nowUs = 0;
     memset(&baro, 0, sizeof(baro));
     memset(&bus, 0, sizeof(bus));
     bus.busType = BUS_TYPE_I2C;
@@ -173,4 +177,40 @@ TEST(baroBmp085EocTest, TestFailedDetectReleasesTheInterrupt)
     EXPECT_FALSE(detect());
     EXPECT_EQ(1, extiConfigCalls);
     EXPECT_EQ(1, extiReleaseCalls);
+}
+
+TEST(baroBmp085EocTest, TestMissingInterruptFallsBackToTheDelayMode)
+{
+    idleLevel = false;
+    convertedLevel = true;
+    chipId = BMP085_CHIP_ID_VALUE;
+    ASSERT_TRUE(detect());
+    ASSERT_TRUE(isEOCConnected);
+
+    nowUs = 1000;
+    ASSERT_TRUE(baro.start_up(&baro));
+    nowUs = 1000 + EOC_TIMEOUT_US - 1;
+    EXPECT_FALSE(baro.read_up(&baro));                      // still within the allowed wait
+    EXPECT_TRUE(isEOCConnected);
+    nowUs = 1000 + EOC_TIMEOUT_US;
+    EXPECT_TRUE(baro.read_up(&baro));                       // dead pin: the read proceeds
+    EXPECT_FALSE(isEOCConnected);
+
+    ASSERT_TRUE(baro.start_ut(&baro));                      // later conversions do not wait
+    EXPECT_TRUE(baro.read_ut(&baro));
+}
+
+TEST(baroBmp085EocTest, TestTimeoutRestartsWithEachConversion)
+{
+    idleLevel = false;
+    convertedLevel = true;
+    chipId = BMP085_CHIP_ID_VALUE;
+    ASSERT_TRUE(detect());
+    nowUs = 0;
+    ASSERT_TRUE(baro.start_ut(&baro));
+    nowUs = EOC_TIMEOUT_US - 1;
+    ASSERT_TRUE(baro.start_up(&baro));                      // new conversion, new deadline
+    nowUs = EOC_TIMEOUT_US + 1000;
+    EXPECT_FALSE(baro.read_up(&baro));
+    EXPECT_TRUE(isEOCConnected);
 }
