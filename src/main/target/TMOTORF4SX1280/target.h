@@ -75,6 +75,7 @@
 
 #define USE_EXTI
 #define USE_GYRO_EXTI
+#define USE_MPU_DATA_READY_SIGNAL
 
 #define MPU_INT_EXTI         PC15
 

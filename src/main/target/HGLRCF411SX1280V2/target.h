@@ -150,8 +150,8 @@
 #define DEFAULT_CURRENT_METER_SCALE 1175
 
 
-#define SET_PINIO1_BOX = 40
-#define SET_PINIO2_BOX = 41
+#define PINIO1_BOX 40
+#define PINIO2_BOX 41
 #define USE_PINIOBOX
 
 
