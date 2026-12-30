@@ -48,15 +48,16 @@
 #define SPI2_SDO_PIN        PD4
 
 
+#define MPU_INT_EXTI         PB11
+
 #define USE_SPI_GYRO
 #define USE_MPU_DATA_READY_SIGNAL
-#define MPU_INT_EXTI         PB11
-#define BMI160_INT_EXTI      PB11
-#define GYRO_BMI160_ALIGN    CW0_DEG
-#define ACC_BMI160_ALIGN     CW0_DEG
-#define BMI160_CS_PIN        PD0
-#define BMI160_SPI_BUS       SPIDEV_2
-#define BMI160_SPI_DIVISOR   16
+#define ACC_BMI160_ALIGN         CW0_DEG
+#define GYRO_BMI160_ALIGN        CW0_DEG
+#define BMI160_CS_PIN            J7_NSS
+#define BMI160_SPI_BUS           SPIDEV_2
+#define BMI160_INT_EXTI          PB11
+#define BMI160_SPI_DIVISOR       16
 
 #define USE_UART1
 #define UART1_RX_PIN PA10
@@ -69,3 +70,5 @@
 
 
 #define DEFAULT_RX_FEATURE     FEATURE_RX_SERIAL
+
+#define J7_NSS PD0
