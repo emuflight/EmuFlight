@@ -151,6 +151,7 @@ TEST(CLIUnittest, TestCliSet)
 
 TEST(CLIUnittest, TestCliVtx)
 {
+    pgReset(&vtxConfig_Registry);
     // check condition 6 is empty to start with
     const vtxChannelActivationCondition_t *cac6 = &vtxConfig()->vtxChannelActivationConditions[6];
     EXPECT_EQ(0, cac6->auxChannelIndex);
