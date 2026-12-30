@@ -33,6 +33,12 @@ extern int32_t qmp6988_up;
 extern int32_t qmp6988_ut;
 extern bool qmp6988SampleValid;
 
+// same layout as qmp6988_calib_param_t in the driver
+extern struct {
+    float Coe_a0, Coe_a1, Coe_a2, Coe_b00, Coe_bt1, Coe_bt2;
+    float Coe_bp1, Coe_b11, Coe_bp2, Coe_b12, Coe_b21, Coe_bp3;
+} qmp6988_cal;
+
 }
 
 #include "unittest_macros.h"
@@ -54,6 +60,9 @@ static void resetBus(void)
     const uint8_t frame[6] = {0x12, 0x34, 0x56, 0x89, 0xAB, 0xCD};
     memcpy(testFrame, frame, sizeof(frame));
     qmp6988SampleValid = false;
+    memset(&qmp6988_cal, 0, sizeof(qmp6988_cal));
+    qmp6988_up = 0;
+    qmp6988_ut = 0;
 }
 
 TEST(baroQmp6988Test, TestFrameIsParsedMsbFirstAndMarkedValid)
@@ -113,16 +122,32 @@ TEST(baroQmp6988Test, TestReadAndGetWaitWhileBusBusy)
     EXPECT_EQ(0, testReadStarts);           // no transfer started while busy
 }
 
-TEST(baroQmp6988Test, TestValidSampleIsNotForcedToZero)
+TEST(baroQmp6988Test, TestValidSampleIsCompensated)
 {
     resetBus();
     qmp6988SampleValid = true;
-    // the zeroed calibration gives pr == 0, which leaves the output untouched; an invalid
-    // sample would write 0
+    // temperature = a0 = 2560 (output 2560 / 256 = 10); pressure = b00 + bp1 * Dp
+    qmp6988_cal.Coe_a0 = 2560.0f;
+    qmp6988_cal.Coe_b00 = 100000.0f;
+    qmp6988_cal.Coe_bp1 = 1.0f;
+    qmp6988_up = 1024 * 1024 * 8 + 50;
+    qmp6988_ut = 1024 * 1024 * 8;
     int32_t pressure = 777, temperature = 888;
     qmp6988_calculate(&pressure, &temperature);
-    EXPECT_EQ(777, pressure);
-    EXPECT_EQ(888, temperature);
+    EXPECT_EQ(100050, pressure);
+    EXPECT_EQ(10, temperature);
+}
+
+TEST(baroQmp6988Test, TestSameSampleIsZeroWhenInvalid)
+{
+    resetBus();
+    qmp6988_cal.Coe_a0 = 2560.0f;
+    qmp6988_cal.Coe_b00 = 100000.0f;
+    qmp6988SampleValid = false;
+    int32_t pressure = 777, temperature = 888;
+    qmp6988_calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);
+    EXPECT_EQ(0, temperature);
 }
 
 static void detectOnI2c(bool *detected, uint8_t *addressAfter)
