@@ -3304,7 +3304,7 @@ static const char * valueSectionMask[] = {
 };
 
 static const char * valueTypeMask[] = {
-    "UINT8", "INT8", "UINT16", "INT16", "UINT32", "INT32"
+    "UINT8", "INT8", "UINT16", "INT16", "UINT32", "INT16" // INT32 reports as INT16 to keep the client type set
 };
 
 static const char * valueModeMask[] = {
