@@ -45,12 +45,12 @@ static const uint16_t UT_DELAY_US = 10000;
 static const uint16_t UP_DELAY_US = 23000;
 
 static int startUtCalls, readUtCalls, getUtCalls, startUpCalls, readUpCalls, getUpCalls, calcCalls;
-static bool startUpOk, readUpOk, getUpOk;
+static bool startUtOk, readUtOk, getUtOk, startUpOk, readUpOk, getUpOk;
 static int32_t calcPressure;
 
-static bool startUt(baroDev_t *) { startUtCalls++; return true; }
-static bool readUt(baroDev_t *) { readUtCalls++; return true; }
-static bool getUt(baroDev_t *) { getUtCalls++; return true; }
+static bool startUt(baroDev_t *) { startUtCalls++; return startUtOk; }
+static bool readUt(baroDev_t *) { readUtCalls++; return readUtOk; }
+static bool getUt(baroDev_t *) { getUtCalls++; return getUtOk; }
 static bool startUp(baroDev_t *) { startUpCalls++; return startUpOk; }
 static bool readUp(baroDev_t *) { readUpCalls++; return readUpOk; }
 static bool getUp(baroDev_t *) { getUpCalls++; return getUpOk; }
@@ -60,7 +60,7 @@ static void resetFakeBaro(bool combined)
 {
     ignoreExecTimeCalls = 0;
     startUtCalls = readUtCalls = getUtCalls = startUpCalls = readUpCalls = getUpCalls = calcCalls = 0;
-    startUpOk = readUpOk = getUpOk = true;
+    startUtOk = readUtOk = getUtOk = startUpOk = readUpOk = getUpOk = true;
     calcPressure = 101325;
     baro.dev.combined_read = combined;
     baro.dev.ut_delay = UT_DELAY_US;
@@ -208,3 +208,47 @@ static void failGet(void) { baroUpdate(); baroUpdate(); getUpOk = false; baroUpd
 TEST(baroUpdateTest, FailedStartPausesCalibration) { expectCalibrationWaitsForNextSample(failStart); }
 TEST(baroUpdateTest, FailedReadPausesCalibration) { expectCalibrationWaitsForNextSample(failRead); }
 TEST(baroUpdateTest, FailedGetPausesCalibration) { expectCalibrationWaitsForNextSample(failGet); }
+
+// The same rule holds for the temperature states of a driver without combined_read.
+static void syncToTemperatureStart(void)
+{
+    resetFakeBaro(false);
+    for (int i = 0; i < 12 && baroUpdate() != UT_DELAY_US; i++) {
+    }
+    for (int i = 0; i < 5; i++) {
+        baroUpdate();                       // TEMPERATURE_READ to PRESSURE_SAMPLE
+    }
+    resetFakeBaro(false);
+}
+
+static void runSeparateCycle(void)
+{
+    for (int i = 0; i < 6; i++) {
+        baroUpdate();                       // temperature then pressure states
+    }
+}
+
+static void expectCalibrationWaitsAfterTemperatureFailure(void (*injectFailure)(void))
+{
+    syncToTemperatureStart();
+    barometerConfigMutable()->baro_sample_count = 1;
+    for (int i = 0; i < 4; i++) {
+        runSeparateCycle();                 // fill the history with accepted samples
+    }
+    baroSetCalibrationCycles(1);
+    injectFailure();
+    performBaroCalibrationCycle();
+    EXPECT_FALSE(isBaroCalibrationComplete());
+    resetFakeBaro(false);
+    runSeparateCycle();                     // the retry that succeeds
+    performBaroCalibrationCycle();
+    EXPECT_TRUE(isBaroCalibrationComplete());
+}
+
+static void failTemperatureStart(void) { startUtOk = false; baroUpdate(); }
+static void failTemperatureRead(void) { baroUpdate(); readUtOk = false; baroUpdate(); }
+static void failTemperatureGet(void) { baroUpdate(); baroUpdate(); getUtOk = false; baroUpdate(); }
+
+TEST(baroUpdateTest, FailedTemperatureStartPausesCalibration) { expectCalibrationWaitsAfterTemperatureFailure(failTemperatureStart); }
+TEST(baroUpdateTest, FailedTemperatureReadPausesCalibration) { expectCalibrationWaitsAfterTemperatureFailure(failTemperatureRead); }
+TEST(baroUpdateTest, FailedTemperatureGetPausesCalibration) { expectCalibrationWaitsAfterTemperatureFailure(failTemperatureGet); }
