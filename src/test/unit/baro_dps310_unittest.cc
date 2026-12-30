@@ -31,12 +31,20 @@ bool baroDPS310Detect(baroDev_t *baro);
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
 
-static bool busyResult, busyError, startOk;
-static int startCalls;
-static uint8_t frame[6];
+static const uint8_t DPS310_REG_ID = 0x0D;
+static const uint8_t DPS310_REG_COEF = 0x10;
+static const uint8_t DPS310_PRODUCT_ID = 0x10;
+static const unsigned DATA_FRAME_SIZE = 6;
+static const unsigned COEFFICIENT_COUNT = 18;
+
+static bool busyResult = false;
+static bool busyError = false;
+static bool startOk = true;
+static int startCalls = 0;
+static uint8_t frame[DATA_FRAME_SIZE] = {};
 
 // c0 = 32 (temperature 16.0 C), c00 = 256, c10 = 1; every other coefficient is 0
-static const uint8_t coefficients[18] = {
+static const uint8_t coefficients[COEFFICIENT_COUNT] = {
     0x02, 0x00, 0x00,
     0x00, 0x10, 0x00,
     0x00, 0x01
@@ -51,12 +59,12 @@ uint8_t busReadRegister(const extDevice_t*, uint8_t) { return 0xFF; }   // coeff
 
 bool busReadRegisterBuffer(const extDevice_t*, uint8_t reg, uint8_t *data, uint8_t length)
 {
-    if (reg == 0x0D) {
-        data[0] = 0x10;                                     // DPS310 product and revision id
+    if (reg == DPS310_REG_ID) {
+        data[0] = DPS310_PRODUCT_ID;
     } else {
         memset(data, 0, length);
-        for (unsigned i = 0; i < length && (reg - 0x10 + i) < sizeof(coefficients); i++) {
-            data[i] = coefficients[reg - 0x10 + i];
+        for (unsigned i = 0; i < length && (reg - DPS310_REG_COEF + i) < sizeof(coefficients); i++) {
+            data[i] = coefficients[reg - DPS310_REG_COEF + i];
         }
     }
     return true;
@@ -81,8 +89,8 @@ bool busBusy(const extDevice_t*, bool *error)
 
 }
 
-static baroDev_t baro;
-static busDevice_t bus;
+static baroDev_t baro = {};
+static busDevice_t bus = {};
 
 static void setUp(void)
 {
