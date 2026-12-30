@@ -134,7 +134,8 @@ TEST(baroBmp280Test, TestBmp280CalculateZeroP)
 }
 
 static bool testReadResult = true;
-static uint8_t testReadData[6];
+static const unsigned TEST_READ_SIZE = 24;     // calibration block, the longest read
+static uint8_t testReadData[TEST_READ_SIZE];
 
 static void setDatasheetCalibration(void)
 {
