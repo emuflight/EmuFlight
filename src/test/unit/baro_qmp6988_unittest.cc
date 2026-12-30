@@ -24,6 +24,7 @@ extern "C" {
 #include "drivers/barometer/barometer.h"
 #include "drivers/bus.h"
 
+bool qmp6988Detect(baroDev_t *baro);
 void qmp6988_calculate(int32_t *pressure, int32_t *temperature);
 bool qmp6988_read_up(baroDev_t *baro);
 bool qmp6988_get_up(baroDev_t *baro);
@@ -38,6 +39,7 @@ extern bool qmp6988SampleValid;
 #include "gtest/gtest.h"
 
 static bool testBusBusy, testBusError, testReadResult;
+static int testChipIdOk, testOtpReadOk, testRegisterReads;
 static int testReadStarts;
 static uint8_t testFrame[6];
 
@@ -46,6 +48,8 @@ static void resetBus(void)
     testBusBusy = testBusError = false;
     testReadResult = true;
     testReadStarts = 0;
+    testChipIdOk = testOtpReadOk = true;
+    testRegisterReads = 0;
     // pressure 0x123456, temperature 0x89ABCD (datasheet data layout: MSB first)
     const uint8_t frame[6] = {0x12, 0x34, 0x56, 0x89, 0xAB, 0xCD};
     memcpy(testFrame, frame, sizeof(frame));
@@ -121,12 +125,66 @@ TEST(baroQmp6988Test, TestValidSampleIsNotForcedToZero)
     EXPECT_EQ(888, temperature);
 }
 
+static void detectOnI2c(bool *detected, uint8_t *addressAfter)
+{
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_I2C;
+    baroDev_t baro = {};
+    baro.dev.bus = &bus;
+    baro.dev.busType_u.i2c.address = 0;
+    *detected = qmp6988Detect(&baro);
+    *addressAfter = baro.dev.busType_u.i2c.address;
+}
+
+TEST(baroQmp6988Test, TestDetectFailsAndRestoresAddressWhenChipIdReadFails)
+{
+    resetBus();
+    testChipIdOk = false;
+    bool detected = true;
+    uint8_t address = 0xFF;
+    detectOnI2c(&detected, &address);
+    EXPECT_FALSE(detected);
+    EXPECT_EQ(0, address);                  // default address undone
+    EXPECT_EQ(1, testRegisterReads);        // stops before the coefficient read
+}
+
+TEST(baroQmp6988Test, TestDetectFailsAndRestoresAddressWhenCoefficientReadFails)
+{
+    resetBus();
+    testOtpReadOk = false;
+    bool detected = true;
+    uint8_t address = 0xFF;
+    detectOnI2c(&detected, &address);
+    EXPECT_FALSE(detected);
+    EXPECT_EQ(0, address);
+    EXPECT_EQ(2, testRegisterReads);        // chip id, then the failed coefficient read
+}
+
+TEST(baroQmp6988Test, TestDetectSucceedsWhenReadsSucceed)
+{
+    resetBus();
+    bool detected = false;
+    uint8_t address = 0;
+    detectOnI2c(&detected, &address);
+    EXPECT_TRUE(detected);
+    EXPECT_NE(0, address);                  // default address kept
+}
+
 // STUBS
 
 extern "C" {
 
 void delay(uint32_t) {}
-bool busReadRegisterBuffer(const extDevice_t*, uint8_t, uint8_t*, uint8_t) {return true;}
+bool busReadRegisterBuffer(const extDevice_t*, uint8_t reg, uint8_t *data, uint8_t length)
+{
+    testRegisterReads++;
+    if (reg == 0xD1) { // chip id register
+        data[0] = 0x5c;
+        return testChipIdOk;
+    }
+    memset(data, 0, length);
+    return testOtpReadOk;
+}
 bool busWriteRegister(const extDevice_t*, uint8_t, uint8_t) {return true;}
 bool busWriteRegisterStart(const extDevice_t*, uint8_t, uint8_t) {return true;}
 bool busReadRegisterBufferStart(const extDevice_t*, uint8_t, uint8_t *data, uint8_t length)
