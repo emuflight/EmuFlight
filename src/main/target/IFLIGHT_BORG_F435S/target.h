@@ -16,7 +16,7 @@
  */
 
 // This resource file generated using https://github.com/nerdCopter/target-convert
-// Commit: d5aa0d4
+// Commit: 3b7bef5
 
 #pragma once
 
@@ -96,6 +96,9 @@
 #define USE_UART5
 #define UART5_RX_PIN                    PB8
 #define UART5_TX_PIN                    PB9
+#define SERIALRX_UART                   SERIAL_PORT_UART4 //On-board ELRS receiver on UART4
+#define SERIALRX_PROVIDER               SERIALRX_CRSF
+#define ESC_SENSOR_UART                 SERIAL_PORT_UART5
 #define SERIAL_PORT_COUNT 5
 
 #define USE_I2C

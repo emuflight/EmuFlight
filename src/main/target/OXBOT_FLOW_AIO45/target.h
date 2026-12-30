@@ -16,7 +16,7 @@
  */
 
 // This resource file generated using https://github.com/nerdCopter/target-convert
-// Commit: d5aa0d4
+// Commit: 3b7bef5
 
 #pragma once
 
@@ -102,6 +102,7 @@
 #define MSP_UART                            SERIAL_PORT_USART1
 #define MSP_DISPLAYPORT_UART                SERIAL_PORT_USART2
 #define GPS_UART                            SERIAL_PORT_USART7
+#define SERIALRX_UART                       SERIAL_PORT_UART4
 #define SERIAL_PORT_COUNT 5
 
 #define USE_I2C

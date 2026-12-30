@@ -16,7 +16,7 @@
  */
 
 // This resource file generated using https://github.com/nerdCopter/target-convert
-// Commit: d5aa0d4
+// Commit: 3b7bef5
 
 #pragma once
 
@@ -96,6 +96,7 @@
 #define UART7_TX_PIN            PB4
 #define UART7_RX_PIN            PB3
 #define MSP_UART                            SERIAL_PORT_USART1
+#define SERIALRX_UART                       SERIAL_PORT_UART5
 #define SERIAL_PORT_COUNT 6
 
 #define USE_I2C

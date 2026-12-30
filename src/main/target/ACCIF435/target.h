@@ -16,7 +16,7 @@
  */
 
 // This resource file generated using https://github.com/nerdCopter/target-convert
-// Commit: d5aa0d4
+// Commit: 3b7bef5
 
 #pragma once
 
