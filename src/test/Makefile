@@ -58,6 +58,13 @@ adc_h7_unittest_DEFINES := \
 adc_internal_unittest_DEFINES := \
 		USE_ADC_INTERNAL
 
+baro_bmp388_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_bmp388.c
+
+baro_bmp388_unittest_DEFINES := \
+                USE_BARO_BMP388 \
+                USE_BARO_SPI_BMP388
+
 baro_bmp280_unittest_SRC := \
 		$(USER_DIR)/drivers/barometer/barometer_bmp280.c
 
