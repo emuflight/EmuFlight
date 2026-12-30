@@ -125,7 +125,7 @@
 
 #define DEFAULT_FEATURES                (FEATURE_SOFTSERIAL)
 
-// M5 and M6 stay NONE by default; PA8 serves soft serial. Their timer rows allow `resource MOTOR 5|6`, which needs burst (TIM1, DMA2 Stream6)
+// M5 and M6 stay NONE (PA8 serves soft serial); PA8 and PA10 share DMA2 Stream6 per channel, so `resource MOTOR 5|6` needs burst (TIM1 update, DMA2 Stream5)
 #define ENABLE_DSHOT_DMAR               true
 
 #define TIMER_PIN_MAPPING \
