@@ -100,6 +100,8 @@
 
 #define ACC_MPU6000_ALIGN        CW0_DEG
 #define GYRO_MPU6000_ALIGN       CW0_DEG
+#define DEFAULT_ALIGN_BOARD_ROLL  180
+#define DEFAULT_ALIGN_BOARD_YAW   180
 #define MPU6000_CS_PIN           PA4
 #define MPU6000_SPI_BUS          SPIDEV_1
 
