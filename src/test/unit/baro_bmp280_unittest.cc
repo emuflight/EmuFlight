@@ -15,6 +15,7 @@
  * along with Cleanflight.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <stdint.h>
+#include <string.h>
 
 extern "C" {
 
@@ -161,6 +162,9 @@ static void setDatasheetFrame(void)
 
 static bool testBusBusy = false;
 static bool testBusError = false;
+static uint16_t lastDivider = 0;
+static uint32_t lastRequestedClock = 0;
+static const uint16_t SENTINEL_DIVIDER = 0x1234;
 
 // the state machine runs read_up, then get_up only when read_up succeeded
 static bool readAndGet(baroDev_t *baro)
@@ -255,6 +259,64 @@ TEST(baroBmp280Test, TestBmp280RecoversAfterFailedRead)
     EXPECT_EQ(2508, temperature);
 }
 
+static const uint8_t BMP280_CHIP_ID = 0x58;
+static const uint8_t BME280_CHIP_ID = 0x60;
+static const uint32_t BMP280_MAX_SPI_CLOCK = 10000000;      // datasheet F_spi maximum
+
+static bool detectWithChipId(uint8_t id, busType_e type, uint8_t *addressAfter)
+{
+    busDevice_t bus = {};
+    bus.busType = type;
+    baroDev_t baro = {};
+    baro.dev.bus = &bus;
+    baro.dev.busType_u.i2c.address = 0;
+    testReadResult = true;
+    memset(testReadData, 0, sizeof(testReadData));
+    testReadData[0] = id;
+    lastDivider = 0;
+    lastRequestedClock = 0;
+    const bool detected = bmp280Detect(&baro);
+    if (addressAfter) {
+        *addressAfter = baro.dev.busType_u.i2c.address;
+    }
+    return detected;
+}
+
+TEST(baroBmp280Test, TestDetectAcceptsBmp280ChipId)
+{
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, NULL));
+}
+
+TEST(baroBmp280Test, TestDetectAcceptsBme280ChipId)
+{
+    EXPECT_TRUE(detectWithChipId(BME280_CHIP_ID, BUS_TYPE_I2C, NULL));
+}
+
+TEST(baroBmp280Test, TestDetectRejectsOtherChipIdsAndRestoresAddress)
+{
+    uint8_t address = 0xFF;
+    EXPECT_FALSE(detectWithChipId(0x00, BUS_TYPE_I2C, &address));
+    EXPECT_EQ(0, address);                                  // default address is not kept
+    address = 0xFF;
+    EXPECT_FALSE(detectWithChipId(0x61, BUS_TYPE_I2C, &address));
+    EXPECT_EQ(0, address);
+    EXPECT_FALSE(detectWithChipId(0x56, BUS_TYPE_I2C, NULL));
+}
+
+TEST(baroBmp280Test, TestSpiDetectSetsTheDividerForTheDatasheetClock)
+{
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_SPI, NULL));
+    EXPECT_EQ(BMP280_MAX_SPI_CLOCK, lastRequestedClock);
+    EXPECT_EQ(SENTINEL_DIVIDER, lastDivider);
+}
+
+TEST(baroBmp280Test, TestI2cDetectDoesNotTouchTheSpiClock)
+{
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, NULL));
+    EXPECT_EQ(0u, lastRequestedClock);
+    EXPECT_EQ(0, lastDivider);
+}
+
 TEST(baroBmp280Test, TestBmp280CalculateInvalidSampleAcceptsNullTemperature)
 {
     bmp280SampleValid = false;
@@ -292,7 +354,15 @@ bool busBusy(const extDevice_t*, bool *error)
     return testBusBusy;
 }
 
-void spiSetClkDivisor() {
+uint16_t spiCalculateDivider(uint32_t freq)
+{
+    lastRequestedClock = freq;
+    return SENTINEL_DIVIDER;
+}
+
+void spiSetClkDivisor(const extDevice_t*, uint16_t divider)
+{
+    lastDivider = divider;
 }
 
 void spiPreinitCsByIO() {

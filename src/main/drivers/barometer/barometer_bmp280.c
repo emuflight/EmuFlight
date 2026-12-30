@@ -37,6 +37,9 @@
 
 #include "barometer_bmp280.h"
 
+// 10 MHz max SPI frequency
+#define BMP280_MAX_SPI_CLK_HZ 10000000
+
 #if defined(USE_BARO) && (defined(USE_BARO_BMP280) || defined(USE_BARO_SPI_BMP280))
 
 static uint8_t bmp280_chip_id = 0;
@@ -62,7 +65,7 @@ void bmp280BusInit(extDevice_t *dev) {
         IOHi(dev->busType_u.spi.csnPin); // Disable
         IOInit(dev->busType_u.spi.csnPin, OWNER_BARO_CS, 0);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-        spiSetClkDivisor(dev, SPI_CLOCK_STANDARD); // XXX
+        spiSetClkDivisor(dev, spiCalculateDivider(BMP280_MAX_SPI_CLK_HZ));
     }
 #else
     UNUSED(dev);
@@ -91,7 +94,7 @@ bool bmp280Detect(baroDev_t *baro) {
     }
     bmp280SampleValid = false;
     busReadRegisterBuffer(dev, BMP280_CHIP_ID_REG, &bmp280_chip_id, 1);  /* read Chip Id */
-    if (bmp280_chip_id != BMP280_DEFAULT_CHIP_ID) {
+    if ((bmp280_chip_id != BMP280_DEFAULT_CHIP_ID) && (bmp280_chip_id != BME280_DEFAULT_CHIP_ID)) {
         bmp280BusDeinit(dev);
         if (defaultAddressApplied) {
             dev->busType_u.i2c.address = 0;
