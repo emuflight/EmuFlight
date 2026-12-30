@@ -186,6 +186,22 @@ TEST(baroDps310Test, TestFailedReadStartReportsFailure)
     expectInvalid();
 }
 
+TEST(baroDps310Test, TestFailedReadStartAfterValidSampleThenRecovery)
+{
+    setUp();
+    ASSERT_TRUE(baro.read_up(&baro));
+    ASSERT_TRUE(baro.get_up(&baro));
+    startOk = false;
+    EXPECT_FALSE(baro.read_up(&baro));                      // the bus reports the failed transfer
+    startOk = true;
+    ASSERT_TRUE(baro.read_up(&baro));
+    expectInvalid();                                        // the retry starts a new sample
+    ASSERT_TRUE(baro.get_up(&baro));
+    int32_t pressure = 0, temperature = 0;
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(257, pressure);
+}
+
 TEST(baroDps310Test, TestRedetectInvalidatesSample)
 {
     setUp();
