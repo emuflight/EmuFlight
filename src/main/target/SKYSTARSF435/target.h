@@ -26,13 +26,18 @@
 #define TARGET_BOARD_IDENTIFIER "A435"
 #define FLASH_PAGE_SIZE ((uint32_t)0x1000) // 4K sectors
 
+// Rows 7 to 9 (PB7, PB4, PB3) map motors 1, 3 and 4; without a row timerAllocate() returns NULL.
+// DMA channels 11 to 13 are not used by any other row of this target.
 #define TIMER_PIN_MAPPING                   TIMER_PIN_MAP( 0, PB0, 2,  1 ) \
                                             TIMER_PIN_MAP( 1, PB1, 2,  2 ) \
                                             TIMER_PIN_MAP( 2, PA3, 1,  7 ) \
                                             TIMER_PIN_MAP( 3, PA2, 1,  6 ) \
                                             TIMER_PIN_MAP( 4, PC8, 2,  4 ) \
                                             TIMER_PIN_MAP( 5, PA8, 1,  5 ) \
-                                            TIMER_PIN_MAP( 6, PB6, 1,  0 )
+                                            TIMER_PIN_MAP( 6, PB6, 1,  0 ) \
+                                            TIMER_PIN_MAP( 7, PB7, 1, 11 ) \
+                                            TIMER_PIN_MAP( 8, PB4, 1, 12 ) \
+                                            TIMER_PIN_MAP( 9, PB3, 1, 13 )
 #define MOTOR1_PIN           PB7
 #define MOTOR2_PIN           PB6
 #define MOTOR3_PIN           PB4
