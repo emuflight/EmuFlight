@@ -53,6 +53,8 @@ static const uint8_t calibration[CALIBRATION_SIZE] = {
 static const uint8_t warmFrame[FRAME_SIZE] = { 0x60, 0xBF, 0x6F, 0x00, 0xA4, 0x97 };
 // same pressure, raw temperature 6500000: below the 256 * T1 pivot of the coefficients
 static const uint8_t coldFrame[FRAME_SIZE] = { 0x60, 0xBF, 0x6F, 0xA0, 0x2E, 0x63 };
+// same temperature as warmFrame, raw pressure 8500000 (about 82.7 kPa)
+static const uint8_t lowPressureFrame[FRAME_SIZE] = { 0x20, 0xB3, 0x81, 0x00, 0xA4, 0x97 };
 static const uint8_t *sampleFrame = warmFrame;
 
 static bool idReadOk = true;
@@ -253,6 +255,21 @@ TEST(baroBmp388Test, TestTemperatureBelowThePivotKeepsItsSign)
     // datasheet section 9 float compensation: -10.595 C and 87594.30 Pa
     EXPECT_NEAR(-1059, temperature, TOLERANCE);
     EXPECT_NEAR(87594, pressure, TOLERANCE);
+}
+
+TEST(baroBmp388Test, TestHighRawPressureDoesNotOverflowTheCompensation)
+{
+    setUp();
+    sampleFrame = lowPressureFrame;
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    ASSERT_TRUE(baro.read_up(&baro));
+    ASSERT_TRUE(baro.get_up(&baro));
+    EXPECT_EQ(8500000u, bmp388_up);
+    int32_t pressure = 0, temperature = 0;
+    baro.calculate(&pressure, &temperature);
+    // datasheet section 9 float compensation: 48.809 C and 82669.50 Pa
+    EXPECT_NEAR(4880, temperature, TOLERANCE);
+    EXPECT_NEAR(82669, pressure, TOLERANCE);
 }
 
 TEST(baroBmp388Test, TestSpiReadSkipsTheDummyByteAndUsesTheDatasheetClock)
