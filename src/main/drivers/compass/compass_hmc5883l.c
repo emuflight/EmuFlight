@@ -111,6 +111,8 @@
 
 #define HMC5883_MAG_I2C_ADDRESS     0x1E
 #define HMC5883_DEVICE_ID           0x48
+// Driver constant; no datasheet value checked.
+#define HMC5883_MAX_SPI_CLK_HZ      10000000
 
 #define HMC58X3_REG_CONFA           0x00
 #define HMC58X3_REG_CONFB           0x01
@@ -179,7 +181,7 @@ static void hmc5883SpiInit(extDevice_t *dev) {
     IOHi(dev->busType_u.spi.csnPin); // Disable
     IOInit(dev->busType_u.spi.csnPin, OWNER_COMPASS_CS, 0);
     IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-    spiSetClkDivisor(dev, SPI_CLOCK_STANDARD);
+    spiSetClkDivisor(dev, spiCalculateDivider(HMC5883_MAX_SPI_CLK_HZ));
 }
 #endif
 
