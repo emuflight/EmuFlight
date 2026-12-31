@@ -49,7 +49,8 @@ static uint8_t chipId = BMP085_CHIP_ID_VALUE;
 static extiCallbackRec_t *registeredCallback = NULL;
 static int dummyIo = 0;
 static uint32_t nowUs = 0;
-static const uint32_t EOC_TIMEOUT_US = 54000;    // twice the pressure conversion delay
+static const uint32_t EOC_TIMEOUT_US = BMP085_EOC_TIMEOUT_US;
+static_assert(BMP085_EOC_TIMEOUT_US == 54000, "twice the 27 ms pressure conversion delay");
 
 extern "C" {
 

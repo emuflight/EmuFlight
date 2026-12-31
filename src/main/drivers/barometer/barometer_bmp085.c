@@ -132,15 +132,15 @@ STATIC_UNIT_TESTED bmp085_t bmp085;
 #define UP_DELAY    27000       // 6000+21000=27000 1.5ms margin according to the spec (25.5ms P conversion time with OSS=3)
 
 #if defined(BARO_EOC_GPIO)
-// the state machine reads after UT_DELAY or UP_DELAY; an end of conversion later than twice that is a dead pin
-#define EOC_TIMEOUT_US  (2 * UP_DELAY)
+// the state machine reads after UT_DELAY or UP_DELAY
+_Static_assert(BMP085_EOC_TIMEOUT_US == 2 * UP_DELAY, "EOC timeout is twice the pressure delay");
 
 // true while the end of conversion interrupt is awaited; a dead pin switches to the delay-based mode
 static bool bmp085WaitingForEoc(void) {
     if (!isEOCConnected || isConversionComplete) {
         return false;
     }
-    if (cmpTimeUs(micros(), conversionStartUs) < EOC_TIMEOUT_US) {
+    if (cmpTimeUs(micros(), conversionStartUs) < BMP085_EOC_TIMEOUT_US) {
         return true;
     }
     isEOCConnected = false;

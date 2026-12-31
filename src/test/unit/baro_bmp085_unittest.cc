@@ -102,7 +102,8 @@ bool busBusy(const extDevice_t*, bool *error)
 static baroDev_t baro;
 static busDevice_t bus;
 
-static void setUp(void)
+// false when detection failed: the caller stops, the callbacks are not installed
+static bool setUp(void)
 {
     busyResult = busyError = false;
     startOk = writeOk = true;
@@ -114,7 +115,7 @@ static void setUp(void)
     bus.busType = BUS_TYPE_I2C;
     baro.dev.bus = &bus;
     bmp085InitDone = false;
-    ASSERT_TRUE(bmp085Detect(NULL, &baro));
+    return bmp085Detect(NULL, &baro);
 }
 
 static void expectInvalid(void)
@@ -140,13 +141,13 @@ static void completeCycle(void)
 
 TEST(baroBmp085Test, TestNoSampleIsInvalidAfterDetect)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     expectInvalid();
 }
 
 TEST(baroBmp085Test, TestCompleteCycleParsesFramesAndIsValid)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     completeCycle();
     EXPECT_EQ(27898, bmp085_ut);
     EXPECT_EQ(23843u, bmp085_up);
@@ -158,7 +159,7 @@ TEST(baroBmp085Test, TestCompleteCycleParsesFramesAndIsValid)
 
 TEST(baroBmp085Test, TestReadsUseTheAdcRegisterAndFrameLengths)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     ASSERT_TRUE(baro.read_ut(&baro));
     EXPECT_EQ(0xF6, readReg);
     EXPECT_EQ(2, readLength);
@@ -169,7 +170,7 @@ TEST(baroBmp085Test, TestReadsUseTheAdcRegisterAndFrameLengths)
 
 TEST(baroBmp085Test, TestStartsWriteTheControlRegisterAndReportTheResult)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     EXPECT_TRUE(baro.start_ut(&baro));
     EXPECT_EQ(0xF4, writeReg);
     EXPECT_EQ(0x2E, writeValue);
@@ -183,7 +184,7 @@ TEST(baroBmp085Test, TestStartsWriteTheControlRegisterAndReportTheResult)
 
 TEST(baroBmp085Test, TestReadStartInvalidatesPreviousResults)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     completeCycle();
     ASSERT_TRUE(baro.read_ut(&baro));
     expectInvalid();                                        // temperature of the new cycle is not read yet
@@ -194,7 +195,7 @@ TEST(baroBmp085Test, TestReadStartInvalidatesPreviousResults)
 
 TEST(baroBmp085Test, TestBusErrorOnTemperatureKeepsSampleInvalid)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     ASSERT_TRUE(baro.read_ut(&baro));
     busyError = true;
     EXPECT_TRUE(baro.get_ut(&baro));
@@ -206,7 +207,7 @@ TEST(baroBmp085Test, TestBusErrorOnTemperatureKeepsSampleInvalid)
 
 TEST(baroBmp085Test, TestBusErrorOnPressureKeepsSampleInvalid)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     completeCycle();
     ASSERT_TRUE(baro.read_ut(&baro));
     ASSERT_TRUE(baro.get_ut(&baro));
@@ -218,7 +219,7 @@ TEST(baroBmp085Test, TestBusErrorOnPressureKeepsSampleInvalid)
 
 TEST(baroBmp085Test, TestBusyBusReportsNotReadyAndStartsNoTransfer)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     busyResult = true;
     EXPECT_FALSE(baro.read_ut(&baro));
     EXPECT_FALSE(baro.read_up(&baro));
@@ -229,7 +230,7 @@ TEST(baroBmp085Test, TestBusyBusReportsNotReadyAndStartsNoTransfer)
 
 TEST(baroBmp085Test, TestFailedReadStartReportsFailure)
 {
-    setUp();
+    ASSERT_TRUE(setUp());
     startOk = false;
     EXPECT_FALSE(baro.read_ut(&baro));
     EXPECT_FALSE(baro.read_up(&baro));
