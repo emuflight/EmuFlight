@@ -169,11 +169,15 @@ TEST(CLIUnittest, TestCliSetInt32Signed)
     cliSet((char *)"int32_unit_test = 360");
     EXPECT_EQ(360, *value);
 
-    // out of range: value stays
+    cliSet((char *)"int32_unit_test = -180");
+    EXPECT_EQ(-180, *value);
+
+    // past the limits: rejected, not clamped, so the value stays
+    cliSet((char *)"int32_unit_test = 100");
     cliSet((char *)"int32_unit_test = -181");
-    EXPECT_EQ(360, *value);
+    EXPECT_EQ(100, *value);
     cliSet((char *)"int32_unit_test = 361");
-    EXPECT_EQ(360, *value);
+    EXPECT_EQ(100, *value);
 }
 
 TEST(CLIUnittest, TestCliVtx)
