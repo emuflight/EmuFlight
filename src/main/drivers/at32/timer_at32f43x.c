@@ -62,6 +62,8 @@ const timerHardware_t fullTimerHardware[FULL_TIMER_CHANNEL_COUNT] = {
     DEF_TIM(TMR5, CH2, PA1, 0, 0, 0, 0),
     DEF_TIM(TMR5, CH3, PA2, 0, 0, 0, 0),
     DEF_TIM(TMR5, CH4, PA3, 0, 0, 0, 0),
+    DEF_TIM(TMR9, CH1, PA2, 0, 0, 0, 0),
+    DEF_TIM(TMR9, CH2, PA3, 0, 0, 0, 0),
     DEF_TIM(TMR3, CH1, PA6, 0, 0, 0, 0),
     DEF_TIM(TMR3, CH2, PA7, 0, 0, 0, 0),
     DEF_TIM(TMR8, CH1N, PA5, 0, 0, 0, 0),
