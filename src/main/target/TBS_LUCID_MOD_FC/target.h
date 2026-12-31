@@ -26,15 +26,16 @@
 #define TARGET_BOARD_IDENTIFIER "A435"
 #define FLASH_PAGE_SIZE ((uint32_t)0x1000) // 4K sectors
 
+// Each row has its own DMA option: motors, LED strip and ADC need separate channels.
 #define TIMER_PIN_MAPPING             \
         TIMER_PIN_MAP(0, PC6, 1, 9)   \
         TIMER_PIN_MAP(1, PC7, 1, 10)  \
         TIMER_PIN_MAP(2, PC8, 1, 11)  \
         TIMER_PIN_MAP(3, PC9, 1, 12)  \
-        TIMER_PIN_MAP(4, PA0, 1, -1)  \
-        TIMER_PIN_MAP(5, PA1, 1, -1)  \
-        TIMER_PIN_MAP(6, PA2, 1, -1)  \
-        TIMER_PIN_MAP(7, PA3, 1, -1)  \
+        TIMER_PIN_MAP(4, PA0, 1, 1)  \
+        TIMER_PIN_MAP(5, PA1, 1, 2)  \
+        TIMER_PIN_MAP(6, PA2, 1, 3)  \
+        TIMER_PIN_MAP(7, PA3, 1, 4)  \
         TIMER_PIN_MAP(8, PA8, 1, 8)   \
         TIMER_PIN_MAP(9, PB7, 1, -1)   \
         TIMER_PIN_MAP(10, PB8, 2, -1)  \

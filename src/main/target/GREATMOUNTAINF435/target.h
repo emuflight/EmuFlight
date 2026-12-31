@@ -28,7 +28,7 @@
 
 #define TIMER_PIN_MAPPING               TIMER_PIN_MAP( 0, LED_STRIP_PIN, 1, 7 ) \
                                         TIMER_PIN_MAP( 1, BEEPER_PIN, 1,  6 ) \
-                                        TIMER_PIN_MAP( 2, MOTOR5_PIN, 1,  11 ) \
+                                        TIMER_PIN_MAP( 2, MOTOR5_PIN, 1,  4 ) \
                                         TIMER_PIN_MAP( 3, MOTOR6_PIN, 1,  10 ) \
                                         TIMER_PIN_MAP( 4, MOTOR7_PIN, 2,  8 ) \
                                         TIMER_PIN_MAP( 5, MOTOR8_PIN, 2,  9 ) \
