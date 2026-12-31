@@ -164,10 +164,17 @@ void EXTIEnable(IO_t io, bool enable) {
 #else
         &EXTI->IMR;
 #endif
-    if (enable)
+    if (enable) {
         *imrReg |= extiLine;
-    else
+    } else {
         *imrReg &= ~extiLine;
+        // Drop any edge still pending: it must not fire on the next enable.
+#if defined(STM32H7)
+        EXTI->PR1 = extiLine;
+#else
+        EXTI->PR = extiLine;
+#endif
+    }
 #else
 # error "Unsupported target"
 #endif
