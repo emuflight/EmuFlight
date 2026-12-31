@@ -27,7 +27,7 @@
 #define FLASH_PAGE_SIZE ((uint32_t)0x1000) // 4K sectors
 
 // Rows 7 to 9 (PB7, PB4, PB3) map motors 1, 3 and 4; without a row timerAllocate() returns NULL.
-// DMA channels 11 to 13 are not used by any other row of this target.
+// DMA options 11 to 13 (DMA2 channels 5 to 7) are not used by any other row of this target.
 #define TIMER_PIN_MAPPING                   TIMER_PIN_MAP( 0, PB0, 2,  1 ) \
                                             TIMER_PIN_MAP( 1, PB1, 2,  2 ) \
                                             TIMER_PIN_MAP( 2, PA3, 1,  7 ) \
