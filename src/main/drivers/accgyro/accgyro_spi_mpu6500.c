@@ -42,6 +42,9 @@
 
 #define BIT_SLEEP                   0x40
 
+// Datasheet: 20 MHz for reading sensor and interrupt registers, 1 MHz for all others.
+#define MPU6500_MAX_SPI_CLK_HZ 20000000
+
 static void mpu6500SpiInit(const extDevice_t *dev) {
 #ifndef USE_DUAL_GYRO
     IOInit(dev->busType_u.spi.csnPin, OWNER_MPU_CS, 0);
@@ -95,7 +98,7 @@ void mpu6500SpiGyroInit(gyroDev_t *gyro) {
     // Disable Primary I2C Interface
     spiWriteReg(&gyro->dev, MPU_RA_USER_CTRL, MPU6500_BIT_I2C_IF_DIS);
     delay(100);
-    spiSetClkDivisor(&gyro->dev, SPI_CLOCK_FAST);
+    spiSetClkDivisor(&gyro->dev, spiCalculateDivider(MPU6500_MAX_SPI_CLK_HZ));
     delayMicroseconds(1);
 }
 

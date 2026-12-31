@@ -44,6 +44,9 @@
 #include "drivers/sensor.h"
 #include "drivers/system.h"
 
+// Datasheet: 20 MHz for reading sensor and interrupt registers, 1 MHz for all others.
+#define MPU6000_MAX_SPI_CLK_HZ 20000000
+
 
 static void mpu6000AccAndGyroInit(gyroDev_t *gyro);
 
@@ -107,7 +110,7 @@ void mpu6000SpiGyroInit(gyroDev_t *gyro) {
     // Accel and Gyro DLPF Setting
     spiWriteReg(&gyro->dev, MPU6000_CONFIG, mpuGyroDLPF(gyro));
     delayMicroseconds(1);
-    spiSetClkDivisor(&gyro->dev, SPI_CLOCK_FAST);  // 18 MHz SPI clock
+    spiSetClkDivisor(&gyro->dev, spiCalculateDivider(MPU6000_MAX_SPI_CLK_HZ));
     mpuGyroRead(gyro);
     if (((int8_t)gyro->gyroADCRaw[1]) == -1 && ((int8_t)gyro->gyroADCRaw[0]) == -1) {
         failureMode(FAILURE_GYRO_INIT_FAILED);
@@ -192,7 +195,7 @@ static void mpu6000AccAndGyroInit(gyroDev_t *gyro) {
     spiWriteReg(&gyro->dev, MPU_RA_INT_ENABLE, MPU_RF_DATA_RDY_EN);
     delayMicroseconds(15);
 #endif
-    spiSetClkDivisor(&gyro->dev, SPI_CLOCK_FAST);
+    spiSetClkDivisor(&gyro->dev, spiCalculateDivider(MPU6000_MAX_SPI_CLK_HZ));
     delayMicroseconds(1);
     mpuSpi6000InitDone = true;
 }
