@@ -163,6 +163,7 @@ static void resetBus(void)
     readStartReg = 0xFF;
     adcFrame[0] = 0x8A; adcFrame[1] = 0xA2; adcFrame[2] = 0x1A; // 9085466 (datasheet value)
     ms5611UtValid = ms5611UpValid = false;
+    ms5611_ut = ms5611_up = 1;              // never equal to the frame values
 }
 
 static void loadDatasheetProm(void)
