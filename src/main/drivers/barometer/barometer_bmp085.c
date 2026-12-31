@@ -135,6 +135,13 @@ STATIC_UNIT_TESTED bmp085_t bmp085;
 // the state machine reads after UT_DELAY or UP_DELAY
 _Static_assert(BMP085_EOC_TIMEOUT_US == 2 * UP_DELAY, "EOC timeout is twice the pressure delay");
 
+// the delay-based mode no longer needs the interrupt: a floating dead pin would keep raising it
+static void bmp085StopEoc(void) {
+    if (eocIO) {
+        EXTIEnable(eocIO, false);
+    }
+}
+
 // true while the end of conversion interrupt is awaited; a dead pin switches to the delay-based mode
 static bool bmp085WaitingForEoc(void) {
     if (!isEOCConnected || isConversionComplete) {
@@ -144,6 +151,7 @@ static bool bmp085WaitingForEoc(void) {
         return true;
     }
     isEOCConnected = false;
+    bmp085StopEoc();
     return false;
 }
 #endif
@@ -237,6 +245,9 @@ bool bmp085Detect(const bmp085Config_t *config, baroDev_t *baro) {
             bmp085UpValid = false;
 #if defined(BARO_EOC_GPIO)
             isEOCConnected = bmp085TestEOCConnected(baro);
+            if (!isEOCConnected) {
+                bmp085StopEoc();
+            }
 #endif
             bmp085InitDone = true;
             return true;
@@ -245,6 +256,7 @@ bool bmp085Detect(const bmp085Config_t *config, baroDev_t *baro) {
 #if defined(BARO_EOC_GPIO)
     if (eocIO) {
         EXTIRelease(eocIO);
+        IORelease(eocIO);
         eocIO = IO_NONE;
     }
 #endif
