@@ -78,7 +78,8 @@ extern "C" {
     #pragma GCC diagnostic push
     #pragma GCC diagnostic ignored "-Wc99-designator"
     const clivalue_t valueTable[] = {
-        { "array_unit_test",             VAR_INT8  | MODE_ARRAY | MASTER_VALUE, .config.array.length = UNIT_TEST_DATA_LENGTH, PG_RESERVED_FOR_TESTING_1, 0 }
+        { "array_unit_test",             VAR_INT8  | MODE_ARRAY | MASTER_VALUE, .config.array.length = UNIT_TEST_DATA_LENGTH, PG_RESERVED_FOR_TESTING_1, 0 },
+        { "int32_unit_test",             VAR_INT32 | MASTER_VALUE, .config.minmax = { -180, 360 }, PG_RESERVED_FOR_TESTING_2, 0 }
     };
     #pragma GCC diagnostic pop
     const uint16_t valueTableEntryCount = ARRAYLEN(valueTable);
@@ -112,6 +113,11 @@ extern "C" {
                      );
 
     PG_REGISTER_ARRAY_WITH_RESET_FN(int8_t, UNIT_TEST_DATA_LENGTH, unitTestData, PG_RESERVED_FOR_TESTING_1, 0);
+
+    typedef struct int32TestConfig_s {
+        int32_t value;
+    } int32TestConfig_t;
+    PG_REGISTER(int32TestConfig_t, int32TestConfig, PG_RESERVED_FOR_TESTING_2, 0);
 }
 
 #include "unittest_macros.h"
@@ -147,6 +153,27 @@ TEST(CLIUnittest, TestCliSet)
 
     //cliGet((char *)"osd_item_vbat");
     //EXPECT_EQ(false, false);
+}
+
+TEST(CLIUnittest, TestCliSetInt32Signed)
+{
+    int32_t *value = &int32TestConfig_System.value;
+
+    *value = 0x12345678;
+    cliSet((char *)"int32_unit_test = -45");
+    EXPECT_EQ(-45, *value);
+
+    cliSet((char *)"int32_unit_test = 0");
+    EXPECT_EQ(0, *value);
+
+    cliSet((char *)"int32_unit_test = 360");
+    EXPECT_EQ(360, *value);
+
+    // out of range: value stays
+    cliSet((char *)"int32_unit_test = -181");
+    EXPECT_EQ(360, *value);
+    cliSet((char *)"int32_unit_test = 361");
+    EXPECT_EQ(360, *value);
 }
 
 TEST(CLIUnittest, TestCliVtx)
