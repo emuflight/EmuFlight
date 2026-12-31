@@ -48,6 +48,47 @@ TEST(IoSerialTest, TestFindPortConfig)
     EXPECT_EQ(NULL, portConfig);
 }
 
+TEST(IoSerialTest, PortIdentifiersKeepWireValues)
+{
+    // MSP carries these values (BF 4.5 numbering)
+    EXPECT_EQ(7, SERIAL_PORT_USART8);
+    EXPECT_EQ(8, SERIAL_PORT_UART9);
+    EXPECT_EQ(9, SERIAL_PORT_USART10);
+    EXPECT_EQ(20, SERIAL_PORT_USB_VCP);
+    EXPECT_EQ(30, SERIAL_PORT_SOFTSERIAL1);
+    EXPECT_EQ(31, SERIAL_PORT_SOFTSERIAL2);
+    EXPECT_EQ(40, SERIAL_PORT_LPUART1);
+}
+
+TEST(IoSerialTest, IdentifierToPinSlot)
+{
+    EXPECT_EQ(0, SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_USART1));
+    EXPECT_EQ(7, SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_USART8));
+    EXPECT_EQ(8, SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_UART9));
+    EXPECT_EQ(9, SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_USART10));
+    EXPECT_EQ(10, SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_LPUART1));
+    // soft serial slots follow the LPUART slot, never overlap it
+    EXPECT_EQ(RESOURCE_LPUART_OFFSET + 1, RESOURCE_SOFT_OFFSET);
+    EXPECT_EQ(RESOURCE_SOFT_OFFSET, SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_SOFTSERIAL1));
+    EXPECT_EQ(RESOURCE_SOFT_OFFSET + 1, SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_SOFTSERIAL2));
+    EXPECT_EQ(UARTDEV_9, SERIAL_PORT_IDENTIFIER_TO_UARTDEV(SERIAL_PORT_UART9));
+    EXPECT_EQ(UARTDEV_10, SERIAL_PORT_IDENTIFIER_TO_UARTDEV(SERIAL_PORT_USART10));
+    EXPECT_EQ(LPUARTDEV_1, SERIAL_PORT_IDENTIFIER_TO_UARTDEV(SERIAL_PORT_LPUART1));
+}
+
+TEST(IoSerialTest, StoredIdentifiersFollowThePortTable)
+{
+    // older firmware stored identifier 0 where the table now names another port
+    for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
+        serialConfigMutable()->portConfigs[i].identifier = (i % 2) ? SERIAL_PORT_NONE : SERIAL_PORT_USART1;
+    }
+
+    serialInit(false, SERIAL_PORT_NONE);
+
+    for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
+        EXPECT_EQ(serialPortIdentifiers[i], serialConfig()->portConfigs[i].identifier) << "slot " << i;
+    }
+}
 
 // STUBS
 extern "C" {
