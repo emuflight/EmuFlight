@@ -42,6 +42,7 @@
 
 #ifdef USE_UART
 
+#if UARTDEV_COUNT > 0
 const uartHardware_t uartHardware[UARTDEV_COUNT] = {
 #ifdef USE_UART1
     {
@@ -127,6 +128,7 @@ const uartHardware_t uartHardware[UARTDEV_COUNT] = {
     },
 #endif
 };
+#endif
 
 static void handleUsartTxDma(uartPort_t *s) {
     uartTryStartTxDMA(s);
