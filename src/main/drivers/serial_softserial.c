@@ -49,7 +49,7 @@
 #define RX_TOTAL_BITS 10
 #define TX_TOTAL_BITS 10
 
-#if defined(USE_SOFTSERIAL1) && defined(USE_SOFTSERIAL2)
+#ifdef USE_SOFTSERIAL2
 #define MAX_SOFTSERIAL_PORTS 2
 #else
 #define MAX_SOFTSERIAL_PORTS 1
