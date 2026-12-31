@@ -86,6 +86,7 @@
 #define UART8_RX_DMA_CHANNEL NULL
 #endif
 
+#if UARTDEV_COUNT > 0
 const uartHardware_t uartHardware[UARTDEV_COUNT] = {
 #ifdef USE_UART1
     {
@@ -347,6 +348,7 @@ const uartHardware_t uartHardware[UARTDEV_COUNT] = {
 //TODO: ADD UART 6\7\8 HERE!
 
 };
+#endif
 
 uartPort_t *serialUART(UARTDevice_e device, uint32_t baudRate, portMode_e mode, portOptions_e options)
 {
