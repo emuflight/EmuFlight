@@ -44,6 +44,7 @@
 
 static void handleUsartTxDma(uartPort_t *s);
 
+#if UARTDEV_COUNT > 0
 const uartHardware_t uartHardware[UARTDEV_COUNT] = {
 #ifdef USE_UART1
     {
@@ -181,6 +182,7 @@ const uartHardware_t uartHardware[UARTDEV_COUNT] = {
     },
 #endif
 };
+#endif
 
 void uartIrqHandler(uartPort_t *s) {
     UART_HandleTypeDef *huart = &s->Handle;
