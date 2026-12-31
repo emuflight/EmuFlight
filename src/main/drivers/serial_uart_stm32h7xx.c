@@ -89,6 +89,7 @@ static DMA_RW_AXI volatile uint8_t lpuart1RxBuffer[UART_RX_BUFFER_SIZE];
 #endif
 
 
+#if UARTDEV_COUNT > 0
 const uartHardware_t uartHardware[UARTDEV_COUNT] = {
 #ifdef USE_UART1
     {
@@ -356,6 +357,7 @@ const uartHardware_t uartHardware[UARTDEV_COUNT] = {
 #endif
 
 };
+#endif
 
 // XXX Should serialUART be consolidated?
 
