@@ -185,10 +185,12 @@
 #define __spiBusTransactionEnd(dev)       IOHi((dev)->busType_u.spi.csnPin)
 #endif
 
-// SCLK period minimum 100 ns (datasheet).
+// SCLK period minimum 100 ns (datasheet). A target may set a lower limit for its board wiring.
+#ifndef MAX7456_MAX_SPI_CLK_HZ
 #define MAX7456_MAX_SPI_CLK_HZ          10000000
-// Slower clock while the device type is probed.
-#define MAX7456_INIT_MAX_SPI_CLK_HZ     5000000
+#endif
+// Half the limit while the device type is probed.
+#define MAX7456_INIT_MAX_SPI_CLK_HZ     (MAX7456_MAX_SPI_CLK_HZ / 2)
 // Clock left on a shared bus after an OSD transaction. Devices on the segment API reapply their own divisor at the next transfer.
 #define MAX7456_RESTORE_SPI_CLK_HZ      20000000
 
