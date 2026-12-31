@@ -103,7 +103,7 @@ static serialPort_t stubUartPort;
 
 TEST(IoSerialTest, NewPortsReachUartOpen)
 {
-    struct { serialPortIdentifier_e id; UARTDevice_e dev; } ports[] = {
+    const struct { serialPortIdentifier_e id; UARTDevice_e dev; } ports[] = {
         { SERIAL_PORT_UART9, UARTDEV_9 },
         { SERIAL_PORT_USART10, UARTDEV_10 },
         { SERIAL_PORT_LPUART1, LPUARTDEV_1 },
