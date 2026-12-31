@@ -294,19 +294,20 @@ STATIC_UNIT_TESTED bool bmp388_get_up(baroDev_t *baro)
 // Returns temperature in DegC, resolution is 0.01 DegC. Output value of "5123" equals 51.23 DegC
 static int64_t bmp388CompensateTemperature(uint32_t uncomp_temperature)
 {
-    uint64_t partial_data1;
-    uint64_t partial_data2;
-    uint64_t partial_data3;
+    int64_t partial_data1;
+    int64_t partial_data2;
+    int64_t partial_data3;
     int64_t partial_data4;
     int64_t partial_data5;
     int64_t partial_data6;
     int64_t comp_temp;
 
-    partial_data1 = uncomp_temperature - (256 * bmp388_cal.T1);
+    // signed: the difference is negative below the 25 C reference of the coefficients
+    partial_data1 = (int64_t)uncomp_temperature - (256 * (int64_t)bmp388_cal.T1);
     partial_data2 = bmp388_cal.T2 * partial_data1;
     partial_data3 = partial_data1 * partial_data1;
-    partial_data4 = (int64_t)partial_data3 * bmp388_cal.T3;
-    partial_data5 = ((int64_t)(partial_data2 * 262144) + partial_data4);
+    partial_data4 = partial_data3 * bmp388_cal.T3;
+    partial_data5 = (partial_data2 * 262144) + partial_data4;
     partial_data6 = partial_data5 / 4294967296;
     /* Update t_lin, needed for pressure calculation */
     t_lin = partial_data6;

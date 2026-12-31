@@ -50,7 +50,10 @@ static const uint8_t calibration[CALIBRATION_SIZE] = {
     0x9C, 0x5F, 0x25, 0x77, 0xF3, 0xF6, 0xA1, 0x40, 0x15, 0xC4
 };
 // raw pressure 7323488, raw temperature 9937920, least significant byte first
-static const uint8_t sampleFrame[FRAME_SIZE] = { 0x60, 0xBF, 0x6F, 0x00, 0xA4, 0x97 };
+static const uint8_t warmFrame[FRAME_SIZE] = { 0x60, 0xBF, 0x6F, 0x00, 0xA4, 0x97 };
+// same pressure, raw temperature 6500000: below the 256 * T1 pivot of the coefficients
+static const uint8_t coldFrame[FRAME_SIZE] = { 0x60, 0xBF, 0x6F, 0xA0, 0x2E, 0x63 };
+static const uint8_t *sampleFrame = warmFrame;
 
 static bool idReadOk = true;
 static uint8_t chipId = 0x50;
@@ -152,6 +155,7 @@ static void setUp(void)
     idReadOk = calibrationReadOk = startOk = true;
     busyResult = busyError = false;
     chipId = 0x50;
+    sampleFrame = warmFrame;
     readStartCalls = 0;
     lastReadStartLength = 0;
     lastOsrWrite = lastPwrCtrlWrite = 0xFF;
@@ -234,6 +238,21 @@ TEST(baroBmp388Test, TestSampleFrameGivesTheDatasheetValues)
     EXPECT_EQ(7323488u, bmp388_up);
     EXPECT_EQ(9937920u, bmp388_ut);
     expectDatasheetSample();
+}
+
+TEST(baroBmp388Test, TestTemperatureBelowThePivotKeepsItsSign)
+{
+    setUp();
+    sampleFrame = coldFrame;
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    ASSERT_TRUE(baro.read_up(&baro));
+    ASSERT_TRUE(baro.get_up(&baro));
+    EXPECT_EQ(6500000u, bmp388_ut);
+    int32_t pressure = 0, temperature = 0;
+    baro.calculate(&pressure, &temperature);
+    // datasheet section 9 float compensation: -10.595 C and 87594.30 Pa
+    EXPECT_NEAR(-1059, temperature, TOLERANCE);
+    EXPECT_NEAR(87594, pressure, TOLERANCE);
 }
 
 TEST(baroBmp388Test, TestSpiReadSkipsTheDummyByteAndUsesTheDatasheetClock)
