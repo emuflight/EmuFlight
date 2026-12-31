@@ -41,7 +41,7 @@ static const uint8_t BMP388_REG_DATA_0 = 0x04;
 static const uint8_t BMP388_REG_CALIBRATION = 0x31;
 static const unsigned CALIBRATION_SIZE = 21;
 static const unsigned FRAME_SIZE = 6;
-static const uint32_t DATASHEET_CONVERSION_TIME_US = 18939;   // 234 + (392 + 8 * 2000) + (313 + 1 * 2000)
+static const uint32_t DATASHEET_CONVERSION_TIME_US = 21530;   // datasheet table 22 maximum for pressure x8, temperature x1
 static const int32_t TOLERANCE = 1;                           // integer algorithm against the float reference
 
 // Little endian trimming coefficients as stored in the device (datasheet 3.11.1)
@@ -61,6 +61,7 @@ static bool idReadOk = true;
 static uint8_t chipId = 0x50;
 static bool calibrationReadOk = true;
 static bool startOk = true;
+static bool osrWriteOk = true;
 static bool busyResult = false;
 static bool busyError = false;
 static int readStartCalls = 0;
@@ -100,6 +101,7 @@ bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
 {
     if (reg == BMP388_REG_OSR) {
         lastOsrWrite = value;
+        return osrWriteOk;
     }
     return true;
 }
@@ -154,7 +156,7 @@ static bool detectOn(busType_e type, uint8_t *addressAfter)
 
 static void setUp(void)
 {
-    idReadOk = calibrationReadOk = startOk = true;
+    idReadOk = calibrationReadOk = startOk = osrWriteOk = true;
     busyResult = busyError = false;
     chipId = 0x50;
     sampleFrame = warmFrame;
@@ -221,6 +223,16 @@ TEST(baroBmp388Test, TestDetectConfiguresTheSensorAsDocumented)
     EXPECT_EQ(0x13, lastPwrCtrlWrite);                      // forced mode (01 << 4), pressure and temperature enabled
     EXPECT_GE(baro.up_delay, DATASHEET_CONVERSION_TIME_US);
     EXPECT_EQ(0u, baro.ut_delay);
+    EXPECT_TRUE(baro.combined_read);                        // temperature comes with the pressure frame
+}
+
+TEST(baroBmp388Test, TestDetectFailsWhenTheOversamplingWriteFails)
+{
+    uint8_t address = 0xFF;
+    setUp();
+    osrWriteOk = false;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, &address));
+    EXPECT_EQ(0, address);
 }
 
 TEST(baroBmp388Test, TestNoSampleIsInvalidAfterDetect)

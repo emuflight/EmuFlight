@@ -206,14 +206,20 @@ bool bmp388Detect(baroDev_t *baro)
     }
 
     // set oversampling
-    busWriteRegister(dev, BMP388_OSR_REG,
+    if (!busWriteRegister(dev, BMP388_OSR_REG,
         ((BMP388_PRESSURE_OSR << BMP388_OSR_P_BIT) & BMP388_OSR_P_MASK) |
-        ((BMP388_TEMPERATURE_OSR << BMP388_OSR4_T_BIT) & BMP388_OSR4_T_MASK)
-    );
+        ((BMP388_TEMPERATURE_OSR << BMP388_OSR4_T_BIT) & BMP388_OSR4_T_MASK))) {
+        bmp388BusDeinit(dev);
+        if (defaultAddressApplied) {
+            dev->busType_u.i2c.address = 0;
+        }
+        return false;
+    }
 
     bmp388BeginForcedMeasurement(dev);
 
     // these are dummy as temperature is measured as part of pressure
+    baro->combined_read = true;
     baro->ut_delay = 0;
     baro->start_ut = bmp388_start_ut;
     baro->get_ut = bmp388_get_ut;
