@@ -201,7 +201,8 @@ STATIC_UNIT_TESTED bool ms5611_get_ut(baroDev_t *baro) {
         return true;
     }
     ms5611_ut = sensor_data[0] << 16 | sensor_data[1] << 8 | sensor_data[2];
-    ms5611UtValid = true;
+    // a conversion that was not started, not finished or already read returns 0
+    ms5611UtValid = ms5611_ut != 0;
     return true;
 }
 
@@ -229,7 +230,8 @@ STATIC_UNIT_TESTED bool ms5611_get_up(baroDev_t *baro) {
         return true;
     }
     ms5611_up = sensor_data[0] << 16 | sensor_data[1] << 8 | sensor_data[2];
-    ms5611UpValid = true;
+    // a conversion that was not started, not finished or already read returns 0
+    ms5611UpValid = ms5611_up != 0;
     return true;
 }
 
