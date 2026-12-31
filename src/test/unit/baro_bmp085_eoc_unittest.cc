@@ -44,6 +44,8 @@ static bool convertedLevel = false;
 static int ioReadCalls = 0;
 static int extiConfigCalls = 0;
 static int extiReleaseCalls = 0;
+static int extiDisableCalls = 0;
+static int ioReleaseCalls = 0;
 static int readStartCalls = 0;
 static uint8_t chipId = BMP085_CHIP_ID_VALUE;
 static extiCallbackRec_t *registeredCallback = NULL;
@@ -75,7 +77,8 @@ void EXTIConfig(IO_t, extiCallbackRec_t *cb, int, ioConfig_t, extiTrigger_t)
     extiConfigCalls++;
     registeredCallback = cb;
 }
-void EXTIEnable(IO_t, bool) {}
+void EXTIEnable(IO_t, bool enable) { if (!enable) extiDisableCalls++; }
+void IORelease(IO_t) { ioReleaseCalls++; }
 void EXTIRelease(IO_t) { extiReleaseCalls++; }
 
 bool busReadRegisterBuffer(const extDevice_t*, uint8_t reg, uint8_t *data, uint8_t length)
@@ -113,6 +116,7 @@ static const bmp085Config_t config = { 0, 1 };
 static bool detect(void)
 {
     ioReadCalls = extiConfigCalls = extiReleaseCalls = readStartCalls = 0;
+    extiDisableCalls = ioReleaseCalls = 0;
     registeredCallback = NULL;
     isConversionComplete = false;
     isEOCConnected = false;
@@ -166,6 +170,7 @@ TEST(baroBmp085EocTest, TestEocThatNeverGoesHighIsTreatedAsNotConnected)
     chipId = BMP085_CHIP_ID_VALUE;
     ASSERT_TRUE(detect());
     EXPECT_FALSE(isEOCConnected);
+    EXPECT_EQ(1, extiDisableCalls);                         // no interrupts from a pin that never answered
     ASSERT_TRUE(baro.start_up(&baro));
     EXPECT_TRUE(baro.read_up(&baro));
 }
@@ -178,6 +183,7 @@ TEST(baroBmp085EocTest, TestFailedDetectReleasesTheInterrupt)
     EXPECT_FALSE(detect());
     EXPECT_EQ(1, extiConfigCalls);
     EXPECT_EQ(1, extiReleaseCalls);
+    EXPECT_EQ(1, ioReleaseCalls);                           // the pin owner is cleared as well
 }
 
 TEST(baroBmp085EocTest, TestMissingInterruptFallsBackToTheDelayMode)
@@ -194,8 +200,10 @@ TEST(baroBmp085EocTest, TestMissingInterruptFallsBackToTheDelayMode)
     EXPECT_FALSE(baro.read_up(&baro));                      // still within the allowed wait
     EXPECT_TRUE(isEOCConnected);
     nowUs = 1000 + EOC_TIMEOUT_US;
+    EXPECT_EQ(0, extiDisableCalls);
     EXPECT_TRUE(baro.read_up(&baro));                       // dead pin: the read proceeds
     EXPECT_FALSE(isEOCConnected);
+    EXPECT_EQ(1, extiDisableCalls);                         // the interrupt is switched off with the fallback
 
     ASSERT_TRUE(baro.start_ut(&baro));                      // later conversions do not wait
     EXPECT_TRUE(baro.read_ut(&baro));
