@@ -172,28 +172,33 @@
 
 #define CHARS_PER_LINE      30 // XXX Should be related to VIDEO_BUFFER_CHARS_*?
 
-// On shared SPI buss we want to change clock for OSD chip and restore for other devices.
-
-#ifdef MAX7456_SPI_CLK
+// A target that shares the OSD bus with other devices defines MAX7456_SHARED_SPI_BUS: the OSD clock is set per transaction and the bus is restored afterwards.
+#ifdef MAX7456_SHARED_SPI_BUS
 #define __spiBusTransactionBegin(dev)        {spiSetDivisor((dev)->bus->busType_u.spi.instance, max7456SpiClock);IOLo((dev)->busType_u.spi.csnPin);}
 #else
 #define __spiBusTransactionBegin(dev)        IOLo((dev)->busType_u.spi.csnPin)
 #endif
 
-#ifdef MAX7456_RESTORE_CLK
-#define __spiBusTransactionEnd(dev)       {IOHi((dev)->busType_u.spi.csnPin);spiSetDivisor((dev)->bus->busType_u.spi.instance, MAX7456_RESTORE_CLK);}
+#ifdef MAX7456_SHARED_SPI_BUS
+#define __spiBusTransactionEnd(dev)       {IOHi((dev)->busType_u.spi.csnPin);spiSetDivisor((dev)->bus->busType_u.spi.instance, max7456RestoreClock);}
 #else
 #define __spiBusTransactionEnd(dev)       IOHi((dev)->busType_u.spi.csnPin)
 #endif
 
-#ifndef MAX7456_SPI_CLK
-#define MAX7456_SPI_CLK           (SPI_CLOCK_STANDARD)
+// SCLK period minimum 100 ns (datasheet). A target may set a lower limit for its board wiring.
+#ifndef MAX7456_MAX_SPI_CLK_HZ
+#define MAX7456_MAX_SPI_CLK_HZ          10000000
 #endif
+// Half the limit while the device type is probed.
+#define MAX7456_INIT_MAX_SPI_CLK_HZ     (MAX7456_MAX_SPI_CLK_HZ / 2)
+// Clock left on a shared bus after an OSD transaction. Devices on the segment API reapply their own divisor at the next transfer.
+#define MAX7456_RESTORE_SPI_CLK_HZ      20000000
 
 static extDevice_t max7456BusDevice;
 static extDevice_t *dev = &max7456BusDevice;
 
-static uint16_t max7456SpiClock = MAX7456_SPI_CLK;
+static uint16_t max7456SpiClock;
+static uint16_t max7456RestoreClock;
 
 uint16_t maxScreenSize = VIDEO_BUFFER_CHARS_PAL;
 
@@ -398,9 +403,11 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     if (!spiSetBusInstance(dev, max7456Config->spiDevice)) {
         return false;
     }
+    // Divisors follow the live core clock, so an overclocked MCU stays inside the device limit.
+    max7456SpiClock = spiCalculateDivider(MAX7456_MAX_SPI_CLK_HZ);
+    max7456RestoreClock = spiCalculateDivider(MAX7456_RESTORE_SPI_CLK_HZ);
     // Detect device type by writing and reading CA[8] bit at CMAL[6].
-    // Do this at half the speed for safety.
-    spiSetDivisor(dev->bus->busType_u.spi.instance, MAX7456_SPI_CLK * 2);
+    spiSetDivisor(dev->bus->busType_u.spi.instance, spiCalculateDivider(MAX7456_INIT_MAX_SPI_CLK_HZ));
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
     if (max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff) & (1 << 6)) {
         max7456DeviceType = MAX7456_DEVICE_TYPE_AT;
@@ -408,17 +415,9 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
         max7456DeviceType = MAX7456_DEVICE_TYPE_MAX;
     }
 #if defined(USE_OVERCLOCK)
-    // Determine SPI clock divisor based on config and the device type.
-    switch (max7456Config->clockConfig) {
-    case MAX7456_CLOCK_CONFIG_HALF:
-        max7456SpiClock = MAX7456_SPI_CLK * 2;
-        break;
-    case MAX7456_CLOCK_CONFIG_OC:
-        max7456SpiClock = (cpuOverclock && (max7456DeviceType == MAX7456_DEVICE_TYPE_MAX)) ? MAX7456_SPI_CLK * 2 : MAX7456_SPI_CLK;
-        break;
-    case MAX7456_CLOCK_CONFIG_FULL:
-        max7456SpiClock = MAX7456_SPI_CLK;
-        break;
+    // HALF requests half the device limit; OC and FULL request the limit.
+    if (max7456Config->clockConfig == MAX7456_CLOCK_CONFIG_HALF) {
+        max7456SpiClock = spiCalculateDivider(MAX7456_MAX_SPI_CLK_HZ / 2);
     }
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_OVERCLOCK, cpuOverclock);
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_DEVTYPE, max7456DeviceType);
