@@ -73,7 +73,6 @@
 #define USE_MAX7456
 #define MAX7456_SPI_INSTANCE    SPI1
 #define MAX7456_SPI_CS_PIN      PA4
-#define MAX7456_SHARED_SPI_BUS
 /*---------------------------------*/
 
 /*-----------USB-UARTs-------------*/

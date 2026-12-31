@@ -56,7 +56,6 @@
 #define USE_MAX7456
 #define MAX7456_SPI_INSTANCE    SPI2
 #define MAX7456_SPI_CS_PIN      PC8
-#define MAX7456_SHARED_SPI_BUS
 
 #define FLASH_CS_PIN            PB3
 #define FLASH_SPI_INSTANCE      SPI3

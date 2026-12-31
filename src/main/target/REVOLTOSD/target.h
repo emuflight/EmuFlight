@@ -113,7 +113,6 @@
 #define USE_MAX7456
 #define MAX7456_SPI_INSTANCE    SPI2
 #define MAX7456_SPI_CS_PIN      PD2
-#define MAX7456_SHARED_SPI_BUS
 
 
 
