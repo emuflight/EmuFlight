@@ -98,6 +98,46 @@ TEST(IoSerialTest, StoredIdentifiersFollowThePortTable)
     memset(serialConfigMutable(), 0, sizeof(serialConfig_t));
 }
 
+static UARTDevice_e lastUartDevice;
+static serialPort_t stubUartPort;
+
+TEST(IoSerialTest, NewPortsReachUartOpen)
+{
+    struct { serialPortIdentifier_e id; UARTDevice_e dev; } ports[] = {
+        { SERIAL_PORT_UART9, UARTDEV_9 },
+        { SERIAL_PORT_USART10, UARTDEV_10 },
+        { SERIAL_PORT_LPUART1, LPUARTDEV_1 },
+    };
+    memset(serialPinConfigMutable(), 0, sizeof(serialPinConfig_t));
+    for (const auto &p : ports) {
+        // a port with no pin assigned is dropped by serialInit
+        serialPinConfigMutable()->ioTagRx[SERIAL_PORT_IDENTIFIER_TO_INDEX(p.id)] = 1;
+    }
+    serialInit(false, SERIAL_PORT_NONE);
+    for (const auto &p : ports) {
+        bool listed = false;
+        for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
+            listed = listed || serialPortIdentifiers[i] == p.id;
+        }
+        EXPECT_TRUE(listed) << "identifier " << p.id;
+        lastUartDevice = (UARTDevice_e)-1;
+        EXPECT_TRUE(openSerialPort(p.id, FUNCTION_MSP, NULL, NULL, 115200, MODE_RXTX, SERIAL_NOT_INVERTED) != NULL) << "identifier " << p.id;
+        EXPECT_EQ(p.dev, lastUartDevice) << "identifier " << p.id;
+    }
+    // an identifier outside the port table must not reach uartOpen
+    lastUartDevice = (UARTDevice_e)-1;
+    EXPECT_TRUE(openSerialPort((serialPortIdentifier_e)41, FUNCTION_MSP, NULL, NULL, 115200, MODE_RXTX, SERIAL_NOT_INVERTED) == NULL);
+    EXPECT_EQ((UARTDevice_e)-1, lastUartDevice);
+
+    // LPUART1 without a pin is not offered
+    serialPinConfigMutable()->ioTagRx[SERIAL_PORT_IDENTIFIER_TO_INDEX(SERIAL_PORT_LPUART1)] = 0;
+    serialInit(false, SERIAL_PORT_NONE);
+    EXPECT_TRUE(openSerialPort(SERIAL_PORT_LPUART1, FUNCTION_MSP, NULL, NULL, 115200, MODE_RXTX, SERIAL_NOT_INVERTED) == NULL);
+    EXPECT_EQ((UARTDevice_e)-1, lastUartDevice);
+
+    memset(serialPinConfigMutable(), 0, sizeof(serialPinConfig_t));
+}
+
 // STUBS
 extern "C" {
     void delay(uint32_t) {}
@@ -114,8 +154,9 @@ extern "C" {
 
     serialPort_t *usbVcpOpen(void) { return NULL; }
 
-    serialPort_t *uartOpen(UARTDevice_e, serialReceiveCallbackPtr, void *, uint32_t, portMode_e, portOptions_e) {
-      return NULL;
+    serialPort_t *uartOpen(UARTDevice_e device, serialReceiveCallbackPtr, void *, uint32_t, portMode_e, portOptions_e) {
+      lastUartDevice = device;
+      return &stubUartPort;
     }
 
     serialPort_t *openSoftSerial(softSerialPortIndex_e, serialReceiveCallbackPtr, void *, uint32_t, portMode_e, portOptions_e) {
