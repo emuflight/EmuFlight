@@ -190,6 +190,23 @@ TEST(baroMS5611Test, TestMs5611SampleIsValidAfterCompletedReads)
     EXPECT_EQ(100009, pressure);
 }
 
+TEST(baroMS5611Test, TestMs5611ZeroAdcResultIsInvalid)
+{
+    resetBus();
+    loadDatasheetProm();
+    baroDev_t baro = {};
+    adcFrame[0] = adcFrame[1] = adcFrame[2] = 0;    // datasheet: a repeated or early ADC read returns 0
+    ASSERT_TRUE(ms5611_read_ut(&baro));
+    EXPECT_TRUE(ms5611_get_ut(&baro));
+    EXPECT_FALSE(ms5611UtValid);
+    ASSERT_TRUE(ms5611_read_up(&baro));
+    EXPECT_TRUE(ms5611_get_up(&baro));
+    EXPECT_FALSE(ms5611UpValid);
+    int32_t pressure = -1, temperature = -1;
+    ms5611_calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);
+}
+
 TEST(baroMS5611Test, TestMs5611FailedReadStartKeepsPressureInvalid)
 {
     resetBus();
