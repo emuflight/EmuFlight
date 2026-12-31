@@ -93,17 +93,18 @@ const serialPortIdentifier_e serialPortIdentifiers[SERIAL_PORT_COUNT] = {
 #ifdef USE_UART8
     SERIAL_PORT_USART8,
 #endif
-#ifdef USE_UART9
-    SERIAL_PORT_UART9,
-#endif
-#ifdef USE_UART10
-    SERIAL_PORT_USART10,
-#endif
 #ifdef USE_SOFTSERIAL1
     SERIAL_PORT_SOFTSERIAL1,
 #endif
 #ifdef USE_SOFTSERIAL2
     SERIAL_PORT_SOFTSERIAL2,
+#endif
+// Appended after the older entries: a stored config is indexed by slot, so earlier slots keep their ports.
+#ifdef USE_UART9
+    SERIAL_PORT_UART9,
+#endif
+#ifdef USE_UART10
+    SERIAL_PORT_USART10,
 #endif
 #ifdef USE_LPUART1
     SERIAL_PORT_LPUART1,

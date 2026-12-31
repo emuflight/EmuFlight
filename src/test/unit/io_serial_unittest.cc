@@ -19,6 +19,7 @@
 #include <stdbool.h>
 
 #include <limits.h>
+#include <string.h>
 
 extern "C" {
     #include "platform.h"
@@ -78,15 +79,19 @@ TEST(IoSerialTest, IdentifierToPinSlot)
 
 TEST(IoSerialTest, StoredIdentifiersFollowThePortTable)
 {
+    memset(serialConfigMutable(), 0, sizeof(serialConfig_t));
     // older firmware stored identifier 0 where the table now names another port
     for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
         serialConfigMutable()->portConfigs[i].identifier = (i % 2) ? SERIAL_PORT_NONE : SERIAL_PORT_USART1;
+        serialConfigMutable()->portConfigs[i].functionMask = 1u << i;
     }
 
     serialInit(false, SERIAL_PORT_NONE);
 
     for (int i = 0; i < SERIAL_PORT_COUNT; i++) {
         EXPECT_EQ(serialPortIdentifiers[i], serialConfig()->portConfigs[i].identifier) << "slot " << i;
+        // only the identifier is repaired; the function assignment of the slot stays
+        EXPECT_EQ(1u << i, serialConfig()->portConfigs[i].functionMask) << "slot " << i;
     }
 }
 
