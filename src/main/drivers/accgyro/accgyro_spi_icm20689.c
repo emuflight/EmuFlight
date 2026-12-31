@@ -76,7 +76,7 @@ static void icm20689SpiInit(const extDevice_t *dev) {
     IOConfigGPIO(dev->busType_u.spi.csnPin, SPI_IO_CS_CFG);
     IOHi(dev->busType_u.spi.csnPin);
 #endif
-    spiSetClkDivisor(dev, SPI_CLOCK_STANDARD);
+    spiSetClkDivisor(dev, spiCalculateDivider(ICM20689_MAX_SPI_CLK_HZ));
     hardwareInitialised = true;
 }
 
