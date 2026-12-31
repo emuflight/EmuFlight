@@ -428,9 +428,6 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     IOLo(dev->busType_u.spi.csnPin);
     const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
     IOHi(dev->busType_u.spi.csnPin);
-    if (busClockBeforeProbe) {
-        spiSetDivisor(dev->bus->busType_u.spi.instance, busClockBeforeProbe);
-    }
     if (cmal & (1 << 6)) {
         max7456DeviceType = MAX7456_DEVICE_TYPE_AT;
     } else {
@@ -448,6 +445,8 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     UNUSED(max7456Config);
     UNUSED(cpuOverclock);
 #endif
+    // A bus no device has set yet (divisor 0) stays at the OSD clock, so an OSD-only bus never switches divisor.
+    spiSetDivisor(dev->bus->busType_u.spi.instance, busClockBeforeProbe ? busClockBeforeProbe : max7456SpiClock);
     // force soft reset on Max7456
     max7456TransactionBegin();
     max7456Send(MAX7456ADD_VM0, MAX7456_RESET);
