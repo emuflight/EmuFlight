@@ -39,10 +39,13 @@
 #include "drivers/serial_uart.h"
 #include "drivers/serial_uart_impl.h"
 
+#if UARTDEV_COUNT > 0
 FAST_RAM_ZERO_INIT uartDevice_t uartDevice[UARTDEV_COUNT];      // Only those configured in target.h
+#endif
 FAST_RAM_ZERO_INIT uartDevice_t *uartDevmap[UARTDEV_COUNT_MAX]; // Full array
 
 void uartPinConfigure(const serialPinConfig_t *pSerialPinConfig) {
+#if UARTDEV_COUNT > 0
     uartDevice_t *uartdev = uartDevice;
     for (size_t hindex = 0; hindex < UARTDEV_COUNT; hindex++) {
         const uartHardware_t *hardware = &uartHardware[hindex];
@@ -86,4 +89,7 @@ void uartPinConfigure(const serialPinConfig_t *pSerialPinConfig) {
             uartDevmap[device] = uartdev++;
         }
     }
+#else
+    UNUSED(pSerialPinConfig);
+#endif
 }

@@ -42,6 +42,9 @@
 #define MULTIPLEBYTE_CMD       ((uint8_t)0x40)
 #define DUMMY_BYTE             ((uint8_t)0x00)
 
+// Datasheet: SPI clock up to 10 MHz.
+#define L3GD20_MAX_SPI_CLK_HZ  10000000
+
 #define CTRL_REG1_ADDR         0x20
 #define CTRL_REG4_ADDR         0x23
 #define CTRL_REG5_ADDR         0x24
@@ -85,7 +88,7 @@ static void l3gd20SpiInit(SPI_TypeDef *SPIx) {
     IOConfigGPIO(mpul3gd20CsPin, SPI_IO_CS_CFG);
     DISABLE_L3GD20;
 #endif
-    spiSetDivisor(L3GD20_SPI, SPI_CLOCK_STANDARD);
+    spiSetDivisor(L3GD20_SPI, spiCalculateDivider(L3GD20_MAX_SPI_CLK_HZ));
 }
 
 void l3gd20GyroInit(gyroDev_t *gyro) {

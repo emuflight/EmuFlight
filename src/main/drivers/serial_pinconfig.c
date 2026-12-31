@@ -151,12 +151,18 @@
 # endif
 #endif
 
-#if defined(USE_UART) || defined(USE_SOFTSERIAL1) || defined(USE_SOFTSERIAL1)
+#if defined(USE_UART1) || defined(USE_UART2) || defined(USE_UART3) || defined(USE_UART4) || defined(USE_UART5) \
+    || defined(USE_UART6) || defined(USE_UART7) || defined(USE_UART8) || defined(USE_SOFTSERIAL1) || defined(USE_SOFTSERIAL2)
+#define SERIAL_DEFAULT_PIN_TABLE
+#endif
+
+#if defined(USE_UART) || defined(USE_SOFTSERIAL1) || defined(USE_SOFTSERIAL2)
 typedef struct serialDefaultPin_s {
     serialPortIdentifier_e ident;
     ioTag_t rxIO, txIO, inverterIO;
 } serialDefaultPin_t;
 
+#ifdef SERIAL_DEFAULT_PIN_TABLE
 static const serialDefaultPin_t serialDefaultPin[] = {
 #ifdef USE_UART1
     { SERIAL_PORT_USART1, IO_TAG(UART1_RX_PIN), IO_TAG(UART1_TX_PIN), IO_TAG(INVERTER_PIN_UART1) },
@@ -189,15 +195,20 @@ static const serialDefaultPin_t serialDefaultPin[] = {
     { SERIAL_PORT_SOFTSERIAL2, IO_TAG(SOFTSERIAL2_RX_PIN), IO_TAG(SOFTSERIAL2_TX_PIN), IO_TAG(NONE) },
 #endif
 };
+#endif
 
 PG_REGISTER_WITH_RESET_FN(serialPinConfig_t, serialPinConfig, PG_SERIAL_PIN_CONFIG, 0);
 
 void pgResetFn_serialPinConfig(serialPinConfig_t *serialPinConfig) {
+#ifdef SERIAL_DEFAULT_PIN_TABLE
     for (size_t index = 0 ; index < ARRAYLEN(serialDefaultPin) ; index++) {
         const serialDefaultPin_t *defpin = &serialDefaultPin[index];
         serialPinConfig->ioTagRx[SERIAL_PORT_IDENTIFIER_TO_INDEX(defpin->ident)] = defpin->rxIO;
         serialPinConfig->ioTagTx[SERIAL_PORT_IDENTIFIER_TO_INDEX(defpin->ident)] = defpin->txIO;
         serialPinConfig->ioTagInverter[SERIAL_PORT_IDENTIFIER_TO_INDEX(defpin->ident)] = defpin->inverterIO;
     }
+#else
+    UNUSED(serialPinConfig);
+#endif
 }
 #endif
