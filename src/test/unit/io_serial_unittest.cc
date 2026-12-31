@@ -93,6 +93,9 @@ TEST(IoSerialTest, StoredIdentifiersFollowThePortTable)
         // only the identifier is repaired; the function assignment of the slot stays
         EXPECT_EQ(1u << i, serialConfig()->portConfigs[i].functionMask) << "slot " << i;
     }
+
+    // leave no function assignment behind for other tests
+    memset(serialConfigMutable(), 0, sizeof(serialConfig_t));
 }
 
 // STUBS
