@@ -241,9 +241,9 @@ static void max7456TransactionBegin(void)
 
 static void max7456TransactionEnd(void)
 {
-    busDevice_t *bus = dev->bus;
     IOHi(dev->busType_u.spi.csnPin);
     if (max7456BusClockTaken) {
+        busDevice_t *bus = dev->bus;
         max7456BusClockTaken = false;
         if (max7456BusClockSaved && bus->busType_u.spi.speed != max7456BusClockSaved) {
             spiSetDivisor(bus->busType_u.spi.instance, max7456BusClockSaved);
