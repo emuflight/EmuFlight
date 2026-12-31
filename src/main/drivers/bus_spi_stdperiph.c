@@ -133,6 +133,26 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
 
 #define SPI_DMA_THRESHOLD 8
 
+#define SPI_DIVISOR_MAX 256U // largest SPI_CR1 BR prescaler
+
+// spiCalculateDivider() assumes a base clock of HCLK / 2; rescale for the bus the instance really sits on.
+// APB1 (SPI2, SPI3) is HCLK / 4 on F405 and similar parts; APB1 is HCLK / 2 and APB2 is HCLK on F401 and F411.
+static uint16_t spiScaleDivisorForBus(const SPI_TypeDef *instance, uint16_t divisor)
+{
+    RCC_ClocksTypeDef clocks;
+    RCC_GetClocksFreq(&clocks);
+    // Live HCLK: SystemCoreClock stays stale when HSE start fails, giving a non-power-of-two ratio.
+    const uint32_t baseClock = clocks.HCLK_Frequency / 2;
+    const uint32_t busClock = (instance == SPI2 || instance == SPI3) ? clocks.PCLK1_Frequency : clocks.PCLK2_Frequency;
+    if (busClock > baseClock) {
+        const uint32_t scaled = (uint32_t)divisor * (busClock / baseClock);
+        divisor = (scaled > SPI_DIVISOR_MAX) ? SPI_DIVISOR_MAX : (uint16_t)scaled;
+    } else if (busClock < baseClock) {
+        divisor /= baseClock / busClock;
+    }
+    return divisor;
+}
+
 // DMA transfer setup and start (BF 4.5-maintenance parity, stdperiph API).
 // Handles per-device speed and polarity switching, then dispatches to DMA path
 // (when bus->useDMA is enabled by spiInitBusDMA, Stage M.3.d) or polled path.
@@ -151,9 +171,7 @@ FAST_CODE void spiSequenceStart(const extDevice_t *dev)
     if (dev->busType_u.spi.speed != bus->busType_u.spi.speed) {
 #define BR_BITS ((BIT(5) | BIT(4) | BIT(3)))
         uint16_t divisor = dev->busType_u.spi.speed;
-        if (instance == SPI2 || instance == SPI3) {
-            divisor /= 2;
-        }
+        divisor = spiScaleDivisorForBus(instance, divisor);
         // BF parity: constrain after halving — divisor=1 after /=2 gives prescaler 256
         // via ffs(-1)<<3, causing SPI at ~164kHz which overruns spiTransfer timeout (1000 iters).
         divisor = (divisor < 2) ? 2 : divisor;
@@ -400,9 +418,7 @@ void spiInternalStopDMA(const extDevice_t *dev)
 void spiSetDivisor(SPI_TypeDef *instance, uint16_t divisor) {
 #define BR_BITS ((BIT(5) | BIT(4) | BIT(3)))
     const uint16_t requestedDivisor = divisor;
-    if (instance == SPI2 || instance == SPI3) {
-        divisor /= 2;
-    }
+    divisor = spiScaleDivisorForBus(instance, divisor);
     divisor = (divisor < 2) ? 2 : divisor;
     SPI_Cmd(instance, DISABLE);
     const uint16_t tempRegister = (instance->CR1 & ~BR_BITS);
