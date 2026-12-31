@@ -47,12 +47,26 @@ void uartPinConfigure(const serialPinConfig_t *pSerialPinConfig) {
     for (size_t hindex = 0; hindex < UARTDEV_COUNT; hindex++) {
         const uartHardware_t *hardware = &uartHardware[hindex];
         const UARTDevice_e device = hardware->device;
+#if defined(AT32F4)
+        bool swap = false;
+#endif
         for (int pindex = 0 ; pindex < UARTHARDWARE_MAX_PINS ; pindex++) {
 #if defined(STM32H7) || defined(AT32F4)
             if (hardware->rxPins[pindex].pin && (hardware->rxPins[pindex].pin == pSerialPinConfig->ioTagRx[device]))
                 uartdev->rx = hardware->rxPins[pindex];
             if (hardware->txPins[pindex].pin && (hardware->txPins[pindex].pin == pSerialPinConfig->ioTagTx[device]))
                 uartdev->tx = hardware->txPins[pindex];
+#if defined(AT32F4)
+            // A TX pad wired to an RX-capable pin (and the reverse) needs the USART TX/RX swap.
+            if (hardware->rxPins[pindex].pin && (hardware->rxPins[pindex].pin == pSerialPinConfig->ioTagTx[device])) {
+                uartdev->tx = hardware->rxPins[pindex];
+                swap = true;
+            }
+            if (hardware->txPins[pindex].pin && (hardware->txPins[pindex].pin == pSerialPinConfig->ioTagRx[device])) {
+                uartdev->rx = hardware->txPins[pindex];
+                swap = true;
+            }
+#endif
 #else
             if (hardware->rxPins[pindex] && (hardware->rxPins[pindex] == pSerialPinConfig->ioTagRx[device]))
                 uartdev->rx = pSerialPinConfig->ioTagRx[device];
@@ -66,6 +80,9 @@ void uartPinConfigure(const serialPinConfig_t *pSerialPinConfig) {
         if (uartdev->rx || uartdev->tx) {
 #endif
             uartdev->hardware = hardware;
+#if defined(AT32F4)
+            uartdev->pinSwap = swap;
+#endif
             uartDevmap[device] = uartdev++;
         }
     }
