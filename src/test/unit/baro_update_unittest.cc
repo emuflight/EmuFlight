@@ -36,8 +36,8 @@ uint8_t detectedSensors[SENSOR_INDEX_COUNT];
 void sensorsSet(uint32_t) {}
 // the EF busBusy() always returns false (synchronous bus calls)
 bool busBusy(const extDevice_t *, bool *) { return false; }
-void schedulerIgnoreTaskStateTime(void) {}
-static int ignoreExecTimeCalls;
+static int ignoreExecTimeCalls; // both scheduler APIs set the same exclusion flag
+void schedulerIgnoreTaskStateTime(void) { ignoreExecTimeCalls++; }
 void schedulerIgnoreTaskExecTime(void) { ignoreExecTimeCalls++; }
 }
 
