@@ -224,7 +224,12 @@ static void max7456DrawScreenSlow(void);
 static void max7456TransactionBegin(void)
 {
     busDevice_t *bus = dev->bus;
+#ifdef MAX7456_DMA_CHANNEL_TX
+    while (dmaTransactionInProgress); // The DMA completion interrupt ends the previous transaction
+#endif
     if (!max7456BusClockTaken) {
+        // A sequence another device started on this bus must end before the divisor or chip select changes.
+        spiWait(dev);
         max7456BusClockTaken = true;
         max7456BusClockSaved = bus->busType_u.spi.speed;
         if (bus->busType_u.spi.speed != max7456SpiClock) {
