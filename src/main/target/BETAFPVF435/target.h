@@ -37,8 +37,8 @@
 #define MOTOR2_PIN           PB1
 #define MOTOR3_PIN           PA3
 #define MOTOR4_PIN           PA2
-#define MOTOR5_PIN           PC8
-#define MOTOR6_PIN           PA8
+// Motors 5 and 6 have no default pin: PC8 is also the UART6 inverter pin, which the inverter setup makes an output at boot.
+// The PC8 and PA8 timer rows stay for a manual resource assignment.
 #define RX_PPM_PIN           PB8
 #define LED_STRIP_PIN        PB6
 
