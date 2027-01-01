@@ -96,7 +96,7 @@
 // SmartAudio pad (PA9, shared with UART1_TX) to soft-serial and disables LED and SmartAudio.
 // To follow it, wire the GPS per the vendor diagram, then in the CLI:
 //   feature SOFTSERIAL
-//   resource SERIAL_RX 11 A09   (and SERIAL_TX 11 A08 if the GPS needs TX)
+//   resource SERIAL_RX 12 A09   (and SERIAL_TX 12 A08 if the GPS needs TX)
 // PA9 stays in TIMER_PIN_MAPPING so this remap can claim the pin.
 #define USE_SOFTSERIAL1
 //#define USE_SOFTSERIAL2
