@@ -760,6 +760,7 @@ TEST(BusSpiUnittest, ATimedOutRegisterWriteReturnsFalse)
     EXPECT_FALSE(spiWriteRegRB(&dev, 0x1C, 0x05));
     EXPECT_FALSE(dev.transferFailed);        // reported by the return value, not twice
     startCompletesTransfer = false;
+    startTimesOut = false;
 }
 
 TEST(BusSpiUnittest, ACompletedRegisterWriteReturnsTrue)
@@ -769,6 +770,7 @@ TEST(BusSpiUnittest, ACompletedRegisterWriteReturnsTrue)
     EXPECT_TRUE(spiWriteRegRB(&dev, 0x1C, 0x05));
     EXPECT_FALSE(dev.transferFailed);
     startCompletesTransfer = false;
+    startTimesOut = false;
 }
 
 TEST(BusSpiUnittest, ATimedOutRegisterReadReturnsFalse)
@@ -779,6 +781,7 @@ TEST(BusSpiUnittest, ATimedOutRegisterReadReturnsFalse)
     EXPECT_FALSE(spiReadRegBufRB(&dev, 0x31, data, sizeof(data)));
     EXPECT_FALSE(dev.transferFailed);
     startCompletesTransfer = false;
+    startTimesOut = false;
 }
 
 TEST(BusSpiUnittest, ASynchronousTransferKeepsAnEarlierUnreportedTimeout)
@@ -794,5 +797,32 @@ TEST(BusSpiUnittest, ASynchronousTransferKeepsAnEarlierUnreportedTimeout)
     startTimesOut = true;
     EXPECT_FALSE(spiWriteRegRB(&dev, 0x1C, 0x05));
     EXPECT_TRUE(dev.transferFailed);         // the earlier failure is still owed to busBusy
+    startCompletesTransfer = false;
+    startTimesOut = false;
+}
+
+TEST(BusSpiUnittest, ATimedOutReadKeepsAnEarlierUnreportedTimeout)
+{
+    extDevice_t dev;
+    uint8_t data[4] = {};
+    setUpSynchronousTransfer(&dev, true);
+    dev.transferFailed = true;
+    EXPECT_FALSE(spiReadRegBufRB(&dev, 0x31, data, sizeof(data)));
+    EXPECT_TRUE(dev.transferFailed);         // the earlier failure is still owed to busBusy
+    startCompletesTransfer = false;
+    startTimesOut = false;
+}
+
+TEST(BusSpiUnittest, ABusyBusKeepsAnUnreportedTimeout)
+{
+    extDevice_t dev;
+    uint8_t data[4] = {};
+    setUpSynchronousTransfer(&dev, false);
+    dev.bus->curSegment = (busSegment_t *)&dev;   // any value but BUS_SPI_FREE: a transfer is in progress
+    dev.transferFailed = true;
+    EXPECT_FALSE(spiWriteRegRB(&dev, 0x1C, 0x05));
+    EXPECT_FALSE(spiReadRegBufRB(&dev, 0x31, data, sizeof(data)));
+    EXPECT_TRUE(dev.transferFailed);
+    dev.bus->curSegment = (busSegment_t *)BUS_SPI_FREE;
     startCompletesTransfer = false;
 }
