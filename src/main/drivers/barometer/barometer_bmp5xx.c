@@ -128,9 +128,9 @@ static void bmp5xxBusDeinit(const extDevice_t *dev)
 
 static bool bmp5xxConfigure(const extDevice_t *dev)
 {
-    if (!busWriteRegister(dev, BMP5XX_REG_CMD, BMP5XX_CMD_SOFT_RESET)) {
-        return false;
-    }
+    // Over I2C the sensor does not acknowledge the reset command (datasheet 7.36), so a failed write is expected. The
+    // writes that follow show whether the sensor came back.
+    busWriteRegister(dev, BMP5XX_REG_CMD, BMP5XX_CMD_SOFT_RESET);
     delay(BMP5XX_SOFT_RESET_DELAY_MS);
     bmp5xxActivateSpi(dev);
 
