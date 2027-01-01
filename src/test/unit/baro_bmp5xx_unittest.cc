@@ -48,9 +48,13 @@ static const uint8_t REG_ODR_CONFIG = 0x37;
 static const uint8_t REG_CMD = 0x7E;
 
 // temperature 0x190000 = 25.00 degC, pressure 0x62F340 = 101325 Pa, least significant byte first
-static const uint8_t roomFrame[6] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62 };
+static const uint8_t roomFrame[11] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62, 0, 0, 0, 0, 0x01 };   // last byte: INT_STATUS, data ready
 // temperature -10.00 degC is 0xF60000 as a 24 bit two's complement value, pressure 85000 Pa = 0x530200
-static const uint8_t frostFrame[6] = { 0x00, 0x00, 0xF6, 0x00, 0x02, 0x53 };
+static const uint8_t frostFrame[11] = { 0x00, 0x00, 0xF6, 0x00, 0x02, 0x53, 0, 0, 0, 0, 0x01 };
+// the same output again: INT_STATUS was cleared by the previous read
+static const uint8_t repeatedFrame[11] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62, 0, 0, 0, 0, 0x00 };
+// data ready together with the power-on-reset bit
+static const uint8_t porFrame[11] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62, 0, 0, 0, 0, 0x11 };
 static const uint8_t *sampleFrame = roomFrame;
 
 static uint8_t chipId = 0x50;
@@ -316,7 +320,7 @@ TEST(baroBmp5xxTest, TestSampleGivesTheDatasheetValues)
     baro.calculate(&pressure, &temperature);
     EXPECT_EQ(101325, pressure);            // raw / 64
     EXPECT_EQ(2500, temperature);           // raw / 65536 degC
-    EXPECT_EQ(6u, lastReadStartLength);
+    EXPECT_EQ(11u, lastReadStartLength);
 }
 
 TEST(baroBmp5xxTest, TestNegativeTemperatureKeepsItsSign)
@@ -337,7 +341,7 @@ TEST(baroBmp5xxTest, TestSpiReadsTheFrameWithoutADummyByteAtTheDatasheetClock)
     ASSERT_TRUE(detectOn(BUS_TYPE_SPI, NULL, NULL));
     EXPECT_EQ(10000000u, requestedClock);
     readSample();
-    EXPECT_EQ(6u, lastReadStartLength);
+    EXPECT_EQ(11u, lastReadStartLength);
     int32_t pressure = 0, temperature = 0;
     baro.calculate(&pressure, &temperature);
     EXPECT_EQ(101325, pressure);
@@ -434,4 +438,27 @@ TEST(baroBmp5xxTest, TestFailedInterruptSetupFailsDetectionAndReleasesThePin)
     failWriteRegister = 0x15;
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
     EXPECT_FALSE(extiEnabled);
+}
+
+TEST(baroBmp5xxTest, TestAnOutputAlreadyReadIsNotTakenAgain)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    readSample();
+    sampleFrame = repeatedFrame;
+    readSample();
+    int32_t pressure = 555, temperature = 777;
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);                 // no new output: an invalid sample, not a repeated one
+}
+
+TEST(baroBmp5xxTest, TestOtherStatusBitsDoNotHideANewOutput)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    sampleFrame = porFrame;
+    readSample();
+    int32_t pressure = 0, temperature = 0;
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(101325, pressure);
 }

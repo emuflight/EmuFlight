@@ -91,7 +91,11 @@
 // Pressure 128x with temperature 4x is valid up to 10 Hz in normal mode (datasheet table 7). A faster ODR makes
 // the sensor fall back to 2x oversampling for both.
 #define BMP5XX_READ_DELAY_US        65000   // longest delay up_delay (16 bit) holds; the 10 Hz output period is 100 ms
-#define BMP5XX_DATA_FRAME_SIZE      6       // 3 bytes temperature, 3 bytes pressure, least significant byte first
+// one read from the temperature data to INT_STATUS: 3 bytes temperature, 3 bytes pressure (least significant byte first),
+// 4 bytes not used, INT_STATUS. The read clears the data-ready bit, so each output is taken once.
+#define BMP5XX_INT_STATUS_OFFSET    10
+#define BMP5XX_INT_STATUS_DRDY      (0x01)
+#define BMP5XX_DATA_FRAME_SIZE      (BMP5XX_INT_STATUS_OFFSET + 1)
 
 // uncompensated values are already compensated by the sensor: temperature raw / 65536 degC, pressure raw / 64 Pa
 STATIC_UNIT_TESTED uint32_t bmp5xx_up = 0;
@@ -203,6 +207,10 @@ STATIC_UNIT_TESTED bool bmp5xxGetUP(baroDev_t *baro)
 
     if (error) {
         return true; // the sample stays invalid
+    }
+
+    if (!(sensor_data[BMP5XX_INT_STATUS_OFFSET] & BMP5XX_INT_STATUS_DRDY)) {
+        return true; // no new output since the last read: the sample stays invalid
     }
 
     bmp5xx_ut = (uint32_t)sensor_data[0] | ((uint32_t)sensor_data[1] << 8) | ((uint32_t)sensor_data[2] << 16);
