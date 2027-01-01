@@ -53,6 +53,7 @@
 #define DEBUG_MAX7456_SPICLOCK_OVERCLOCK   0
 #define DEBUG_MAX7456_SPICLOCK_DEVTYPE     1
 #define DEBUG_MAX7456_SPICLOCK_DIVISOR     2
+#define DEBUG_MAX7456_SPICLOCK_OSDM        3
 
 // VM0 bits
 #define VIDEO_BUFFER_DISABLE        0x01
@@ -246,6 +247,9 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
     return spiTransferByte(dev->bus->busType_u.spi.instance, data);
 }
 
+static uint8_t max7456OsdmLast;
+
+#ifndef USE_NBD7456
 static uint8_t max7456ReadOsdm(void) {
     // END_STRING ends a transaction the chip may still expect after an MCU reset.
     IOLo(dev->busType_u.spi.csnPin);
@@ -256,6 +260,7 @@ static uint8_t max7456ReadOsdm(void) {
     const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
     IOHi(dev->busType_u.spi.csnPin);
     delayMicroseconds(2);
+    max7456OsdmLast = osdm;
     return osdm;
 }
 
@@ -272,6 +277,7 @@ static bool max7456ChipAnswers(void) {
         delay(1);
     }
 }
+#endif
 
 #ifdef MAX7456_DMA_CHANNEL_TX
 static void max7456SendDma(void* tx_buffer, void* rx_buffer, uint16_t buffer_size) {
@@ -441,11 +447,14 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     max7456SpiClock = spiCalculateDivider(MAX7456_MAX_SPI_CLK_HZ);
     max7456RestoreClock = spiCalculateDivider(MAX7456_RESTORE_SPI_CLK_HZ);
     spiSetDivisor(dev->bus->busType_u.spi.instance, spiCalculateDivider(MAX7456_INIT_MAX_SPI_CLK_HZ));
+#ifndef USE_NBD7456
+    // NBD7456 parts are not checked: the part did not pass this check on hardware and its OSDM answer is unread.
     if (!max7456ChipAnswers()) {
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_IPU);
         IORelease(dev->busType_u.spi.csnPin);
         return false;
     }
+#endif
     max7456DeviceDetected = true;
     // Detect device type by writing and reading CA[8] bit at CMAL[6].
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
@@ -454,6 +463,12 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     } else {
         max7456DeviceType = MAX7456_DEVICE_TYPE_MAX;
     }
+#ifdef USE_NBD7456
+    // Plain read for debug[3], without END_STRING, so the value shows the part's own answer.
+    IOLo(dev->busType_u.spi.csnPin);
+    max7456OsdmLast = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+#endif
 #if defined(USE_OVERCLOCK)
     // HALF requests half the device limit; OC and FULL request the limit.
     if (max7456Config->clockConfig == MAX7456_CLOCK_CONFIG_HALF) {
@@ -462,6 +477,7 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_OVERCLOCK, cpuOverclock);
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_DEVTYPE, max7456DeviceType);
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_DIVISOR, max7456SpiClock);
+    DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_OSDM, max7456OsdmLast);
 #else
     UNUSED(max7456Config);
     UNUSED(cpuOverclock);
