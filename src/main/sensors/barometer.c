@@ -214,10 +214,12 @@ static uint32_t baroPressureSum = 0;
 
 bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
     // Detect what pressure sensors are available. baro->update() is set to sensor-specific update function
-    baroSensor_e baroHardware = baroHardwareToUse;
 #ifdef USE_VIRTUAL_BARO
     // the virtual sensor has no bus and is the only one on such a target
-    baroHardware = BARO_VIRTUAL;
+    baroSensor_e baroHardware = BARO_VIRTUAL;
+    UNUSED(baroHardwareToUse);
+#else
+    baroSensor_e baroHardware = baroHardwareToUse;
 #endif
 #if !defined(USE_BARO_BMP085) && !defined(USE_BARO_MS5611) && !defined(USE_BARO_SPI_MS5611) && !defined(USE_BARO_BMP280) && !defined(USE_BARO_SPI_BMP280)&& !defined(USE_BARO_QMP6988) && !defined(USE_BARO_SPI_QMP6988) && !defined(USE_BARO_DPS310) && !defined(USE_BARO_SPI_DPS310) && !defined(USE_BARO_BMP388) && !defined(USE_BARO_SPI_BMP388) && !defined(USE_BARO_2SMBP_02B) && !defined(USE_BARO_SPI_2SMBP_02B) && !defined(USE_BARO_LPS22DF) && !defined(USE_BARO_SPI_LPS22DF) && !defined(USE_BARO_BMP580) && !defined(USE_BARO_SPI_BMP580) && !defined(USE_BARO_BMP581) && !defined(USE_BARO_SPI_BMP581) && !defined(USE_VIRTUAL_BARO)
     UNUSED(dev);
