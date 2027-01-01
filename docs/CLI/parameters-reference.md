@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-29 | Commit: `7ee201942` | Firmware: `0.5.0` | MSP: `1.55.5`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-31 | Commit: `8bbfa0cd0` | Firmware: `0.5.0` | MSP: `1.55.5`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -287,9 +287,9 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 
 | Parameter | Type | Scope | Range / Values |
 |-----------|------|-------|----------------|
-| `align_board_roll` | int16 | master | `-180` – `360` |
-| `align_board_pitch` | int16 | master | `-180` – `360` |
-| `align_board_yaw` | int16 | master | `-180` – `360` |
+| `align_board_roll` | int32 | master | `-180` – `360` |
+| `align_board_pitch` | int32 | master | `-180` – `360` |
+| `align_board_yaw` | int32 | master | `-180` – `360` |
 
 ## Gimbal Config
 

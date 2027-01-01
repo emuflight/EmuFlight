@@ -452,6 +452,9 @@ static void printValuePointer(const clivalue_t *var, const void *valuePointer, b
         case VAR_UINT32:
             value = *(uint32_t *)valuePointer;
             break;
+        case VAR_INT32:
+            value = *(int32_t *)valuePointer;
+            break;
         }
         switch (var->type & VALUE_MODE_MASK) {
         case MODE_DIRECT:
@@ -501,6 +504,9 @@ static bool valuePtrEqualsDefault(const clivalue_t *var, const void *ptr, const 
         case VAR_UINT32:
             result = result && (((uint32_t *)ptr)[i] & mask) == (((uint32_t *)ptrDefault)[i] & mask);
             break;
+        case VAR_INT32:
+            result = result && ((int32_t *)ptr)[i] == ((int32_t *)ptrDefault)[i];
+            break;
         }
     }
     for (int i = 0; i < elementCount; i++) {
@@ -514,6 +520,9 @@ static bool valuePtrEqualsDefault(const clivalue_t *var, const void *ptr, const 
         case VAR_UINT16:
         case VAR_INT16:
             result = result && ((int16_t *)ptr)[i] == ((int16_t *)ptrDefault)[i];
+            break;
+        case VAR_INT32:
+            result = result && ((int32_t *)ptr)[i] == ((int32_t *)ptrDefault)[i];
             break;
         }
     }
@@ -672,6 +681,9 @@ static void cliSetVar(const clivalue_t *var, const int16_t value) {
         case VAR_UINT16:
         case VAR_INT16:
             *(int16_t *)ptr = value;
+            break;
+        case VAR_INT32:
+            *(int32_t *)ptr = value;
             break;
         }
     }
@@ -3292,7 +3304,7 @@ static const char * valueSectionMask[] = {
 };
 
 static const char * valueTypeMask[] = {
-    "UINT8", "INT8", "UINT16", "INT16"
+    "UINT8", "INT8", "UINT16", "INT16", "UINT32", "INT16" // INT32 reports as INT16 to keep the client type set
 };
 
 static const char * valueModeMask[] = {

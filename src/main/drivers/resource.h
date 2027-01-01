@@ -107,4 +107,6 @@ typedef enum {
 extern const char * const ownerNames[OWNER_TOTAL_COUNT];
 
 #define RESOURCE_INDEX(x) (x + 1)
-#define RESOURCE_SOFT_OFFSET    10
+// Pin arrays: UART1 to UART10 at 0 to 9, LPUART1 at 10 (equals LPUARTDEV_1), soft serial after.
+#define RESOURCE_LPUART_OFFSET  10
+#define RESOURCE_SOFT_OFFSET    11
