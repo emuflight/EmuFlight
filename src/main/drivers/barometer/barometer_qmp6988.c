@@ -35,6 +35,7 @@
 
 #if defined(USE_BARO) && (defined(USE_BARO_QMP6988) || defined(USE_BARO_SPI_QMP6988))
 
+#define QMP6988_MAX_SPI_CLK_HZ              10000000
 #define QMP6988_I2C_ADDR                    (0x70)
 #define QMP6988_DEFAULT_CHIP_ID         (0x5c)
 #define QMP6988_CHIP_ID_REG             (0xD1)  /* Chip ID Register */
@@ -89,12 +90,16 @@ STATIC_UNIT_TESTED qmp6988_calib_param_t qmp6988_cal;
 // uncompensated pressure and temperature
 int32_t qmp6988_up = 0;
 int32_t qmp6988_ut = 0;
+static DMA_DATA_ZERO_INIT uint8_t sensor_data[QMP6988_DATA_FRAME_SIZE];
+// the sample is valid only after its read completed without a bus error
+STATIC_UNIT_TESTED bool qmp6988SampleValid;
 
-static bool qmp6988_read_done(baroDev_t *baro);
 static bool qmp6988_start_ut(baroDev_t *baro);
+static bool qmp6988_read_ut(baroDev_t *baro);
 static bool qmp6988_get_ut(baroDev_t *baro);
 static bool qmp6988_start_up(baroDev_t *baro);
-static bool qmp6988_get_up(baroDev_t *baro);
+STATIC_UNIT_TESTED bool qmp6988_read_up(baroDev_t *baro);
+STATIC_UNIT_TESTED bool qmp6988_get_up(baroDev_t *baro);
 
 STATIC_UNIT_TESTED void qmp6988_calculate(int32_t *pressure, int32_t *temperature);
 
@@ -104,7 +109,7 @@ void qmp6988BusInit(extDevice_t *dev) {
         IOHi(dev->busType_u.spi.csnPin);
         IOInit(dev->busType_u.spi.csnPin, OWNER_BARO_CS, 0);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-        spiSetClkDivisor(dev, SPI_CLOCK_STANDARD);
+        spiSetClkDivisor(dev, spiCalculateDivider(QMP6988_MAX_SPI_CLK_HZ));
     }
 #else
     UNUSED(dev);
@@ -114,9 +119,7 @@ void qmp6988BusInit(extDevice_t *dev) {
 void qmp6988BusDeinit(extDevice_t *dev) {
 #ifdef USE_BARO_SPI_QMP6988
     if (dev->bus->busType == BUS_TYPE_SPI) {
-        IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_IPU);
-        IORelease(dev->busType_u.spi.csnPin);
-        IOInit(dev->busType_u.spi.csnPin, OWNER_SPI_PREINIT, 0);
+        spiPreinitCsByIO(dev->busType_u.spi.csnPin);
     }
 #else
     UNUSED(dev);
@@ -147,18 +150,15 @@ bool qmp6988Detect(baroDev_t *baro) {
         dev->busType_u.i2c.address = QMP6988_I2C_ADDR;
         defaultAddressApplied = true;
     }
-    busReadRegisterBuffer(dev, QMP6988_CHIP_ID_REG, &qmp6988_chip_id, 1);  /* read Chip Id */
-    if (qmp6988_chip_id != QMP6988_DEFAULT_CHIP_ID) {
-        qmp6988BusDeinit(dev);
-        if (defaultAddressApplied) {
-            dev->busType_u.i2c.address = 0;
-        }
-        return false;
+    if (!busReadRegisterBuffer(dev, QMP6988_CHIP_ID_REG, &qmp6988_chip_id, 1) || qmp6988_chip_id != QMP6988_DEFAULT_CHIP_ID) { /* read Chip Id */
+        goto fail;
     }
     // SetIIR
     busWriteRegister(dev, QMP6988_SET_IIR_REG, 0x05);
     //read OTP
-    busReadRegisterBuffer(dev, QMP6988_COE_B00_1_REG, databuf, 25);
+    if (!busReadRegisterBuffer(dev, QMP6988_COE_B00_1_REG, databuf, 25)) {
+        goto fail;
+    }
     //algo OTP
     hw = databuf[0];
     lw =  databuf[1];
@@ -226,25 +226,32 @@ bool qmp6988Detect(baroDev_t *baro) {
     // these are dummy as temperature is measured as part of pressure
     baro->combined_read = true;
     baro->ut_delay = 0;
-    baro->read_ut = qmp6988_read_done;
+    baro->read_ut = qmp6988_read_ut;
     baro->get_ut = qmp6988_get_ut;
     baro->start_ut = qmp6988_start_ut;
     // only _up part is executed, and gets both temperature and pressure
     baro->start_up = qmp6988_start_up;
-    baro->read_up = qmp6988_read_done;
+    baro->read_up = qmp6988_read_up;
     baro->get_up = qmp6988_get_up;
     baro->up_delay = ((T_INIT_MAX + T_MEASURE_PER_OSRS_MAX * (((1 << QMP6988_TEMPERATURE_OSR) >> 1) + ((1 << QMP6988_PRESSURE_OSR) >> 1)) + (QMP6988_PRESSURE_OSR ? T_SETUP_PRESSURE_MAX : 0) + 15) / 16) * 1000;
     baro->calculate = qmp6988_calculate;
+    qmp6988SampleValid = false;
     return true;
-}
-
-// the bus calls are synchronous: nothing is pending when the state machine reads
-static bool qmp6988_read_done(baroDev_t *baro) {
-    UNUSED(baro);
-    return true;
+fail:
+    qmp6988BusDeinit(dev);
+    if (defaultAddressApplied) {
+        dev->busType_u.i2c.address = 0;
+    }
+    return false;
 }
 
 static bool qmp6988_start_ut(baroDev_t *baro) {
+    UNUSED(baro);
+    // dummy
+    return true;
+}
+
+static bool qmp6988_read_ut(baroDev_t *baro) {
     UNUSED(baro);
     // dummy
     return true;
@@ -258,16 +265,32 @@ static bool qmp6988_get_ut(baroDev_t *baro) {
 
 static bool qmp6988_start_up(baroDev_t *baro) {
     // start measurement
-    busWriteRegister(&baro->dev, QMP6988_CTRL_MEAS_REG, QMP6988_PWR_SAMPLE_MODE);
-    return true;
+    return busWriteRegisterStart(&baro->dev, QMP6988_CTRL_MEAS_REG, QMP6988_PWR_SAMPLE_MODE);
 }
 
-static bool qmp6988_get_up(baroDev_t *baro) {
-    uint8_t data[QMP6988_DATA_FRAME_SIZE];
+STATIC_UNIT_TESTED bool qmp6988_read_up(baroDev_t *baro) {
+    if (busBusy(&baro->dev, NULL)) {
+        return false;
+    }
     // read data from sensor
-    busReadRegisterBuffer(&baro->dev, QMP6988_PRESSURE_MSB_REG, data, QMP6988_DATA_FRAME_SIZE);
-    qmp6988_up = (int32_t)((((uint32_t)(data[0])) << 16) | (((uint32_t)(data[1])) << 8) | ((uint32_t)data[2] ));
-    qmp6988_ut = (int32_t)((((uint32_t)(data[3])) << 16) | (((uint32_t)(data[4])) << 8) | ((uint32_t)data[5]));
+    const bool started = busReadRegisterBufferStart(&baro->dev, QMP6988_PRESSURE_MSB_REG, sensor_data, QMP6988_DATA_FRAME_SIZE);
+    if (started) {
+        qmp6988SampleValid = false;
+    }
+    return started;
+}
+
+STATIC_UNIT_TESTED bool qmp6988_get_up(baroDev_t *baro) {
+    bool error = false;
+    if (busBusy(&baro->dev, &error)) {
+        return false;
+    }
+    if (error) {
+        return true;
+    }
+    qmp6988_up = (int32_t)((((uint32_t)(sensor_data[0])) << 16) | (((uint32_t)(sensor_data[1])) << 8) | ((uint32_t)sensor_data[2] ));
+    qmp6988_ut = (int32_t)((((uint32_t)(sensor_data[3])) << 16) | (((uint32_t)(sensor_data[4])) << 8) | ((uint32_t)sensor_data[5]));
+    qmp6988SampleValid = true;
     return true;
 }
 
@@ -286,6 +309,14 @@ static float qmp6988_compensate_T(int32_t adc_T) {
 STATIC_UNIT_TESTED void qmp6988_calculate(int32_t *pressure, int32_t *temperature) {
     float tr, pr;
     int32_t Dp;
+    if (!qmp6988SampleValid) {
+        // a pressure of 0 marks an invalid sample
+        if (pressure)
+            *pressure = 0;
+        if (temperature)
+            *temperature = 0;
+        return;
+    }
     tr = qmp6988_compensate_T(qmp6988_ut);
     Dp = qmp6988_up - 1024 * 1024 * 8;
     pr = qmp6988_cal.Coe_b00 + qmp6988_cal.Coe_bt1 * tr + qmp6988_cal.Coe_bp1 * Dp + qmp6988_cal.Coe_b11 * tr * Dp + qmp6988_cal.Coe_bt2 * tr * tr + qmp6988_cal.Coe_bp2 * Dp * Dp + qmp6988_cal.Coe_b12 * Dp * tr * tr
