@@ -29,6 +29,7 @@ extern "C" {
     #include "flight/gps_rescue.h"
     #include "io/gps.h"
     #include "pg/pg.h"
+    #include "sensors/acceleration.h"
 
     void testRescueSetMicros(uint32_t us);
     void testRescueSetCrashRecovery(bool active);
@@ -274,6 +275,27 @@ TEST(GpsRescueSensorTest, LostReceiverZeroesTheSatelliteCountWithoutNewData)
     gpsSol.numSat = 0;
     sensorUpdate();
     EXPECT_EQ(0, rescueState.sensor.numSat);
+}
+
+TEST(GpsRescueSensorTest, AccMagnitudeIsTheWholeVectorInG)
+{
+    acc.dev.acc_1G = 2048;
+    acc.accADC[X] = 0;
+    acc.accADC[Y] = 0;
+    acc.accADC[Z] = 2048;
+    rescueNewGpsData();
+    sensorUpdate();
+    EXPECT_NEAR(1.0f, rescueState.sensor.accMagnitude, 1e-4f); // at rest: 1 G
+
+    acc.accADC[Y] = 2048; // a lateral load must weigh as much as the vertical one
+    rescueNewGpsData();
+    sensorUpdate();
+    EXPECT_NEAR(1.41421356f, rescueState.sensor.accMagnitude, 1e-4f);
+
+    acc.accADC[X] = 2048;
+    rescueNewGpsData();
+    sensorUpdate();
+    EXPECT_NEAR(1.7320508f, rescueState.sensor.accMagnitude, 1e-4f);
 }
 
 TEST(GpsRescueSensorTest, LostReceiverAbortsTheRescueEndToEnd)
