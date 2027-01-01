@@ -120,6 +120,7 @@
 
 #define DEFAULT_RX_FEATURE     FEATURE_RX_SERIAL
 
+// PB0 and PB8 share DMA1 Stream 7 and neither pad has another option, so with DShot burst off one motor gets no DMA
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB0 , 2,  0) /* motor 1 */ \
     TIMER_PIN_MAP( 1, PA8 , 1,  0) /* motor 2 */ \

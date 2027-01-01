@@ -121,11 +121,12 @@
 
 #define DEFAULT_RX_FEATURE     FEATURE_RX_SERIAL
 
+// PC6 uses DMA2 Stream 2 channel 7 (option 1); channel 0 would also take TIM8 CH2 and CH3 requests with DShot burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PC9 , 2,  0) /* motor 1 */ \
     TIMER_PIN_MAP( 1, PC8 , 2,  1) /* motor 2 */ \
     TIMER_PIN_MAP( 2, PC7 , 2,  1) /* motor 3 */ \
-    TIMER_PIN_MAP( 3, PC6 , 2,  0) /* motor 4 */ \
+    TIMER_PIN_MAP( 3, PC6 , 2,  1) /* motor 4 */ \
     TIMER_PIN_MAP( 4, PA15 , 1,  0) /* motor 5 */ \
     TIMER_PIN_MAP( 5, PA8 , 1,  0) /* motor 6 */ \
     TIMER_PIN_MAP( 6, PB8 , 1,  0) /* motor 7 */ \

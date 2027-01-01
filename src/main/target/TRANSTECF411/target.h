@@ -105,6 +105,7 @@
 #define DEFAULT_CURRENT_METER_SOURCE        CURRENT_METER_ADC
 
 
+// PB9 sits on TIM4 CH4, which has no DMA request, so DShot cannot drive it with burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB0 , 2,  0) /* S1_OUT */ \
     TIMER_PIN_MAP( 1, PB1 , 2,  0) /* S2_OUT */ \

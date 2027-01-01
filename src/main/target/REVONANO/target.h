@@ -108,6 +108,7 @@
 
 // Burst DShot shares one TIM_UP stream per timer, so motors need no per-channel stream
 #define ENABLE_DSHOT_DMAR true
+// PB9 sits on TIM4 CH4, which has no DMA request, so DShot cannot drive it with burst off
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PB10 , 1,  0) /* PPM */ \
     TIMER_PIN_MAP( 1, PB1 , 2,  0) /* S2_IN */ \
