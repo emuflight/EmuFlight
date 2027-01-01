@@ -136,6 +136,7 @@ TEST(baroBmp280Test, TestBmp280CalculateZeroP)
 static bool testReadResult = true;
 static const unsigned TEST_READ_SIZE = 24;     // calibration block, the longest read
 static uint8_t testReadData[TEST_READ_SIZE];
+static uint8_t testOnlyAddress = 0;      // 0: every address answers
 
 static void setDatasheetCalibration(void)
 {
@@ -304,6 +305,48 @@ TEST(baroBmp280Test, TestDetectRejectsOtherChipIdsAndRestoresAddress)
     EXPECT_FALSE(detectWithChipId(0x56, BUS_TYPE_I2C, NULL));
 }
 
+TEST(baroBmp280Test, TestDetectFindsAModuleStrappedToTheAlternateAddress)
+{
+    uint8_t address = 0;
+    testOnlyAddress = 0x77;
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, &address));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0x77, address);
+}
+
+TEST(baroBmp280Test, TestDetectKeepsTheDefaultAddressWhenItAnswers)
+{
+    uint8_t address = 0;
+    testOnlyAddress = 0x76;
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, &address));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0x76, address);
+}
+
+TEST(baroBmp280Test, TestDetectDoesNotRetryAConfiguredAddress)
+{
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_I2C;
+    baroDev_t baro = {};
+    baro.dev.bus = &bus;
+    baro.dev.busType_u.i2c.address = 0x55;      // user-configured, answers nothing
+    testOnlyAddress = 0x77;
+    testReadResult = true;
+    testReadData[0] = BMP280_CHIP_ID;
+    EXPECT_FALSE(bmp280Detect(&baro));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0x55, baro.dev.busType_u.i2c.address);
+}
+
+TEST(baroBmp280Test, TestDetectFailsWhenNeitherAddressAnswers)
+{
+    uint8_t address = 0xFF;
+    testOnlyAddress = 0x50;
+    EXPECT_FALSE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, &address));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0, address);
+}
+
 TEST(baroBmp280Test, TestSpiDetectSetsTheDividerForTheDatasheetClock)
 {
     EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_SPI, NULL));
@@ -332,8 +375,11 @@ TEST(baroBmp280Test, TestBmp280CalculateInvalidSampleAcceptsNullTemperature)
 extern "C" {
 
 void delay(uint32_t) {}
-bool busReadRegisterBuffer(const extDevice_t*, uint8_t, uint8_t *data, uint8_t length)
+bool busReadRegisterBuffer(const extDevice_t *dev, uint8_t, uint8_t *data, uint8_t length)
 {
+    if (testOnlyAddress && dev->busType_u.i2c.address != testOnlyAddress) {
+        return false;
+    }
     if (testReadResult) {
         for (uint8_t i = 0; i < length; i++) {
             data[i] = testReadData[i];

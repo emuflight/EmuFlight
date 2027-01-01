@@ -92,8 +92,17 @@ bool bmp280Detect(baroDev_t *baro) {
         dev->busType_u.i2c.address = BMP280_I2C_ADDR;
         defaultAddressApplied = true;
     }
+    bmp280_chip_id = 0;
     bmp280SampleValid = false;
     busReadRegisterBuffer(dev, BMP280_CHIP_ID_REG, &bmp280_chip_id, 1);  /* read Chip Id */
+    if ((bmp280_chip_id != BMP280_DEFAULT_CHIP_ID) && (bmp280_chip_id != BME280_DEFAULT_CHIP_ID)) {
+        // Modules with SDO tied to VDD answer at 0x77: retry there when the default address was ours.
+        if (defaultAddressApplied && dev->bus->busType == BUS_TYPE_I2C) {
+            dev->busType_u.i2c.address = BMP280_I2C_ADDR_ALT;
+            bmp280_chip_id = 0;
+            busReadRegisterBuffer(dev, BMP280_CHIP_ID_REG, &bmp280_chip_id, 1);
+        }
+    }
     if ((bmp280_chip_id != BMP280_DEFAULT_CHIP_ID) && (bmp280_chip_id != BME280_DEFAULT_CHIP_ID)) {
         bmp280BusDeinit(dev);
         if (defaultAddressApplied) {
