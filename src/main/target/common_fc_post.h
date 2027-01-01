@@ -323,6 +323,13 @@ extern uint8_t eepromData[EEPROM_SIZE];
 #define FAST_CODE_PREF  FAST_CODE
 #endif
 
+// F7 has 16 KB of ITCM: cold helpers called from FAST_CODE stay out of line so LTO does not inline them into ITCM.
+#if defined(STM32F7)
+#define COLD_CODE_NOINLINE  NOINLINE
+#else
+#define COLD_CODE_NOINLINE
+#endif
+
 #if defined(USABLE_TIMER_CHANNEL_COUNT) && (USABLE_TIMER_CHANNEL_COUNT + 0) > 0
 #error "The per-board timerHardware[] array was removed: define TIMER_PIN_MAPPING and the MOTORn_PIN, SERVOn_PIN, RX_PPM_PIN, LED_STRIP_PIN macros in target.h"
 #endif

@@ -276,7 +276,7 @@ FAST_CODE float alphaBetaGammaApply(alphaBetaGammaFilter_t *filter, float input)
   return filter->xk;
 } // ABGUpdate
 
-FAST_CODE void ptnFilterInit(ptnFilter_t *filter, uint8_t order, uint16_t f_cut, float dT) {
+void ptnFilterInit(ptnFilter_t *filter, uint8_t order, uint16_t f_cut, float dT) {
 
 	  // AdjCutHz = CutHz /(sqrtf(powf(2, 1/Order) -1))
     const float ScaleF[] = { 1.0f, 1.553773974f, 1.961459177f, 2.298959223f };
@@ -293,7 +293,7 @@ FAST_CODE void ptnFilterInit(ptnFilter_t *filter, uint8_t order, uint16_t f_cut,
 	  filter->k = dT / ((1.0f / (2.0f * M_PIf * Adj_f_cut)) + dT);
 } // ptnFilterInit
 
-FAST_CODE void ptnFilterUpdate(ptnFilter_t *filter, float f_cut, float ScaleF, float dT) {
+void ptnFilterUpdate(ptnFilter_t *filter, float f_cut, float ScaleF, float dT) {
     float Adj_f_cut;
     Adj_f_cut = (float)f_cut * ScaleF;
     filter->k = dT / ((1.0f / (2.0f * M_PIf * Adj_f_cut)) + dT);
