@@ -192,6 +192,9 @@ STATIC_ASSERT(__alignof__(cliWriteBuffer) >= __alignof__(bufWriter_t), cli_write
 static char cliBuffer[CLI_IN_BUFFER_SIZE];
 static uint32_t bufferIndex = 0;
 
+static uint32_t cliSleepUntilMs;
+static bool cliSleepActive = false;
+
 static bool configIsInCopy = false;
 
 #define CURRENT_PROFILE_INDEX -1
@@ -3737,6 +3740,34 @@ static void cliStatus(char *cmdline) {
 }
 
 #ifndef SKIP_TASK_STATISTICS
+// Stops input parsing only. The scheduler keeps running, so task and debug values keep updating.
+static void cliSleep(char *cmdline) {
+    char *end;
+    const long seconds = strtol(cmdline, &end, 10);
+    if (end == cmdline || *end != '\0' || seconds < CLI_SLEEP_SECONDS_MIN || seconds > CLI_SLEEP_SECONDS_MAX) {
+        cliPrintErrorLinef("sleep <%d-%d> seconds", CLI_SLEEP_SECONDS_MIN, CLI_SLEEP_SECONDS_MAX);
+        return;
+    }
+    cliSleepUntilMs = millis() + (uint32_t)seconds * 1000;
+    cliSleepActive = true;
+}
+
+static bool cliIsSleeping(void) {
+    if (cliSleepActive && (int32_t)(millis() - cliSleepUntilMs) >= 0) {
+        cliSleepActive = false;
+    }
+    return cliSleepActive;
+}
+
+static void cliDebug(char *cmdline) {
+    UNUSED(cmdline);
+    cliPrintf("debug_mode=%s debug[0..%d]=", debugModeNames[debugMode], DEBUG16_VALUE_COUNT - 1);
+    for (int i = 0; i < DEBUG16_VALUE_COUNT; i++) {
+        cliPrintf("%s%d", i ? " " : "", debug[i]);
+    }
+    cliPrintLinefeed();
+}
+
 static void cliTasks(char *cmdline) {
     UNUSED(cmdline);
     int maxLoadSum = 0;
@@ -5143,6 +5174,7 @@ const clicmd_t cmdTable[] = {
 #ifdef USE_LED_STRIP
     CLI_COMMAND_DEF("color", "configure colors", NULL, cliColor),
 #endif
+    CLI_COMMAND_DEF("debug", "show debug_mode and debug values", NULL, cliDebug),
     CLI_COMMAND_DEF("defaults", "reset to defaults and reboot", "[nosave]", cliDefaults),
     CLI_COMMAND_DEF("diff", "list configuration changes from default", "[master|profile|rates|all] {defaults}", cliDiff),
 #ifdef USE_RESOURCE_MGMT
@@ -5249,6 +5281,7 @@ const clicmd_t cmdTable[] = {
 #if defined(USE_BOARD_INFO) && defined(USE_SIGNATURE)
     CLI_COMMAND_DEF("signature", "get / set the board type signature", "[signature]", cliSignature),
 #endif
+    CLI_COMMAND_DEF("sleep", "pause command input", "<seconds>", cliSleep),
 #ifdef USE_SERVOS
 #ifndef USE_QUAD_MIXER_ONLY
     CLI_COMMAND_DEF("smix", "servo mixer", "<rule> <servo> <source> <rate> <speed> <min> <max> <box>\r\n"
@@ -5612,7 +5645,7 @@ void cliProcess(void) {
     }
     // Be a little bit tricky.  Flush the last inputs buffer, if any.
     bufWriterFlush(cliWriter);
-    while (serialRxBytesWaiting(cliPort)) {
+    while (!cliIsSleeping() && serialRxBytesWaiting(cliPort)) {
         uint8_t c = serialRead(cliPort);
         if ((c == '\t' || c == '?') && memchr(cliBuffer, ' ', bufferIndex)) {
             cliCompleteArgument(c == '?');
@@ -5710,6 +5743,7 @@ void cliProcess(void) {
 
 void cliEnter(serialPort_t *serialPort) {
     cliMode = 1;
+    cliSleepActive = false;
     cliPort = serialPort;
     setPrintfSerialPort(cliPort);
     cliWriter = bufWriterInit(cliWriteBuffer, sizeof(cliWriteBuffer), (bufWrite_t)serialWriteBufShim, serialPort);
