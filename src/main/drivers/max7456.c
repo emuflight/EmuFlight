@@ -234,6 +234,7 @@ static bool max7456Lock         = false;
 static bool fontIsLoading       = false;
 
 static uint8_t max7456DeviceType;
+static bool max7456DeviceDetected = false;
 
 static void max7456DrawScreenSlow(void);
 
@@ -421,6 +422,7 @@ void max7456ReInit(void) {
 // Also detect device type (MAX v.s. AT)
 
 bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdProfile, bool cpuOverclock) {
+    max7456DeviceDetected = false;
     max7456HardwareReset();
     if (!max7456Config->csTag) {
         return false;
@@ -444,6 +446,7 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
         IORelease(dev->busType_u.spi.csnPin);
         return false;
     }
+    max7456DeviceDetected = true;
     // Detect device type by writing and reading CA[8] bit at CMAL[6].
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
     if (max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff) & (1 << 6)) {
@@ -678,8 +681,8 @@ void max7456RefreshAll(void) {
 }
 
 void max7456WriteNvm(uint8_t char_address, const uint8_t *font_data) {
-    // dev->bus stays NULL until max7456Init() passes its pin and SPI checks.
-    if (dev->bus == NULL) {
+    // Set only after the presence check passed; a released chip select pin must not be polled.
+    if (!max7456DeviceDetected) {
         return;
     }
 #ifdef MAX7456_DMA_CHANNEL_TX
