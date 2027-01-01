@@ -245,18 +245,22 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
     return spiTransferByte(dev->bus->busType_u.spi.instance, data);
 }
 
-// An absent chip leaves the bus idle or floating and never returns the OSDM power-on value.
+static uint8_t max7456ReadOsdm(void) {
+    // END_STRING ends a transaction the chip may still expect after an MCU reset.
+    IOLo(dev->busType_u.spi.csnPin);
+    spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
+    IOHi(dev->busType_u.spi.csnPin);
+    IOLo(dev->busType_u.spi.csnPin);
+    const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+    return osdm;
+}
+
+// Two matching reads in a row: one stray byte on a floating bus must not pass as a chip.
 static bool max7456ChipAnswers(void) {
     const uint32_t deadline = millis() + MAX7456_PRESENCE_TIMEOUT_MS;
     do {
-        // END_STRING ends a transaction the chip may still expect after an MCU reset.
-        IOLo(dev->busType_u.spi.csnPin);
-        spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
-        IOHi(dev->busType_u.spi.csnPin);
-        IOLo(dev->busType_u.spi.csnPin);
-        const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
-        IOHi(dev->busType_u.spi.csnPin);
-        if (osdm == MAX7456_OSDM_RESET_VALUE) {
+        if (max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE && max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE) {
             return true;
         }
         delay(1);
