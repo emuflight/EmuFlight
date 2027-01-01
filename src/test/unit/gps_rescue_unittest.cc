@@ -277,6 +277,8 @@ TEST(GpsRescueSensorTest, LostReceiverZeroesTheSatelliteCountWithoutNewData)
     EXPECT_EQ(0, rescueState.sensor.numSat);
 }
 
+#define ACC_1G_COUNTS 2048 // raw counts of one G in the test sensor
+
 static void newDataSensorUpdate(void)
 {
     nowUs += SECOND_US; // a zero time step would divide by zero in the climb-rate calculation
@@ -287,18 +289,18 @@ static void newDataSensorUpdate(void)
 
 TEST(GpsRescueSensorTest, AccMagnitudeIsTheWholeVectorInG)
 {
-    acc.dev.acc_1G = 2048;
+    acc.dev.acc_1G = ACC_1G_COUNTS;
     acc.accADC[X] = 0;
     acc.accADC[Y] = 0;
-    acc.accADC[Z] = 2048;
+    acc.accADC[Z] = ACC_1G_COUNTS;
     newDataSensorUpdate();
     EXPECT_NEAR(1.0f, rescueState.sensor.accMagnitude, 1e-4f); // at rest: 1 G
 
-    acc.accADC[Y] = 2048; // a lateral load must weigh as much as the vertical one
+    acc.accADC[Y] = ACC_1G_COUNTS; // a lateral load must weigh as much as the vertical one
     newDataSensorUpdate();
     EXPECT_NEAR(1.41421356f, rescueState.sensor.accMagnitude, 1e-4f);
 
-    acc.accADC[X] = 2048;
+    acc.accADC[X] = ACC_1G_COUNTS;
     newDataSensorUpdate();
     EXPECT_NEAR(1.7320508f, rescueState.sensor.accMagnitude, 1e-4f);
 
