@@ -163,9 +163,8 @@
 #define MAX7456ADD_OSDBL        0x6c
 #define MAX7456ADD_STAT         0xA0
 
-// OSDM power-on value (datasheet): bits 5:3 and 2:0 both 011b, bits 7:6 do not care.
+// OSDM power-on value; the driver never writes the register.
 #define MAX7456_OSDM_RESET_VALUE 0x1b
-#define MAX7456_OSDM_MASK        0x3f
 // Registers answer 50 ms (typ) after power-up or hardware reset.
 #define MAX7456_PRESENCE_TIMEOUT_MS 100
 
@@ -250,10 +249,14 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
 static bool max7456ChipAnswers(void) {
     const uint32_t deadline = millis() + MAX7456_PRESENCE_TIMEOUT_MS;
     do {
+        // END_STRING ends a transaction the chip may still expect after an MCU reset.
+        IOLo(dev->busType_u.spi.csnPin);
+        spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
+        IOHi(dev->busType_u.spi.csnPin);
         IOLo(dev->busType_u.spi.csnPin);
         const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
         IOHi(dev->busType_u.spi.csnPin);
-        if ((osdm & MAX7456_OSDM_MASK) == MAX7456_OSDM_RESET_VALUE) {
+        if (osdm == MAX7456_OSDM_RESET_VALUE) {
             return true;
         }
         delay(1);
