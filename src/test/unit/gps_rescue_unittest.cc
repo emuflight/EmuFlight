@@ -277,25 +277,40 @@ TEST(GpsRescueSensorTest, LostReceiverZeroesTheSatelliteCountWithoutNewData)
     EXPECT_EQ(0, rescueState.sensor.numSat);
 }
 
+static void newDataSensorUpdate(void)
+{
+    nowUs += SECOND_US; // a zero time step would divide by zero in the climb-rate calculation
+    testRescueSetMicros(nowUs);
+    rescueNewGpsData();
+    sensorUpdate();
+}
+
 TEST(GpsRescueSensorTest, AccMagnitudeIsTheWholeVectorInG)
 {
     acc.dev.acc_1G = 2048;
     acc.accADC[X] = 0;
     acc.accADC[Y] = 0;
     acc.accADC[Z] = 2048;
-    rescueNewGpsData();
-    sensorUpdate();
+    newDataSensorUpdate();
     EXPECT_NEAR(1.0f, rescueState.sensor.accMagnitude, 1e-4f); // at rest: 1 G
 
     acc.accADC[Y] = 2048; // a lateral load must weigh as much as the vertical one
-    rescueNewGpsData();
-    sensorUpdate();
+    newDataSensorUpdate();
     EXPECT_NEAR(1.41421356f, rescueState.sensor.accMagnitude, 1e-4f);
 
     acc.accADC[X] = 2048;
-    rescueNewGpsData();
-    sensorUpdate();
+    newDataSensorUpdate();
     EXPECT_NEAR(1.7320508f, rescueState.sensor.accMagnitude, 1e-4f);
+
+    // Leave no state for later tests: this call clears the new-data flag, the sensor fields return to zero.
+    updateGPSRescueState();
+    rescueState.sensor.accMagnitude = 0;
+    rescueState.sensor.accMagnitudeAvg = 0;
+    rescueState.sensor.zVelocity = 0;
+    rescueState.sensor.zVelocityAvg = 0;
+    acc.accADC[X] = 0;
+    acc.accADC[Y] = 0;
+    acc.accADC[Z] = 0;
 }
 
 TEST(GpsRescueSensorTest, LostReceiverAbortsTheRescueEndToEnd)
