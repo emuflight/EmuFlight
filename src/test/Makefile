@@ -1135,6 +1135,9 @@ scheduler_unittest_SRC := \
 		$(USER_DIR)/common/streambuf.c
 
 
+sensor_gyro_unittest_DEFINES := \
+        USE_SMITH_PREDICTOR
+
 sensor_gyro_unittest_SRC := \
 		$(USER_DIR)/sensors/gyro.c \
 		$(USER_DIR)/sensors/boardalignment.c \
