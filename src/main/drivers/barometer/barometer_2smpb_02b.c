@@ -259,8 +259,9 @@ STATIC_UNIT_TESTED bool b2smpbGetUP(baroDev_t *baro)
     const float pressure = pl / divisor;
 
     // A corrupted frame gives a temperature or pressure far outside the sensor range, and a float that does not fit
-    // the integer result is undefined behaviour. The limits are wide: the sensor measures 30 to 110 kPa and -40 to 85 C.
-    if (!(pressure > 0.0f && pressure < 1.0e6f) || !(tr > -100.0f * 256 && tr < 200.0f * 256)) {
+    // the integer result is undefined behaviour.
+    if (!(pressure > 0.0f && pressure < B2SMPB_PRESSURE_MAX_PA) ||
+        !(tr > B2SMPB_TEMPERATURE_MIN_C * 256.0f && tr < B2SMPB_TEMPERATURE_MAX_C * 256.0f)) {
         return true; // the sample stays invalid
     }
 
