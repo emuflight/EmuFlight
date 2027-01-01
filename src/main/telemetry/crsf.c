@@ -197,9 +197,9 @@ void crsfFrameBatterySensor(sbuf_t *dst) {
     sbufWriteU8(dst, CRSF_FRAME_BATTERY_SENSOR_PAYLOAD_SIZE + CRSF_FRAME_LENGTH_TYPE_CRC);
     sbufWriteU8(dst, CRSF_FRAMETYPE_BATTERY_SENSOR);
     
-    uint16_t voltage = getBatteryVoltage();
+    uint16_t voltage = getLegacyBatteryVoltage();
     if (telemetryConfig()->report_cell_voltage) {
-        voltage /= getBatteryCellCount();
+        voltage = (getBatteryAverageCellVoltage() + 5) / 10;
     }
     sbufWriteU16BigEndian(dst, voltage); // vbat is in units of 0.1V
     

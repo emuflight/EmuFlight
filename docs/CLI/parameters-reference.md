@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-30 | Commit: `6fdc8de6c` | Firmware: `0.5.0` | MSP: `1.55.4`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-31 | Commit: `8bbfa0cd0` | Firmware: `0.5.0` | MSP: `1.55.5`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -302,14 +302,14 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | Parameter | Type | Scope | Range / Values |
 |-----------|------|-------|----------------|
 | `bat_capacity` | uint16 | master | `0` – `20000` |
-| `vbat_max_cell_voltage` | uint8 | master | `10` – `50` |
-| `vbat_full_cell_voltage` | uint8 | master | `10` – `50` |
-| `vbat_min_cell_voltage` | uint8 | master | `10` – `50` |
-| `vbat_warning_cell_voltage` | uint8 | master | `10` – `50` |
+| `vbat_max_cell_voltage` | uint16 | master | `100` – `500` |
+| `vbat_full_cell_voltage` | uint16 | master | `100` – `500` |
+| `vbat_min_cell_voltage` | uint16 | master | `100` – `500` |
+| `vbat_warning_cell_voltage` | uint16 | master | `100` – `500` |
 | `vbat_hysteresis` | uint8 | master | `0` – `250` |
 | `current_meter` | uint8 | master | `NONE`, `ADC`, `VIRTUAL`, `ESC`, `MSP` |
 | `battery_meter` | uint8 | master | `NONE`, `ADC`, `ESC` |
-| `vbat_detect_cell_voltage` | uint8 | master | `10` – `50` |
+| `vbat_detect_cell_voltage` | uint16 | master | `0` – `2000` |
 | `use_vbat_alerts` | uint8 | master | `OFF`, `ON` |
 | `use_cbat_alerts` | uint8 | master | `OFF`, `ON` |
 | `cbat_alert_percent` | uint8 | master | `0` – `100` |
@@ -416,7 +416,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `throttle_limit_type` | uint8 | rate | `OFF`, `SCALE`, `CLIP` |
 | `throttle_limit_percent` | uint8 | rate | `25` – `100` |
 | `vbat_comp_type` | uint8 | rate | `OFF`, `BOOST`, `LIMIT`, `BOTH` |
-| `vbat_comp_ref` | uint8 | rate | `10` – `50` |
+| `vbat_comp_ref` | uint16 | rate | `100` – `500` |
 
 ## Serial Config
 

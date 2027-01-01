@@ -363,7 +363,7 @@ static const OSD_Entry cmsx_menuRateProfileEntries[] = {
     { "TPA BREAKPOINT",   OME_UINT16, NULL, &(const OSD_UINT16_t){ &rateProfile.tpa_breakpoint,  1000, 2000, 10}, 0 },
 
     { "VBAT COMP TYPE",  OME_TAB,   NULL, &(const OSD_TAB_t)    { &rateProfile.vbat_comp_type, VBAT_COMP_TYPE_COUNT - 1, cms_throttleVbatCompTypeLabels}, 0 },
-    { "VBAT COMP REF",   OME_UINT8, NULL, &(const OSD_UINT8_t)  { &rateProfile.vbat_comp_ref, VBAT_CELL_VOTAGE_RANGE_MIN, VBAT_CELL_VOTAGE_RANGE_MAX,  1}, 0 },
+    { "VBAT COMP REF",   OME_UINT16, NULL, &(const OSD_UINT16_t) { &rateProfile.vbat_comp_ref, VBAT_CELL_VOTAGE_RANGE_MIN, VBAT_CELL_VOTAGE_RANGE_MAX, 10}, 0 },
     { "THROTTLE LIMIT %", OME_UINT8, NULL, &(const OSD_UINT8_t)  { &rateProfile.throttle_limit_percent, 25,  100,  1}, 0 },
 
     { "SAVE&EXIT",   OME_OSD_Exit, cmsMenuExit,   (void *)CMS_EXIT_SAVE, 0},

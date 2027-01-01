@@ -64,6 +64,7 @@ extern "C" {
     bool airMode;
 
     uint16_t testBatteryVoltage = 0;
+    const uint8_t testBatteryCellCount = 3;
     int32_t testAmperage = 0;
     int32_t testmAhDrawn = 0;
     int32_t getEstimatedAltitude() { return gpsSol.llh.alt; }  // Return GPS altitude for testing
@@ -78,6 +79,9 @@ extern "C" {
 
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
+
+static const uint16_t centivoltsPerDecivolt = 10; // 0.01 V per 0.1 V step
+static const uint16_t decivoltRoundingOffset = 5;     // half a step, rounds to nearest
 
 uint8_t crfsCrc(uint8_t *frame, int frameLen)
 {
@@ -149,7 +153,7 @@ TEST(TelemetryCrsfTest, TestBattery)
 {
     uint8_t frame[CRSF_FRAME_SIZE_MAX];
 
-    testBatteryVoltage = 0; // 0.1V units
+    testBatteryVoltage = 0; // 0.01V units
     int frameLen = getCrsfFrame(frame, CRSF_FRAMETYPE_BATTERY_SENSOR);
     EXPECT_EQ(CRSF_FRAME_BATTERY_SENSOR_PAYLOAD_SIZE + FRAME_HEADER_FOOTER_LEN, frameLen);
     EXPECT_EQ(CRSF_SYNC_BYTE, frame[0]); // address
@@ -165,7 +169,7 @@ TEST(TelemetryCrsfTest, TestBattery)
     EXPECT_EQ(67, remaining);
     EXPECT_EQ(crfsCrc(frame, frameLen), frame[11]);
 
-    testBatteryVoltage = 33; // 3.3V = 3300 mv
+    testBatteryVoltage = 330; // 3.30V = 3300 mv
     testAmperage = 2960; // = 29.60A = 29600mA - amperage is in 0.01A steps
     testmAhDrawn = 1234;
     frameLen = getCrsfFrame(frame, CRSF_FRAMETYPE_BATTERY_SENSOR);
@@ -178,6 +182,28 @@ TEST(TelemetryCrsfTest, TestBattery)
     remaining = frame[10]; // percent
     EXPECT_EQ(67, remaining);
     EXPECT_EQ(crfsCrc(frame, frameLen), frame[11]);
+}
+
+TEST(TelemetryCrsfTest, TestBatteryCellVoltage)
+{
+    uint8_t frame[CRSF_FRAME_SIZE_MAX] = {};
+    testAmperage = 0;
+    testmAhDrawn = 0;
+    telemetryConfigMutable()->report_cell_voltage = true;
+
+    // 3.45V pack over the 3-cell stub is 1.15V per cell: half up to 1.2V, in 0.1V units
+    const uint16_t packVoltageRoundsUp = 345;
+    testBatteryVoltage = packVoltageRoundsUp;
+    getCrsfFrame(frame, CRSF_FRAMETYPE_BATTERY_SENSOR);
+    EXPECT_EQ(12, static_cast<uint16_t>((static_cast<uint16_t>(frame[3]) << 8) | frame[4]));
+
+    // 3.44V is 1.146V per cell, rounded down to 1.1V
+    const uint16_t packVoltageRoundsDown = 344;
+    testBatteryVoltage = packVoltageRoundsDown;
+    getCrsfFrame(frame, CRSF_FRAMETYPE_BATTERY_SENSOR);
+    EXPECT_EQ(11, static_cast<uint16_t>((static_cast<uint16_t>(frame[3]) << 8) | frame[4]));
+
+    telemetryConfigMutable()->report_cell_voltage = false;
 }
 
 TEST(TelemetryCrsfTest, TestAttitude)
@@ -340,6 +366,14 @@ uint16_t getBatteryVoltage(void) {
     return testBatteryVoltage;
 }
 
+uint16_t getLegacyBatteryVoltage(void) {
+    return (testBatteryVoltage + decivoltRoundingOffset) / centivoltsPerDecivolt;
+}
+
+uint16_t getBatteryAverageCellVoltage(void) {
+    return testBatteryVoltage / testBatteryCellCount;
+}
+
 batteryState_e getBatteryState(void) {
     return BATTERY_OK;
 }
@@ -366,6 +400,6 @@ void CRSFsetTXPower(uint16_t crsftxpValue) { UNUSED(crsftxpValue); }
 void CRSFsetRSSI(uint8_t crsfrssiValue) { UNUSED(crsfrssiValue); }
 
 // Battery stub (missing from original test)
-uint8_t getBatteryCellCount(void) { return 3; }
+uint8_t getBatteryCellCount(void) { return testBatteryCellCount; }
 
 }

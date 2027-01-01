@@ -96,6 +96,9 @@ extern "C" {
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
 
+static const uint16_t centivoltsPerDecivolt = 10; // 0.01 V per 0.1 V step
+static const uint16_t decivoltRoundingOffset = 5;     // half a step, rounds to nearest
+
 typedef struct crsfMspFrame_s {
     uint8_t deviceAddress;
     uint8_t frameLength;
@@ -260,6 +263,12 @@ extern "C" {
     bool isBatteryVoltageConfigured(void) { return true; }
     uint16_t getBatteryVoltage(void) {
         return testBatteryVoltage;
+    }
+    uint16_t getLegacyBatteryVoltage(void) {
+        return (testBatteryVoltage + decivoltRoundingOffset) / centivoltsPerDecivolt;
+    }
+    uint16_t getBatteryAverageCellVoltage(void) {
+        return testBatteryVoltage / 3; // matches the 3-cell getBatteryCellCount stub
     }
     bool isAmperageConfigured(void) { return true; }
     int32_t getAmperage(void) {

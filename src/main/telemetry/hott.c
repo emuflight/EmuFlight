@@ -222,10 +222,11 @@ static inline void updateAlarmBatteryStatus(HOTT_EAM_MSG_t *hottEAMMessage) {
 }
 
 static inline void hottEAMUpdateBattery(HOTT_EAM_MSG_t *hottEAMMessage) {
-    hottEAMMessage->main_voltage_L = getBatteryVoltage() & 0xFF;
-    hottEAMMessage->main_voltage_H = getBatteryVoltage() >> 8;
-    hottEAMMessage->batt1_voltage_L = getBatteryVoltage() & 0xFF;
-    hottEAMMessage->batt1_voltage_H = getBatteryVoltage() >> 8;
+    const uint16_t voltage = getLegacyBatteryVoltage();
+    hottEAMMessage->main_voltage_L = voltage & 0xFF;
+    hottEAMMessage->main_voltage_H = voltage >> 8;
+    hottEAMMessage->batt1_voltage_L = voltage & 0xFF;
+    hottEAMMessage->batt1_voltage_H = voltage >> 8;
     updateAlarmBatteryStatus(hottEAMMessage);
 }
 

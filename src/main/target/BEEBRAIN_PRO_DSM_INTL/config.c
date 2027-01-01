@@ -117,8 +117,8 @@ void targetConfiguration(void) {
     vtxSettingsConfigMutable()->band = 5;
     vtxSettingsConfigMutable()->channel = 1;
     batteryConfigMutable()->batteryCapacity = 250;
-    batteryConfigMutable()->vbatmincellvoltage = 28;
-    batteryConfigMutable()->vbatwarningcellvoltage = 32;
+    batteryConfigMutable()->vbatmincellvoltage = 280;
+    batteryConfigMutable()->vbatwarningcellvoltage = 320;
     imuConfigMutable()->small_angle = 180;
     modeActivationConditionsMutable(0)->modeId           = BOXARM;
     modeActivationConditionsMutable(0)->auxChannelIndex  = AUX1 - NON_AUX_CHANNEL_COUNT;

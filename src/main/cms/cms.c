@@ -821,12 +821,13 @@ STATIC_UNIT_TESTED uint16_t cmsHandleKey(displayPort_t *pDisplay, uint8_t key) {
     case OME_UINT16:
         if (p->data) {
             const OSD_UINT16_t *ptr = p->data;
+            // A stored value need not be a multiple of the step: clamp so one step never leaves [min, max].
             if (key == KEY_RIGHT) {
                 if (*ptr->val < ptr->max)
-                    *ptr->val += ptr->step;
+                    *ptr->val = MIN((int32_t)*ptr->val + ptr->step, ptr->max);
             } else {
                 if (*ptr->val > ptr->min)
-                    *ptr->val -= ptr->step;
+                    *ptr->val = MAX((int32_t)*ptr->val - ptr->step, ptr->min);
             }
             SET_PRINTVALUE(*flags);
             if (p->func) {

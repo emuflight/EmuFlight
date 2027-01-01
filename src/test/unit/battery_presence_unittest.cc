@@ -31,13 +31,16 @@ extern "C" {
 #include "io/beeper.h"
 #include "sensors/battery.h"
 
+extern const batteryConfig_t pgResetTemplate_batteryConfig;
+
 uint8_t debugMode;
 int16_t debug[DEBUG16_VALUE_COUNT];
 uint8_t armingFlags;
 float rcCommand[4];
 controlRateConfig_t *currentControlRateProfile;
 
-static uint16_t rawDeciVolt;
+static uint16_t rawCentiVolt;
+static bool bypassFilter;
 static biquadFilter_t vbatFilter;
 static uint32_t simulatedMillis;
 static unsigned profileCallCount;
@@ -54,8 +57,9 @@ void voltageMeterADCInit(void) { biquadFilterInitLPF(&vbatFilter, GET_BATTERY_LP
 void voltageMeterADCRefresh(void) {}
 void voltageMeterADCRead(voltageSensorADC_e, voltageMeter_t *meter)
 {
-    meter->unfiltered = rawDeciVolt;
-    meter->filtered = (uint16_t)biquadFilterApply(&vbatFilter, rawDeciVolt);
+    meter->unfiltered = rawCentiVolt;
+    const uint16_t filtered = (uint16_t)biquadFilterApply(&vbatFilter, rawCentiVolt);
+    meter->filtered = bypassFilter ? rawCentiVolt : filtered;
 }
 void currentMeterReset(currentMeter_t *) {}
 void currentMeterADCInit(void) {}
@@ -70,9 +74,9 @@ enum { VOLTAGE_TICK_US = 20000, ALERT_TICK_EVERY = 10 }; // 50 Hz voltage, 5 Hz 
 static timeUs_t nowUs;
 static unsigned tickCount;
 
-static void tick(uint16_t deciVolt)
+static void tick(uint16_t centiVolt)
 {
-    rawDeciVolt = deciVolt;
+    rawCentiVolt = centiVolt;
     nowUs += VOLTAGE_TICK_US;
     simulatedMillis = nowUs / 1000;
     batteryUpdateVoltage(nowUs);
@@ -84,10 +88,10 @@ static void tick(uint16_t deciVolt)
     }
 }
 
-static void run(unsigned ms, uint16_t deciVolt)
+static void run(unsigned ms, uint16_t centiVolt)
 {
     for (unsigned i = 0; i < ms / (VOLTAGE_TICK_US / 1000); i++) {
-        tick(deciVolt);
+        tick(centiVolt);
     }
 }
 
@@ -95,21 +99,22 @@ class BatteryPresenceTest : public ::testing::Test {
 protected:
     void SetUp() override
     {
-        batteryConfigMutable()->vbatmaxcellvoltage = 43;
-        batteryConfigMutable()->vbatmincellvoltage = 33;
-        batteryConfigMutable()->vbatwarningcellvoltage = 35;
-        batteryConfigMutable()->vbatnotpresentcellvoltage = 30;
+        batteryConfigMutable()->vbatmaxcellvoltage = 430;
+        batteryConfigMutable()->vbatmincellvoltage = 330;
+        batteryConfigMutable()->vbatwarningcellvoltage = 350;
+        batteryConfigMutable()->vbatnotpresentcellvoltage = 300;
         batteryConfigMutable()->voltageMeterSource = VOLTAGE_METER_ADC;
         batteryConfigMutable()->currentMeterSource = CURRENT_METER_NONE;
         batteryConfigMutable()->forceBatteryCellCount = 0;
         batteryConfigMutable()->vbatLpfPeriod = 35;
-        batteryConfigMutable()->vbathysteresis = 1;
+        batteryConfigMutable()->vbathysteresis = 10;
         batteryConfigMutable()->lvcPercentage = 100;
         armingFlags = 0;
         nowUs = 0;
         simulatedMillis = 0;
         tickCount = 0;
-        rawDeciVolt = 0;
+        rawCentiVolt = 0;
+        bypassFilter = false;
         profileCallCount = 0;
         lastProfileCellCount = 0;
         batteryInit();
@@ -120,7 +125,7 @@ protected:
 TEST_F(BatteryPresenceTest, PartlyUsedSixCellPackIsNotCountedAsFive)
 {
     run(2000, 0);
-    run(5000, 228);
+    run(5000, 2280);
     EXPECT_EQ(6, getBatteryCellCount());
     EXPECT_EQ(6, lastProfileCellCount);
 }
@@ -128,35 +133,120 @@ TEST_F(BatteryPresenceTest, PartlyUsedSixCellPackIsNotCountedAsFive)
 TEST_F(BatteryPresenceTest, FourCellPackDetected)
 {
     run(2000, 0);
-    run(5000, 168);
+    run(5000, 1680);
     EXPECT_EQ(4, getBatteryCellCount());
     EXPECT_EQ(4, lastProfileCellCount);
 }
 
-// Spec: BF 4.3 accepts |filtered - unfiltered| <= 0.2V (20 at 0.01V); EF counts in 0.1V.
+// Spec: BF 4.3 accepts |filtered - unfiltered| <= 0.2V (20 at 0.01V).
 // A linear ramp makes the 0.29 Hz filter lag the raw reading by about 0.78 s times the slope.
-static void rampFromUsbVoltage(double deciVoltPerSecond)
+static void rampFromUsbVoltage(double centiVoltPerSecond)
 {
-    const unsigned ticks = (unsigned)((253.0 - 50.0) / (deciVoltPerSecond * VOLTAGE_TICK_US / 1e6));
+    const unsigned ticks = (unsigned)((2530.0 - 500.0) / (centiVoltPerSecond * VOLTAGE_TICK_US / 1e6));
     for (unsigned i = 1; i <= ticks; i++) {
-        tick((uint16_t)(50.0 + deciVoltPerSecond * VOLTAGE_TICK_US / 1e6 * i));
+        tick((uint16_t)(500.0 + centiVoltPerSecond * VOLTAGE_TICK_US / 1e6 * i));
     }
 }
 
-// 3.6 units/s is a lag of about 0.28V, outside the window: no count from a lagging reading.
+// 36 units/s (0.36V/s) is a lag of about 0.28V, outside the window: no count from a lagging reading.
 TEST_F(BatteryPresenceTest, FilterLagOutsideWindowWaitsForStableReading)
 {
-    run(4000, 50);
-    rampFromUsbVoltage(3.6);
+    run(4000, 500);
+    rampFromUsbVoltage(36.0);
     EXPECT_EQ(0, getBatteryCellCount());
     EXPECT_EQ(0u, profileCallCount);
-    run(5000, 253);
+    run(5000, 2530);
     EXPECT_EQ(6, getBatteryCellCount());
 }
 
 TEST_F(BatteryPresenceTest, UsbPowerOnlyIsNotABattery)
 {
-    run(5000, 50);           // USB voltage window
+    run(5000, 500);           // USB voltage window
     EXPECT_EQ(0, getBatteryCellCount());
     EXPECT_EQ(0u, profileCallCount);
+}
+
+TEST_F(BatteryPresenceTest, DefaultsAreInHundredthsOfAVolt)
+{
+    const batteryConfig_t &defaults = pgResetTemplate_batteryConfig;
+    EXPECT_EQ(430, defaults.vbatmaxcellvoltage);
+    EXPECT_EQ(330, defaults.vbatmincellvoltage);
+    EXPECT_EQ(350, defaults.vbatwarningcellvoltage);
+    EXPECT_EQ(300, defaults.vbatnotpresentcellvoltage);
+    EXPECT_EQ(410, defaults.vbatfullcellvoltage);
+    EXPECT_EQ(10, defaults.vbathysteresis); // 0.1V, as before the unit change
+}
+
+// No cell count (pack absent): the average is 0, not a division by zero.
+TEST_F(BatteryPresenceTest, AverageCellVoltageIsZeroWithoutCells)
+{
+    bypassFilter = true;
+    run(2000, 0);
+    ASSERT_EQ(0, getBatteryCellCount());
+    EXPECT_EQ(0, getBatteryAverageCellVoltage());
+    run(1000, 500);
+    ASSERT_EQ(0, getBatteryCellCount());
+    EXPECT_EQ(0, getBatteryAverageCellVoltage());
+}
+
+static_assert(VBAT_DETECT_CELL_VOLTAGE_MIN == 0 && VBAT_DETECT_CELL_VOLTAGE_MAX == 2000, "detect range");
+static_assert(BATTERY_CAPACITY_MIN == 0 && BATTERY_CAPACITY_MAX == 20000, "capacity range");
+
+// With no capacity set, the percentage comes from the pack voltage: 4 * 3.30V is 0%, 4 * 4.30V is 100%.
+TEST_F(BatteryPresenceTest, VoltagePercentageStaysInRangeBelowMinimum)
+{
+    batteryConfigMutable()->batteryCapacity = 0;
+    bypassFilter = true;
+    run(2000, 0);
+    run(3000, 1680);
+    ASSERT_EQ(4, getBatteryCellCount());
+    const struct { uint16_t centiVolt; uint8_t percent; } cases[] = {
+        { 1319, 0 }, { 1320, 0 }, { 1321, 0 }, { 1520, 50 }, { 1719, 99 }, { 1720, 100 }, { 1800, 100 },
+    };
+    for (const auto &c : cases) {
+        run(1000, c.centiVolt);
+        EXPECT_EQ(c.percent, calculateBatteryPercentageRemaining()) << c.centiVolt;
+    }
+}
+
+// Equal limits must not divide by zero: at or below the limit is 0%, above it is 100%.
+TEST_F(BatteryPresenceTest, VoltagePercentageWithEqualLimitsDoesNotDivideByZero)
+{
+    batteryConfigMutable()->batteryCapacity = 0;
+    bypassFilter = true;
+    run(2000, 0);
+    run(3000, 1680);
+    ASSERT_EQ(4, getBatteryCellCount());
+    batteryConfigMutable()->vbatmaxcellvoltage = batteryConfig()->vbatmincellvoltage;
+    run(1000, 1321);
+    EXPECT_EQ(100, calculateBatteryPercentageRemaining());
+    run(1000, 1320);
+    EXPECT_EQ(0, calculateBatteryPercentageRemaining());
+}
+
+// Boundaries: x.x4 rounds down, x.x5 rounds up.
+TEST_F(BatteryPresenceTest, LegacyVoltageRoundsToTenthsOfAVolt)
+{
+    bypassFilter = true;
+    const struct { uint16_t centiVolt; uint16_t deciVolt; } cases[] = {
+        { 0, 0 }, { 4, 0 }, { 5, 1 }, { 1204, 120 }, { 1205, 121 }, { 1234, 123 }, { 1235, 124 }, { 1680, 168 },
+    };
+    for (const auto &c : cases) {
+        run(100, c.centiVolt);
+        EXPECT_EQ(c.centiVolt, getBatteryVoltage());
+        EXPECT_EQ(c.deciVolt, getLegacyBatteryVoltage()) << c.centiVolt;
+    }
+}
+
+// 4S warning threshold is 4 * 3.50V = 14.00V, hysteresis 0.10V: the state flips at 13.90V.
+TEST_F(BatteryPresenceTest, WarningStateUsesHysteresisInHundredths)
+{
+    bypassFilter = true;
+    run(2000, 0);
+    run(3000, 1680);
+    ASSERT_EQ(4, getBatteryCellCount());
+    run(1000, 1391);
+    EXPECT_EQ(BATTERY_OK, getBatteryState());
+    run(1000, 1390);
+    EXPECT_EQ(BATTERY_WARNING, getBatteryState());
 }

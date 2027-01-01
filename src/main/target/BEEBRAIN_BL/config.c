@@ -94,8 +94,8 @@ void targetConfiguration(void) {
     vtxSettingsConfigMutable()->band = 5;
     vtxSettingsConfigMutable()->channel = 8;
     // batteryConfigMutable()->batteryCapacity = 250;
-    // batteryConfigMutable()->vbatmincellvoltage = 28;
-    // batteryConfigMutable()->vbatwarningcellvoltage = 32;
+    // batteryConfigMutable()->vbatmincellvoltage = 280;
+    // batteryConfigMutable()->vbatwarningcellvoltage = 320;
     // imuConfigMutable()->small_angle = 180;
     modeActivationConditionsMutable(0)->modeId           = BOXARM;
     modeActivationConditionsMutable(0)->auxChannelIndex  = AUX1 - NON_AUX_CHANNEL_COUNT;
@@ -148,10 +148,10 @@ void targetConfiguration(void) {
     motorConfigMutable()->digitalIdleOffsetValue = 1000;
     motorConfigMutable()->dev.motorPwmProtocol = PWM_TYPE_DSHOT600;
     batteryConfigMutable()->batteryCapacity = 250;
-    batteryConfigMutable()->vbatmaxcellvoltage = 46;
-    batteryConfigMutable()->vbatfullcellvoltage = 40;
-    batteryConfigMutable()->vbatmincellvoltage = 29;
-    batteryConfigMutable()->vbatwarningcellvoltage = 29;
+    batteryConfigMutable()->vbatmaxcellvoltage = 460;
+    batteryConfigMutable()->vbatfullcellvoltage = 400;
+    batteryConfigMutable()->vbatmincellvoltage = 290;
+    batteryConfigMutable()->vbatwarningcellvoltage = 290;
     voltageSensorADCConfigMutable(0)->vbatscale = 111;
     mixerConfigMutable()->crashflip_motor_percent = 50;
     imuConfigMutable()->small_angle = 180;

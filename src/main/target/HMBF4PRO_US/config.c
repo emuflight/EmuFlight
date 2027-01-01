@@ -57,8 +57,8 @@ void targetConfiguration(void) {
     osdConfigMutable()->item_pos[OSD_WARNINGS]          = OSD_POS(9, 10);
     osdConfigMutable()->item_pos[OSD_CURRENT_DRAW]      = OSD_POS(22, 10) | VISIBLE_FLAG;
     batteryConfigMutable()->batteryCapacity = 250;
-    batteryConfigMutable()->vbatmincellvoltage = 28;
-    batteryConfigMutable()->vbatwarningcellvoltage = 32;
+    batteryConfigMutable()->vbatmincellvoltage = 280;
+    batteryConfigMutable()->vbatwarningcellvoltage = 320;
 //     vtxSettingsConfigMutable()->band = 5;
 //     vtxSettingsConfigMutable()->channel = 8;
 //     vtxSettingsConfigMutable()->power = 2;
@@ -155,10 +155,10 @@ void targetConfiguration(void) {
     motorConfigMutable()->motorPoleCount = 12;
     motorConfigMutable()->dev.motorPwmProtocol = PWM_TYPE_DSHOT600;
     batteryConfigMutable()->batteryCapacity = 300;
-    batteryConfigMutable()->vbatmaxcellvoltage = 44;
-    batteryConfigMutable()->vbatfullcellvoltage = 42;
-    batteryConfigMutable()->vbatmincellvoltage = 29;
-    batteryConfigMutable()->vbatwarningcellvoltage = 32;
+    batteryConfigMutable()->vbatmaxcellvoltage = 440;
+    batteryConfigMutable()->vbatfullcellvoltage = 420;
+    batteryConfigMutable()->vbatmincellvoltage = 290;
+    batteryConfigMutable()->vbatwarningcellvoltage = 320;
     voltageSensorADCConfigMutable(0)->vbatscale = 110;
     mixerConfigMutable()->yaw_motors_reversed = false;
     mixerConfigMutable()->crashflip_motor_percent = 0;

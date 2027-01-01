@@ -99,12 +99,12 @@ void ghstFramePackTelemetry(sbuf_t *dst)
 
     if (telemetryConfig()->report_cell_voltage) {
         if (getBatteryCellCount() != 0) {
-            sbufWriteU16(dst, (getBatteryVoltage() * 10) / getBatteryCellCount());      // units of 1mV
+            sbufWriteU16(dst, getBatteryVoltage() / getBatteryCellCount());      // units of 10mV
         } else {
-            sbufWriteU16(dst, 0);      // units of 1mV
+            sbufWriteU16(dst, 0);      // units of 10mV
         }
     } else {
-        sbufWriteU16(dst, getBatteryVoltage() * 10);  // ghst expects mV and voltage is given as 0.1 
+        sbufWriteU16(dst, getBatteryVoltage());  // units of 10mV
     }
     sbufWriteU16(dst, getAmperage());                           // units of 10mA
 

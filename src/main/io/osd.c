@@ -141,7 +141,7 @@ static timeUs_t flyTime = 0;
 typedef struct statistic_s {
     timeUs_t armed_time;
     int16_t max_speed;
-    int16_t min_voltage; // /10
+    int16_t min_voltage; // 0.01V
     int16_t max_current; // /10
     int16_t min_rssi;
     int32_t max_altitude;
@@ -240,7 +240,7 @@ static char osdGetMetersToSelectedUnitSymbol(void) {
  * Gets average battery cell voltage in 0.01V units.
  */
 static int osdGetBatteryAverageCellVoltage(void) {
-    return (getBatteryVoltage() * 10) / getBatteryCellCount();
+    return getBatteryAverageCellVoltage();
 }
 
 static char osdGetBatterySymbol(int cellVoltage) {
@@ -248,7 +248,7 @@ static char osdGetBatterySymbol(int cellVoltage) {
         return SYM_MAIN_BATT; // FIXME: currently the BAT- symbol, ideally replace with a battery with exclamation mark
     } else {
         // Calculate a symbol offset using cell voltage over full cell voltage range
-        const int symOffset = scaleRange(cellVoltage, batteryConfig()->vbatmincellvoltage * 10, batteryConfig()->vbatmaxcellvoltage * 10, 0, 7);
+        const int symOffset = scaleRange(cellVoltage, batteryConfig()->vbatmincellvoltage, batteryConfig()->vbatmaxcellvoltage, 0, 7);
         return SYM_BATT_EMPTY - constrain(symOffset, 0, 6);
     }
 }
@@ -571,7 +571,7 @@ static bool osdDrawSingleElement(uint8_t item) {
     }
     case OSD_MAIN_BATT_VOLTAGE:
         buff[0] = osdGetBatterySymbol(osdGetBatteryAverageCellVoltage());
-        tfp_sprintf(buff + 1, "%2d.%1d%c", getBatteryVoltage() / 10, getBatteryVoltage() % 10, SYM_VOLT);
+        tfp_sprintf(buff + 1, "%d.%02d%c", getBatteryVoltage() / 100, getBatteryVoltage() % 100, SYM_VOLT);
         break;
     case OSD_CURRENT_DRAW: {
         const int32_t amperage = getAmperage();
@@ -808,7 +808,7 @@ static bool osdDrawSingleElement(uint8_t item) {
         osdFormatPID(buff, "YAW", &currentPidProfile->pid[PID_YAW]);
         break;
     case OSD_POWER:
-        tfp_sprintf(buff, "%4dW", getAmperage() * getBatteryVoltage() / 1000);
+        tfp_sprintf(buff, "%4dW", (int32_t)((int64_t)getAmperage() * getBatteryVoltage() / 10000));
         break;
     case OSD_PIDRATE_PROFILE:
         tfp_sprintf(buff, "%d-%d", getCurrentPidProfileIndex() + 1, getCurrentControlRateProfileIndex() + 1);
@@ -1312,7 +1312,7 @@ void osdResetAlarms(void) {
 static void osdResetStats(void) {
     stats.max_current  = 0;
     stats.max_speed    = 0;
-    stats.min_voltage  = 500;
+    stats.min_voltage  = 5000;
     stats.min_rssi     = 99;
     stats.max_altitude = 0;
     stats.max_distance = 0;
@@ -1451,19 +1451,20 @@ static void osdShowStats(uint16_t endBatteryVoltage) {
         osdDisplayStatisticLabel(top++, "MAX DISTANCE", buff);
     }
     if (osdStatGetState(OSD_STAT_MIN_BATTERY)) {
-        tfp_sprintf(buff, "%d.%1d%c", stats.min_voltage / 10, stats.min_voltage % 10, SYM_VOLT);
+        tfp_sprintf(buff, "%d.%02d%c", stats.min_voltage / 100, stats.min_voltage % 100, SYM_VOLT);
         osdDisplayStatisticLabel(top++, osdConfig()->stat_show_cell_value? "MIN CELL" : "MIN BATTERY", buff);
     }
     if (osdStatGetState(OSD_STAT_END_BATTERY)) {
-        tfp_sprintf(buff, "%d.%1d%c", endBatteryVoltage / 10, endBatteryVoltage % 10, SYM_VOLT);
+        tfp_sprintf(buff, "%d.%02d%c", endBatteryVoltage / 100, endBatteryVoltage % 100, SYM_VOLT);
         osdDisplayStatisticLabel(top++, osdConfig()->stat_show_cell_value ? "END CELL" : "END BATTERY", buff);
     }
     if (osdStatGetState(OSD_STAT_BATTERY)) {
         if(osdConfig()->stat_show_cell_value){
-            tfp_sprintf(buff, "%d.%1d%c", getBatteryAverageCellVoltage() / 10, getBatteryAverageCellVoltage() % 10, SYM_VOLT);
+            const uint16_t cellVoltage = getBatteryAverageCellVoltage();
+            tfp_sprintf(buff, "%d.%02d%c", cellVoltage / 100, cellVoltage % 100, SYM_VOLT);
         }
         else {
-            tfp_sprintf(buff, "%d.%1d%c", getBatteryVoltage() / 10, getBatteryVoltage() % 10, SYM_VOLT);
+            tfp_sprintf(buff, "%d.%02d%c", getBatteryVoltage() / 100, getBatteryVoltage() % 100, SYM_VOLT);
         }
         osdDisplayStatisticLabel(top++, osdConfig()->stat_show_cell_value ? "BATT (CELL)" : "BATTERY", buff);
     }

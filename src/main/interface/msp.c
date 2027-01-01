@@ -513,11 +513,11 @@ bool mspCommonProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst, mspPostProcessFnPtr
         sbufWriteData(dst, shortGitRevision, GIT_SHORT_REVISION_LENGTH);
         break;
     case MSP_ANALOG:
-        sbufWriteU8(dst, (uint8_t)constrain(getBatteryVoltage(), 0, 255));
+        sbufWriteU8(dst, (uint8_t)constrain(getLegacyBatteryVoltage(), 0, 255)); // in 0.1V steps
         sbufWriteU16(dst, (uint16_t)constrain(getMAhDrawn(), 0, 0xFFFF)); // milliamp hours drawn from battery
         sbufWriteU16(dst, getRssi());
         sbufWriteU16(dst, (int16_t)constrain(getAmperage(), -0x8000, 0x7FFF)); // send current in 0.01 A steps, range is -320A to 320A
-        sbufWriteU16(dst, getBatteryVoltage() * 10);
+        sbufWriteU16(dst, getBatteryVoltage()); // in 0.01V steps
         break;
     case MSP_DEBUG:
         for (int i = 0; i < DEBUG16_VALUE_COUNT; i++) {
@@ -544,13 +544,13 @@ bool mspCommonProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst, mspPostProcessFnPtr
         sbufWriteU8(dst, (uint8_t)constrain(getBatteryCellCount(), 0, 255)); // 0 indicates battery not detected.
         sbufWriteU16(dst, batteryConfig()->batteryCapacity); // in mAh
         // battery state
-        sbufWriteU8(dst, (uint8_t)constrain(getBatteryVoltage(), 0, 255)); // in 0.1V steps
+        sbufWriteU8(dst, (uint8_t)constrain(getLegacyBatteryVoltage(), 0, 255)); // in 0.1V steps
         sbufWriteU16(dst, (uint16_t)constrain(getMAhDrawn(), 0, 0xFFFF)); // milliamp hours drawn from battery
         sbufWriteU16(dst, (int16_t)constrain(getAmperage(), -0x8000, 0x7FFF)); // send current in 0.01 A steps, range is -320A to 320A
         // battery alerts
         sbufWriteU8(dst, (uint8_t)getBatteryState());
         // Additional battery voltage field (DJI osd etc) (in 0.01V steps)
-        sbufWriteU16(dst, getBatteryVoltage() * 10);
+        sbufWriteU16(dst, getBatteryVoltage());
         break;
     }
     case MSP_VOLTAGE_METERS: {
@@ -564,7 +564,7 @@ bool mspCommonProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst, mspPostProcessFnPtr
             uint8_t id = (uint8_t)voltageMeterIds[i];
             voltageMeterRead(id, &meter);
             sbufWriteU8(dst, id);
-            sbufWriteU8(dst, (uint8_t)constrain(meter.filtered, 0, 255));
+            sbufWriteU8(dst, (uint8_t)constrain((meter.filtered + 5) / 10, 0, 255)); // in 0.1V steps
         }
         break;
     }
@@ -628,12 +628,16 @@ bool mspCommonProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst, mspPostProcessFnPtr
         break;
     }
     case MSP_BATTERY_CONFIG:
-        sbufWriteU8(dst, batteryConfig()->vbatmincellvoltage);
-        sbufWriteU8(dst, batteryConfig()->vbatmaxcellvoltage);
-        sbufWriteU8(dst, batteryConfig()->vbatwarningcellvoltage);
+        sbufWriteU8(dst, (batteryConfig()->vbatmincellvoltage + 5) / 10);
+        sbufWriteU8(dst, (batteryConfig()->vbatmaxcellvoltage + 5) / 10);
+        sbufWriteU8(dst, (batteryConfig()->vbatwarningcellvoltage + 5) / 10);
         sbufWriteU16(dst, batteryConfig()->batteryCapacity);
         sbufWriteU8(dst, batteryConfig()->voltageMeterSource);
         sbufWriteU8(dst, batteryConfig()->currentMeterSource);
+        // 0.01V cell voltages, added in 1.55.5
+        sbufWriteU16(dst, batteryConfig()->vbatmincellvoltage);
+        sbufWriteU16(dst, batteryConfig()->vbatmaxcellvoltage);
+        sbufWriteU16(dst, batteryConfig()->vbatwarningcellvoltage);
         break;
     case MSP_TRANSPONDER_CONFIG: {
 #ifdef USE_TRANSPONDER
@@ -884,7 +888,7 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         sbufWriteU8(dst, currentControlRateProfile->throttle_limit_type);
         sbufWriteU8(dst, currentControlRateProfile->throttle_limit_percent);
         sbufWriteU8(dst, currentControlRateProfile->vbat_comp_type);
-        sbufWriteU8(dst, currentControlRateProfile->vbat_comp_ref);
+        sbufWriteU8(dst, (currentControlRateProfile->vbat_comp_ref + 5) / 10);
         sbufWriteU8(dst, 0);
         sbufWriteU8(dst, 0);
         // sitckpids added in 1.46
@@ -898,6 +902,8 @@ bool mspProcessOutCommand(uint8_t cmdMSP, sbuf_t *dst) {
         sbufWriteU8(dst, currentControlRateProfile->addRollToYawRc);
         sbufWriteU8(dst, currentControlRateProfile->addYawToRollRc);
         //end MSP 1.51
+        // 0.01V vbat_comp_ref, added in 1.55.5
+        sbufWriteU16(dst, currentControlRateProfile->vbat_comp_ref);
         break;
     case MSP_EMUF:
         sbufWriteU8(dst, currentControlRateProfile->dynThrI);
@@ -1510,6 +1516,14 @@ static mspResult_e mspSetRtc(sbuf_t *src) {
 }
 #endif
 
+// A client that sends only 0.1V steps must not overwrite a finer stored value that rounds to the same step.
+static uint16_t mspVbatFromLegacy(uint16_t stored, uint8_t legacy) {
+    if ((stored + 5) / 10 == legacy) {
+        return stored;
+    }
+    return constrain(legacy * 10, VBAT_CELL_VOTAGE_RANGE_MIN, VBAT_CELL_VOTAGE_RANGE_MAX);
+}
+
 mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t *src) {
     uint32_t i;
     uint8_t value;
@@ -1686,8 +1700,8 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
                 currentControlRateProfile->throttle_limit_percent = sbufReadU8(src);
             }
             if (sbufBytesRemaining(src) >= 4) {
-                currentControlRateProfile->vbat_comp_type = sbufReadU8(src);
-                currentControlRateProfile->vbat_comp_ref = sbufReadU8(src);
+                currentControlRateProfile->vbat_comp_type = constrain(sbufReadU8(src), 0, VBAT_COMP_TYPE_COUNT - 1);
+                currentControlRateProfile->vbat_comp_ref = mspVbatFromLegacy(currentControlRateProfile->vbat_comp_ref, sbufReadU8(src));
                 sbufReadU8(src);
                 sbufReadU8(src);
             }
@@ -1705,6 +1719,9 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
                 currentControlRateProfile->addYawToRollRc = sbufReadU8(src);
             }
             //end MSP 1.51
+            if (sbufBytesRemaining(src) >= 2) {
+                currentControlRateProfile->vbat_comp_ref = constrain(sbufReadU16(src), VBAT_CELL_VOTAGE_RANGE_MIN, VBAT_CELL_VOTAGE_RANGE_MAX);
+            }
             initRcProcessing();
         } else {
             return MSP_RESULT_ERROR;
@@ -2477,8 +2494,8 @@ mspResult_e mspCommonProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, s
         }
         if (voltageSensorADCIndex < MAX_VOLTAGE_SENSOR_ADC) {
             voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatscale = sbufReadU8(src);
-            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivval = sbufReadU8(src);
-            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivmultiplier = sbufReadU8(src);
+            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivval = constrain(sbufReadU8(src), VBAT_DIVIDER_MIN, VBAT_DIVIDER_MAX);
+            voltageSensorADCConfigMutable(voltageSensorADCIndex)->vbatresdivmultiplier = constrain(sbufReadU8(src), VBAT_MULTIPLIER_MIN, VBAT_MULTIPLIER_MAX);
         } else {
             // if we had any other types of voltage sensor to configure, this is where we'd do it.
             sbufReadU8(src);
@@ -2508,13 +2525,23 @@ mspResult_e mspCommonProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, s
         break;
     }
     case MSP_SET_BATTERY_CONFIG:
-        batteryConfigMutable()->vbatmincellvoltage = sbufReadU8(src);      // vbatlevel_warn1 in MWC2.3 GUI
-        batteryConfigMutable()->vbatmaxcellvoltage = sbufReadU8(src);      // vbatlevel_warn2 in MWC2.3 GUI
-        batteryConfigMutable()->vbatwarningcellvoltage = sbufReadU8(src);  // vbatlevel when buzzer starts to alert
-        batteryConfigMutable()->batteryCapacity = sbufReadU16(src);
-        batteryConfigMutable()->voltageMeterSource = sbufReadU8(src);
-        batteryConfigMutable()->currentMeterSource = sbufReadU8(src);
+    {
+        uint16_t vbatMin = mspVbatFromLegacy(batteryConfig()->vbatmincellvoltage, sbufReadU8(src));         // vbatlevel_warn1 in MWC2.3 GUI
+        uint16_t vbatMax = mspVbatFromLegacy(batteryConfig()->vbatmaxcellvoltage, sbufReadU8(src));         // vbatlevel_warn2 in MWC2.3 GUI
+        uint16_t vbatWarn = mspVbatFromLegacy(batteryConfig()->vbatwarningcellvoltage, sbufReadU8(src));    // vbatlevel when buzzer starts to alert
+        batteryConfigMutable()->batteryCapacity = constrain(sbufReadU16(src), BATTERY_CAPACITY_MIN, BATTERY_CAPACITY_MAX);
+        batteryConfigMutable()->voltageMeterSource = constrain(sbufReadU8(src), 0, VOLTAGE_METER_COUNT - 1);
+        batteryConfigMutable()->currentMeterSource = constrain(sbufReadU8(src), 0, CURRENT_METER_COUNT - 1);
+        if (sbufBytesRemaining(src) >= 6) {
+            vbatMin = sbufReadU16(src);
+            vbatMax = sbufReadU16(src);
+            vbatWarn = sbufReadU16(src);
+        }
+        batteryConfigMutable()->vbatmincellvoltage = constrain(vbatMin, VBAT_CELL_VOTAGE_RANGE_MIN, VBAT_CELL_VOTAGE_RANGE_MAX);
+        batteryConfigMutable()->vbatmaxcellvoltage = constrain(vbatMax, VBAT_CELL_VOTAGE_RANGE_MIN, VBAT_CELL_VOTAGE_RANGE_MAX);
+        batteryConfigMutable()->vbatwarningcellvoltage = constrain(vbatWarn, VBAT_CELL_VOTAGE_RANGE_MIN, VBAT_CELL_VOTAGE_RANGE_MAX);
         break;
+    }
 #if defined(USE_OSD)
     case MSP_SET_OSD_CONFIG: {
         const uint8_t addr = sbufReadU8(src);
