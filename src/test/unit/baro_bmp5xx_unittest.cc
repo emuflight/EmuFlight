@@ -247,7 +247,7 @@ TEST(baroBmp5xxTest, TestDetectConfiguresAValidOversamplingAndRate)
 
 TEST(baroBmp5xxTest, TestDetectFailsWhenAConfigurationWriteFails)
 {
-    const int registers[] = { REG_CMD, REG_DSP_CONFIG, REG_DSP_IIR, REG_OSR_CONFIG, REG_ODR_CONFIG };
+    const int registers[] = { REG_DSP_CONFIG, REG_DSP_IIR, REG_OSR_CONFIG, REG_ODR_CONFIG };
     for (unsigned i = 0; i < sizeof(registers) / sizeof(registers[0]); i++) {
         setUp();
         failWriteRegister = registers[i];
@@ -255,6 +255,16 @@ TEST(baroBmp5xxTest, TestDetectFailsWhenAConfigurationWriteFails)
         EXPECT_FALSE(detectOn(BUS_TYPE_I2C, &address, NULL)) << "register " << registers[i];
         EXPECT_EQ(0, address);
     }
+}
+
+TEST(baroBmp5xxTest, TestDetectAcceptsAnUnacknowledgedResetCommand)
+{
+    // datasheet 7.36: over I2C the sensor sends no acknowledge for the reset command
+    setUp();
+    failWriteRegister = REG_CMD;
+    EXPECT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(1, resetWrites);
+    EXPECT_EQ(0x7A, lastOsrWrite);          // the configuration still follows
 }
 
 TEST(baroBmp5xxTest, TestNoSampleIsValidAfterDetect)
