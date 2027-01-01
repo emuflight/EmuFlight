@@ -119,7 +119,10 @@ static baroState_t  baroState;
 #define busReadBuf busReadRegisterBuffer
 #define busWrite   busWriteRegister
 
-static uint8_t buf[6];
+#define DPS310_DATA_FRAME_SIZE 6
+static DMA_DATA_ZERO_INIT uint8_t buf[DPS310_DATA_FRAME_SIZE];
+// the sample is valid only after its read completed without a bus error
+STATIC_UNIT_TESTED bool dps310SampleValid;
 static uint8_t chipId[1];
 
 // Helper functions
@@ -248,11 +251,31 @@ static bool deviceConfigure(const extDevice_t *dev)
     return true;
 }
 
-static void dps310GetUP(baroDev_t *baro)
+STATIC_UNIT_TESTED bool dps310ReadUP(baroDev_t *baro)
 {
+    if (busBusy(&baro->dev, NULL)) {
+        return false;
+    }
+
     // Read PSR_B2, PSR_B1, PSR_B0, TMP_B2, TMP_B1, TMP_B0
     // No need to poll for data ready as the conversion rate is 32Hz and this is sampling at 20Hz
-    busReadRegisterBuffer(&baro->dev, DPS310_REG_PSR_B2, buf, 6);
+    const bool started = busReadRegisterBufferStart(&baro->dev, DPS310_REG_PSR_B2, buf, DPS310_DATA_FRAME_SIZE);
+    if (started) {
+        dps310SampleValid = false;
+    }
+    return started;
+}
+
+STATIC_UNIT_TESTED bool dps310GetUP(baroDev_t *baro)
+{
+    bool error = false;
+    if (busBusy(&baro->dev, &error)) {
+        return false;
+    }
+
+    if (error) {
+        return true; // the sample stays invalid
+    }
 
     // 2. Choose scaling factors kT (for temperature) and kP (for pressure) based on the chosen precision rate.
     // The scaling factors are listed in Table 9.
@@ -291,10 +314,23 @@ static void dps310GetUP(baroDev_t *baro)
 
     // See section 4.9.2, How to Calculate Compensated Temperature Values, of datasheet
     baroState.temperature = c0 * 0.5f + c1 * Traw_sc;
+    dps310SampleValid = true;
+    return true;
 }
 
-static void deviceCalculate(int32_t *pressure, int32_t *temperature)
+STATIC_UNIT_TESTED void deviceCalculate(int32_t *pressure, int32_t *temperature)
 {
+    if (!dps310SampleValid) {
+        // a pressure of 0 marks an invalid sample
+        if (pressure) {
+            *pressure = 0;
+        }
+        if (temperature) {
+            *temperature = 0;
+        }
+        return;
+    }
+
     if (pressure) {
         *pressure = baroState.pressure;
     }
@@ -322,19 +358,28 @@ static bool deviceDetect(const extDevice_t *dev)
     return false;
 }
 
-static void dps310StartUT(baroDev_t *baro)
+static bool dps310StartUT(baroDev_t *baro)
 {
     UNUSED(baro);
+    return true;
 }
 
-static void dps310GetUT(baroDev_t *baro)
+static bool dps310ReadUT(baroDev_t *baro)
 {
     UNUSED(baro);
+    return true;
 }
 
-static void dps310StartUP(baroDev_t *baro)
+static bool dps310GetUT(baroDev_t *baro)
 {
     UNUSED(baro);
+    return true;
+}
+
+static bool dps310StartUP(baroDev_t *baro)
+{
+    UNUSED(baro);
+    return true;
 }
 
 static void deviceInit(const extDevice_t *dev, resourceOwner_e owner)
@@ -396,13 +441,16 @@ bool baroDPS310Detect(baroDev_t *baro)
 
     baro->ut_delay = 0;
     baro->start_ut = dps310StartUT;
+    baro->read_ut = dps310ReadUT;
     baro->get_ut = dps310GetUT;
 
     baro->up_delay = 45000; // 45ms delay plus 5 1ms cycles 50ms
     baro->start_up = dps310StartUP;
+    baro->read_up = dps310ReadUP;
     baro->get_up = dps310GetUP;
 
     baro->calculate = deviceCalculate;
+    dps310SampleValid = false;
 
     return true;
 }

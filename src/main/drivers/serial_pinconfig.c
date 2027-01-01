@@ -133,6 +133,42 @@
 # endif
 #endif
 
+#ifdef USE_UART9
+# if !defined(UART9_RX_PIN)
+#  define UART9_RX_PIN NONE
+# endif
+# if !defined(UART9_TX_PIN)
+#  define UART9_TX_PIN NONE
+# endif
+# if !defined(INVERTER_PIN_UART9)
+#  define INVERTER_PIN_UART9 NONE
+# endif
+#endif
+
+#ifdef USE_UART10
+# if !defined(UART10_RX_PIN)
+#  define UART10_RX_PIN NONE
+# endif
+# if !defined(UART10_TX_PIN)
+#  define UART10_TX_PIN NONE
+# endif
+# if !defined(INVERTER_PIN_UART10)
+#  define INVERTER_PIN_UART10 NONE
+# endif
+#endif
+
+#ifdef USE_LPUART1
+# if !defined(LPUART1_RX_PIN)
+#  define LPUART1_RX_PIN NONE
+# endif
+# if !defined(LPUART1_TX_PIN)
+#  define LPUART1_TX_PIN NONE
+# endif
+# if !defined(INVERTER_PIN_LPUART1)
+#  define INVERTER_PIN_LPUART1 NONE
+# endif
+#endif
+
 #ifdef USE_SOFTSERIAL1
 # if !defined(SOFTSERIAL1_RX_PIN)
 #  define SOFTSERIAL1_RX_PIN NONE
@@ -151,12 +187,19 @@
 # endif
 #endif
 
-#if defined(USE_UART) || defined(USE_SOFTSERIAL1) || defined(USE_SOFTSERIAL1)
+#if defined(USE_UART1) || defined(USE_UART2) || defined(USE_UART3) || defined(USE_UART4) || defined(USE_UART5) \
+    || defined(USE_UART6) || defined(USE_UART7) || defined(USE_UART8) || defined(USE_UART9) || defined(USE_UART10) \
+    || defined(USE_LPUART1) || defined(USE_SOFTSERIAL1) || defined(USE_SOFTSERIAL2)
+#define SERIAL_DEFAULT_PIN_TABLE
+#endif
+
+#if defined(USE_UART) || defined(USE_SOFTSERIAL1) || defined(USE_SOFTSERIAL2)
 typedef struct serialDefaultPin_s {
     serialPortIdentifier_e ident;
     ioTag_t rxIO, txIO, inverterIO;
 } serialDefaultPin_t;
 
+#ifdef SERIAL_DEFAULT_PIN_TABLE
 static const serialDefaultPin_t serialDefaultPin[] = {
 #ifdef USE_UART1
     { SERIAL_PORT_USART1, IO_TAG(UART1_RX_PIN), IO_TAG(UART1_TX_PIN), IO_TAG(INVERTER_PIN_UART1) },
@@ -182,6 +225,15 @@ static const serialDefaultPin_t serialDefaultPin[] = {
 #ifdef USE_UART8
     { SERIAL_PORT_USART8, IO_TAG(UART8_RX_PIN), IO_TAG(UART8_TX_PIN), IO_TAG(INVERTER_PIN_UART8) },
 #endif
+#ifdef USE_UART9
+    { SERIAL_PORT_UART9, IO_TAG(UART9_RX_PIN), IO_TAG(UART9_TX_PIN), IO_TAG(INVERTER_PIN_UART9) },
+#endif
+#ifdef USE_UART10
+    { SERIAL_PORT_USART10, IO_TAG(UART10_RX_PIN), IO_TAG(UART10_TX_PIN), IO_TAG(INVERTER_PIN_UART10) },
+#endif
+#ifdef USE_LPUART1
+    { SERIAL_PORT_LPUART1, IO_TAG(LPUART1_RX_PIN), IO_TAG(LPUART1_TX_PIN), IO_TAG(INVERTER_PIN_LPUART1) },
+#endif
 #ifdef USE_SOFTSERIAL1
     { SERIAL_PORT_SOFTSERIAL1, IO_TAG(SOFTSERIAL1_RX_PIN), IO_TAG(SOFTSERIAL1_TX_PIN), IO_TAG(NONE) },
 #endif
@@ -189,15 +241,20 @@ static const serialDefaultPin_t serialDefaultPin[] = {
     { SERIAL_PORT_SOFTSERIAL2, IO_TAG(SOFTSERIAL2_RX_PIN), IO_TAG(SOFTSERIAL2_TX_PIN), IO_TAG(NONE) },
 #endif
 };
+#endif
 
-PG_REGISTER_WITH_RESET_FN(serialPinConfig_t, serialPinConfig, PG_SERIAL_PIN_CONFIG, 0);
+PG_REGISTER_WITH_RESET_FN(serialPinConfig_t, serialPinConfig, PG_SERIAL_PIN_CONFIG, 1);
 
 void pgResetFn_serialPinConfig(serialPinConfig_t *serialPinConfig) {
+#ifdef SERIAL_DEFAULT_PIN_TABLE
     for (size_t index = 0 ; index < ARRAYLEN(serialDefaultPin) ; index++) {
         const serialDefaultPin_t *defpin = &serialDefaultPin[index];
         serialPinConfig->ioTagRx[SERIAL_PORT_IDENTIFIER_TO_INDEX(defpin->ident)] = defpin->rxIO;
         serialPinConfig->ioTagTx[SERIAL_PORT_IDENTIFIER_TO_INDEX(defpin->ident)] = defpin->txIO;
         serialPinConfig->ioTagInverter[SERIAL_PORT_IDENTIFIER_TO_INDEX(defpin->ident)] = defpin->inverterIO;
     }
+#else
+    UNUSED(serialPinConfig);
+#endif
 }
 #endif

@@ -35,6 +35,8 @@
 #include "drivers/time.h"
 
 //====================================Registers Addresses=========================================//
+#define LPS_MAX_SPI_CLK_HZ 10000000
+
 #define LPS_REF_P_XL    0x08
 #define LPS_REF_P_L     0x09
 #define LPS_REF_P_H     0x0A
@@ -186,20 +188,18 @@
 #define LPS_MA_32               0x1F
 
 //Raw register values
-static uint32_t rawP = 0;
-static uint16_t rawT = 0;
+STATIC_UNIT_TESTED uint32_t rawP = 0;
+STATIC_UNIT_TESTED uint16_t rawT = 0;
 
-bool lpsWriteCommand(extDevice_t *dev, uint8_t cmd, uint8_t byte) {
-    spiWriteReg(dev, cmd, byte);
-    return true;
+bool lpsWriteCommand(const extDevice_t *dev, uint8_t cmd, uint8_t byte) {
+    return spiWriteRegRB(dev, cmd, byte);
 }
 
-bool lpsReadCommand(extDevice_t *dev, uint8_t cmd, uint8_t *data, uint8_t len) {
-    spiReadRegBuf(dev, cmd | 0x80 | 0x40, data, len);
-    return true;
+bool lpsReadCommand(const extDevice_t *dev, uint8_t cmd, uint8_t *data, uint8_t len) {
+    return spiReadRegMskBufRB(dev, cmd | 0x80 | 0x40, data, len);
 }
 
-bool lpsWriteVerify(extDevice_t *dev, uint8_t cmd, uint8_t byte) {
+bool lpsWriteVerify(const extDevice_t *dev, uint8_t cmd, uint8_t byte) {
     uint8_t temp = 0xff;
     spiWriteReg(dev, cmd, byte);
     spiReadRegBuf(dev, cmd | 0x80, &temp, 1);
@@ -207,26 +207,30 @@ bool lpsWriteVerify(extDevice_t *dev, uint8_t cmd, uint8_t byte) {
     return false;
 }
 
-static void lpsOn(extDevice_t *dev, uint8_t CTRL1_val) {
+static void lpsOn(const extDevice_t *dev, uint8_t CTRL1_val) {
     lpsWriteCommand(dev, LPS_CTRL1, CTRL1_val | 0x80);
     //Instead of delay let's ready status reg
 }
 
-static void lpsOff(extDevice_t *dev) {
+static void lpsOff(const extDevice_t *dev) {
     lpsWriteCommand(dev, LPS_CTRL1, 0x00 | (0x01 << 2));
 }
 
-static void lps_nothing(baroDev_t *baro) {
+static bool lps_nothing(baroDev_t *baro) {
     UNUSED(baro);
-    return;
+    return true;
 }
 
-static void lps_read(baroDev_t *baro) {
+STATIC_UNIT_TESTED bool lps_read(baroDev_t *baro) {
     uint8_t status = 0x00;
-    lpsReadCommand(&baro->dev, LPS_STATUS, &status, 1);
+    if (!lpsReadCommand(&baro->dev, LPS_STATUS, &status, 1)) {
+        return false;
+    }
     if (status & 0x03) {
         uint8_t temp[5];
-        lpsReadCommand(&baro->dev, LPS_OUT_XL, temp, 5);
+        if (!lpsReadCommand(&baro->dev, LPS_OUT_XL, temp, 5)) {
+            return false;
+        }
         /* Build the raw data */
         rawP = temp[0] | (temp[1] << 8) | (temp[2] << 16) | ((temp[2] & 0x80) ? 0xff000000 : 0);
         rawT = (temp[4] << 8) | temp[3];
@@ -234,9 +238,10 @@ static void lps_read(baroDev_t *baro) {
         rawP = 0;
         rawT = 0;
     }
+    return true;
 }
 
-static void lps_calculate(int32_t *pressure, int32_t *temperature) {
+STATIC_UNIT_TESTED void lps_calculate(int32_t *pressure, int32_t *temperature) {
     *pressure = (int32_t)rawP * 100 / 4096;
     *temperature = (int32_t)rawT * 10 / 48 + 4250;
 }
@@ -244,10 +249,13 @@ static void lps_calculate(int32_t *pressure, int32_t *temperature) {
 bool lpsDetect(baroDev_t *baro) {
     //Detect
     extDevice_t *dev = &baro->dev;
+    if (dev->bus->busType != BUS_TYPE_SPI) {
+        return false;
+    }
     IOInit(dev->busType_u.spi.csnPin, OWNER_BARO_CS, 0);
     IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
     IOHi(dev->busType_u.spi.csnPin); // Disable
-    spiSetClkDivisor(dev, SPI_CLOCK_STANDARD); // Baro can work only on up to 10Mhz SPI bus
+    spiSetClkDivisor(dev, spiCalculateDivider(LPS_MAX_SPI_CLK_HZ));
     uint8_t temp = 0x00;
     lpsReadCommand(&baro->dev, LPS_WHO_AM_I, &temp, 1);
     if (temp != LPS25_ID && temp != LPS22_ID && temp != LPS33_ID && temp != LPS35_ID) {
@@ -264,11 +272,15 @@ bool lpsDetect(baroDev_t *baro) {
     if (ret != true) return false;
     lpsOn(dev, (0x04 << 4) | (0x01 << 1) | (0x01 << 2) | (0x01 << 3));
     lpsReadCommand(dev, LPS_CTRL1, &temp, 1);
+    // lps_read gets temperature and pressure together: skip the dummy temperature states
+    baro->combined_read = true;
     baro->ut_delay = 1;
     baro->up_delay = 1000000 / 24;
     baro->start_ut = lps_nothing;
+    baro->read_ut = lps_nothing;
     baro->get_ut = lps_nothing;
     baro->start_up = lps_nothing;
+    baro->read_up = lps_nothing;
     baro->get_up = lps_read;
     baro->calculate = lps_calculate;
     uint32_t timeout = millis();
