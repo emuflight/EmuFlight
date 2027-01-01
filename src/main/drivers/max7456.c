@@ -165,8 +165,8 @@
 
 // OSDM power-on value; the driver never writes the register.
 #define MAX7456_OSDM_RESET_VALUE 0x1b
-// Registers answer 50 ms (typ) after power-up or hardware reset.
-#define MAX7456_PRESENCE_TIMEOUT_MS 100
+// Datasheets give 50 ms (typ) for registers to answer after power-up or hardware reset, no maximum.
+#define MAX7456_PRESENCE_TIMEOUT_MS 200
 
 #define NVM_RAM_SIZE            54
 #define WRITE_NVR               0xA0
@@ -250,22 +250,26 @@ static uint8_t max7456ReadOsdm(void) {
     IOLo(dev->busType_u.spi.csnPin);
     spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
     IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(1); // CS pulse width high is 100 ns minimum
     IOLo(dev->busType_u.spi.csnPin);
     const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
     IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(1);
     return osdm;
 }
 
 // Two matching reads in a row: one stray byte on a floating bus must not pass as a chip.
 static bool max7456ChipAnswers(void) {
     const uint32_t deadline = millis() + MAX7456_PRESENCE_TIMEOUT_MS;
-    do {
+    for (;;) {
         if (max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE && max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE) {
             return true;
         }
+        if ((int32_t)(millis() - deadline) >= 0) {
+            return false;
+        }
         delay(1);
-    } while ((int32_t)(millis() - deadline) < 0);
-    return false;
+    }
 }
 
 #ifdef MAX7456_DMA_CHANNEL_TX
