@@ -103,6 +103,9 @@ bool busReadRegisterBuffer(const extDevice_t*, uint8_t reg, uint8_t *data, uint8
     }
     for (unsigned i = 0; i < OTP_COUNT; i++) {
         if (otp[i].reg == reg) {
+            if (length != otp[i].length) {
+                return false;     // the register image has one width; a read of another width is a driver error
+            }
             if ((int)reg == failOtpRegister) {
                 return false;     // a failed read leaves the destination untouched
             }
@@ -216,7 +219,7 @@ TEST(baro2smpb02bTest, TestDetectAppliesTheDefaultAddressAndDeclaresCombinedRead
     EXPECT_TRUE(detectOn(BUS_TYPE_I2C, &address));
     EXPECT_EQ(0x70, address);
     EXPECT_TRUE(baro.combined_read);
-    EXPECT_EQ(35000, baro.up_delay);
+    EXPECT_EQ(40000, baro.up_delay);
     EXPECT_EQ(0x03, lastIirWrite);
 }
 
@@ -341,6 +344,27 @@ TEST(baro2smpb02bTest, TestTemperatureDataWithNoRealSolutionGivesAnInvalidSample
     expectInvalidSample();
 }
 
+TEST(baro2smpb02bTest, TestCorruptTemperatureFrameGivesAnInvalidSample)
+{
+    // the largest coefficients with a raw temperature of 0x4CADA8 give a temperature root of about 73000 degC and a
+    // negative pressure divisor
+    setUp();
+    setOtp(0xB3, 1);            // PTAT31
+    setOtp(0xB1, 0);            // PTAT21
+    setOtp(0xAD, 0x7FFFFF);     // PTAT11
+    setOtp(0xA5, 32767);        // PR31
+    setOtp(0xA3, 32767);        // PR21
+    setOtp(0xA0, 0);            // PR11
+    setOtp(0xAB, -32768);       // TEMP31
+    setOtp(0xA9, -32768);       // TEMP21
+    setOtp(0xA7, -32768);       // TEMP11
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    static const uint8_t corruptFrame[6] = { 0x86, 0x1A, 0x80, 0x4C, 0xAD, 0xA8 };
+    sampleFrame = corruptFrame;
+    readSample();
+    expectInvalidSample();
+}
+
 TEST(baro2smpb02bTest, TestZeroLeadingCoefficientGivesAnInvalidSample)
 {
     setUp();
@@ -361,7 +385,7 @@ TEST(baro2smpb02bTest, TestStartWritesTheDocumentedMeasurementMode)
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
     EXPECT_TRUE(baro.start_up(&baro));
-    EXPECT_EQ(0x75, lastCtrlMeasWrite);       // 4x temperature, 32x pressure, forced
+    EXPECT_EQ(0x79, lastCtrlMeasWrite);       // temp_average 011 (4x), press_average 110 (32x), forced; datasheet table
 }
 
 TEST(baro2smpb02bTest, TestSpiUsesTheDatasheetClock)
