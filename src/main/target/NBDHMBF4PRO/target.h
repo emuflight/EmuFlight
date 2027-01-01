@@ -63,7 +63,6 @@
 
 #define USE_SPI_GYRO
 #define USE_ACCGYRO_BMI160
-#define BMI160_SPI_DIVISOR              16
 
 #define GYRO_BMI160_ALIGN               CW0_DEG
 

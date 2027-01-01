@@ -50,6 +50,8 @@
 #include "accgyro_spi_bmi160.h"
 
 
+#define BMI160_MAX_SPI_CLK_HZ 10000000
+
 /* BMI160 Registers */
 #define BMI160_REG_CHIPID 0x00
 #define BMI160_REG_PMU_STAT 0x03
@@ -92,7 +94,7 @@ static int32_t BMI160_Config(const extDevice_t *dev);
 static int32_t BMI160_do_foc(const extDevice_t *dev);
 
 uint8_t bmi160Detect(const extDevice_t *dev) {
-    spiSetClkDivisor(dev, BMI160_SPI_DIVISOR);
+    spiSetClkDivisor(dev, spiCalculateDivider(BMI160_MAX_SPI_CLK_HZ));
     if (BMI160Detected) {
         return BMI_160_SPI;
     }
