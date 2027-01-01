@@ -914,7 +914,7 @@ void smithPredictorInit(gyroSensor_t *gyroSensor) {
     if (gyroConfig()->smithPredictorDelay > 1) {
         for (int axis = 0; axis < XYZ_AXIS_COUNT; axis++) {
             gyroSensor->smithPredictor[axis].enabled = gyroConfig()->smithPredictorEnabled;
-            gyroSensor->smithPredictor[axis].samples = gyroConfig()->smithPredictorDelay / (gyro.targetLooptime / 100.0f);
+            gyroSensor->smithPredictor[axis].samples = constrainf(gyroConfig()->smithPredictorDelay / (gyro.targetLooptime / 100.0f), 0, MAX_SMITH_SAMPLES);
             gyroSensor->smithPredictor[axis].idx = 0;
             gyroSensor->smithPredictor[axis].smithPredictorStrength = gyroConfig()->smithPredictorStrength / 100.0f;
             pt1FilterInit(&gyroSensor->smithPredictor[axis].smithPredictorFilter, pt1FilterGain(gyroConfig()->smithPredictorFilterHz, gyro.targetLooptime * 1e-6f));
