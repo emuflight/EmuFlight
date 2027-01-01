@@ -66,7 +66,7 @@
 #define REG_PRESS_TXD2 0xF7
 
 // 4x temperature averaging, 32x pressure averaging, forced mode
-#define REG_CTRL_MEAS_VAL_TAVG4X_PAVG32X_FORCED ((0x03 << 5) | (0x05 << 2) | 0x01)
+#define REG_CTRL_MEAS_VAL_TAVG4X_PAVG32X_FORCED ((0x03 << 5) | (0x06 << 2) | 0x01)
 
 // IIR coefficient setting 8x
 #define REG_IIR_CNT_VAL_8X 0x03
@@ -252,7 +252,17 @@ STATIC_UNIT_TESTED bool b2smpbGetUP(baroDev_t *baro)
     const float pl = (sqrtf(discriminant) - baroState.calib.bp) / (2 * baroState.calib.ap);
 
     // Calculate temperature compensated pressure
-    const float pressure = pl / (baroState.calib.at * tr * tr + baroState.calib.bt * tr + baroState.calib.ct + 1);
+    const float divisor = baroState.calib.at * tr * tr + baroState.calib.bt * tr + baroState.calib.ct + 1;
+    if (divisor == 0.0f) {
+        return true; // the sample stays invalid
+    }
+    const float pressure = pl / divisor;
+
+    // A corrupted frame gives a temperature or pressure far outside the sensor range, and a float that does not fit
+    // the integer result is undefined behaviour. The limits are wide: the sensor measures 30 to 110 kPa and -40 to 85 C.
+    if (!(pressure > 0.0f && pressure < 1.0e6f) || !(tr > -100.0f * 256 && tr < 200.0f * 256)) {
+        return true; // the sample stays invalid
+    }
 
     baroState.temperature = tr / 256;
     baroState.pressure = pressure;
@@ -313,7 +323,7 @@ bool baro2SMPB02BDetect(baroDev_t *baro)
 
     // temperature is part of the pressure frame
     baro->combined_read = true;
-    baro->up_delay = 35000; // measurement takes 33.7 ms with 4x / 32x averaging
+    baro->up_delay = 40000; // measurement takes 33.7 ms typical with 4x / 32x averaging; the rest is margin
     baro->start_up = b2smpbStartUP;
     baro->read_up = b2smpbReadUP;
     baro->get_up = b2smpbGetUP;

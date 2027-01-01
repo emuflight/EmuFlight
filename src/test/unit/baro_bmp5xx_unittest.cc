@@ -63,6 +63,7 @@ static uint8_t lastIirWrite = 0xFF;
 static unsigned lastReadStartLength = 0;
 static uint32_t requestedClock = 0;
 static int chipIdReads = 0;
+static bool spiNeedsActivation = true;     // the first SPI read after power up or reset returns invalid data
 static int chipIdReadsAtReset = 0;
 
 extern "C" {
@@ -85,6 +86,11 @@ bool busReadRegisterBuffer(const extDevice_t *dev, uint8_t reg, uint8_t *data, u
         return false;                       // no acknowledge from another address
     }
     chipIdReads++;
+    if (spi && spiNeedsActivation) {
+        spiNeedsActivation = false;
+        memset(data, 0x00, length);         // datasheet 4.1: the content of this first read is invalid
+        return true;
+    }
     // datasheet figure 10: the data follows the address byte, there is no dummy byte
     memset(data, 0xEE, length);
     data[0] = chipId;
@@ -97,6 +103,7 @@ bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
     case REG_CMD:
         resetWrites++;
         chipIdReadsAtReset = chipIdReads;
+        spiNeedsActivation = true;
         break;
     case REG_DSP_CONFIG:
         lastDspWrite = value;
@@ -165,6 +172,7 @@ static void setUp(void)
     lastReadStartLength = 0;
     requestedClock = 0;
     chipIdReads = chipIdReadsAtReset = 0;
+    spiNeedsActivation = true;
     sampleFrame = roomFrame;
     bmp5xxSampleValid = false;
     bmp5xx_up = bmp5xx_ut = 0;
