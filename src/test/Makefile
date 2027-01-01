@@ -64,6 +64,13 @@ adc_h7_unittest_DEFINES := \
 adc_internal_unittest_DEFINES := \
 		USE_ADC_INTERNAL
 
+baro_bmp5xx_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_bmp5xx.c
+
+baro_bmp5xx_unittest_DEFINES := \
+                USE_BARO_BMP580 \
+                USE_BARO_SPI_BMP580
+
 baro_lps22df_unittest_SRC := \
         $(USER_DIR)/drivers/barometer/barometer_lps22df.c
 

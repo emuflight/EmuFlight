@@ -41,6 +41,7 @@
 #include "drivers/barometer/barometer_bmp388.h"
 #include "drivers/barometer/barometer_2smpb_02b.h"
 #include "drivers/barometer/barometer_lps22df.h"
+#include "drivers/barometer/barometer_bmp5xx.h"
 #include "drivers/barometer/barometer_bmp280.h"
 #include "drivers/barometer/barometer_dps310.h"
 #include "drivers/barometer/barometer_qmp6988.h"
@@ -75,7 +76,7 @@ void pgResetFn_barometerConfig(barometerConfig_t *barometerConfig) {
     // 2. Determine default based on USE_BARO_xxx
     //   a. Precedence is in the order of popularity; BMP280, MS5611 then BMP085, then
     //   b. If SPI variant is specified, it is likely onboard, so take it.
-#if !(defined(DEFAULT_BARO_SPI_BMP280) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_SPI_MS5611) || defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP085) || defined(DEFAULT_BARO_SPI_LPS) || defined(DEFAULT_BARO_SPI_QMP6988) || defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_SPI_DPS310) || defined(DEFAULT_BARO_DPS310) || defined(DEFAULT_BARO_SPI_BMP388) || defined(DEFAULT_BARO_BMP388) || defined(DEFAULT_BARO_SPI_2SMBP_02B) || defined(DEFAULT_BARO_2SMBP_02B) || defined(DEFAULT_BARO_SPI_LPS22DF) || defined(DEFAULT_BARO_LPS22DF))
+#if !(defined(DEFAULT_BARO_SPI_BMP280) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_SPI_MS5611) || defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP085) || defined(DEFAULT_BARO_SPI_LPS) || defined(DEFAULT_BARO_SPI_QMP6988) || defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_SPI_DPS310) || defined(DEFAULT_BARO_DPS310) || defined(DEFAULT_BARO_SPI_BMP388) || defined(DEFAULT_BARO_BMP388) || defined(DEFAULT_BARO_SPI_2SMBP_02B) || defined(DEFAULT_BARO_2SMBP_02B) || defined(DEFAULT_BARO_SPI_LPS22DF) || defined(DEFAULT_BARO_LPS22DF) || defined(DEFAULT_BARO_SPI_BMP5XX) || defined(DEFAULT_BARO_BMP5XX))
 #if defined(USE_BARO_BMP280) || defined(USE_BARO_SPI_BMP280)
 #if defined(USE_BARO_SPI_BMP280)
 #define DEFAULT_BARO_SPI_BMP280
@@ -117,6 +118,12 @@ void pgResetFn_barometerConfig(barometerConfig_t *barometerConfig) {
 #define DEFAULT_BARO_SPI_LPS22DF
 #else
 #define DEFAULT_BARO_LPS22DF
+#endif
+#elif defined(USE_BARO_BMP580) || defined(USE_BARO_SPI_BMP580) || defined(USE_BARO_BMP581) || defined(USE_BARO_SPI_BMP581)
+#if defined(USE_BARO_SPI_BMP580) || defined(USE_BARO_SPI_BMP581)
+#define DEFAULT_BARO_SPI_BMP5XX
+#else
+#define DEFAULT_BARO_BMP5XX
 #endif
 #elif defined(USE_BARO_SPI_LPS)
 #define DEFAULT_BARO_SPI_LPS
@@ -166,13 +173,19 @@ void pgResetFn_barometerConfig(barometerConfig_t *barometerConfig) {
     barometerConfig->baro_spi_csn = IO_TAG(LPS22DF_CS_PIN);
     barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(I2CINVALID);
     barometerConfig->baro_i2c_address = 0;
+#elif defined(DEFAULT_BARO_SPI_BMP5XX)
+    barometerConfig->baro_bustype = BUS_TYPE_SPI;
+    barometerConfig->baro_spi_device = SPI_DEV_TO_CFG(spiDeviceByInstance(BMP5XX_SPI_INSTANCE));
+    barometerConfig->baro_spi_csn = IO_TAG(BMP5XX_CS_PIN);
+    barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(I2CINVALID);
+    barometerConfig->baro_i2c_address = 0;
 #elif defined(DEFAULT_BARO_SPI_LPS)
     barometerConfig->baro_bustype = BUS_TYPE_SPI;
     barometerConfig->baro_spi_device = SPI_DEV_TO_CFG(spiDeviceByInstance(LPS_SPI_INSTANCE));
     barometerConfig->baro_spi_csn = IO_TAG(LPS_CS_PIN);
     barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(I2CINVALID);
     barometerConfig->baro_i2c_address = 0;
-#elif defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_BMP085)||defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_DPS310) || defined(DEFAULT_BARO_BMP388) || defined(DEFAULT_BARO_2SMBP_02B) || defined(DEFAULT_BARO_LPS22DF)
+#elif defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_BMP085)||defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_DPS310) || defined(DEFAULT_BARO_BMP388) || defined(DEFAULT_BARO_2SMBP_02B) || defined(DEFAULT_BARO_LPS22DF) || defined(DEFAULT_BARO_BMP5XX)
     // All I2C devices shares a default config with address = 0 (per device default)
     barometerConfig->baro_bustype = BUS_TYPE_I2C;
     barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(BARO_I2C_INSTANCE);
@@ -202,7 +215,7 @@ static uint32_t baroPressureSum = 0;
 bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
     // Detect what pressure sensors are available. baro->update() is set to sensor-specific update function
     baroSensor_e baroHardware = baroHardwareToUse;
-#if !defined(USE_BARO_BMP085) && !defined(USE_BARO_MS5611) && !defined(USE_BARO_SPI_MS5611) && !defined(USE_BARO_BMP280) && !defined(USE_BARO_SPI_BMP280)&& !defined(USE_BARO_QMP6988) && !defined(USE_BARO_SPI_QMP6988) && !defined(USE_BARO_DPS310) && !defined(USE_BARO_SPI_DPS310) && !defined(USE_BARO_BMP388) && !defined(USE_BARO_SPI_BMP388) && !defined(USE_BARO_2SMBP_02B) && !defined(USE_BARO_SPI_2SMBP_02B) && !defined(USE_BARO_LPS22DF) && !defined(USE_BARO_SPI_LPS22DF)
+#if !defined(USE_BARO_BMP085) && !defined(USE_BARO_MS5611) && !defined(USE_BARO_SPI_MS5611) && !defined(USE_BARO_BMP280) && !defined(USE_BARO_SPI_BMP280)&& !defined(USE_BARO_QMP6988) && !defined(USE_BARO_SPI_QMP6988) && !defined(USE_BARO_DPS310) && !defined(USE_BARO_SPI_DPS310) && !defined(USE_BARO_BMP388) && !defined(USE_BARO_SPI_BMP388) && !defined(USE_BARO_2SMBP_02B) && !defined(USE_BARO_SPI_2SMBP_02B) && !defined(USE_BARO_LPS22DF) && !defined(USE_BARO_SPI_LPS22DF) && !defined(USE_BARO_BMP580) && !defined(USE_BARO_SPI_BMP580) && !defined(USE_BARO_BMP581) && !defined(USE_BARO_SPI_BMP581)
     UNUSED(dev);
 #endif
     switch (barometerConfig()->baro_bustype) {
@@ -305,6 +318,19 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
         if (lps22dfDetect(dev)) {
             baroHardware = BARO_LPS22DF;
             break;
+        }
+#endif
+        FALLTHROUGH;
+    case BARO_BMP580:
+    case BARO_BMP581:
+#if defined(USE_BARO_BMP580) || defined(USE_BARO_SPI_BMP580) || defined(USE_BARO_BMP581) || defined(USE_BARO_SPI_BMP581)
+        {
+            uint8_t detectedChip = 0;
+            if (bmp5xxDetect(dev, &detectedChip)) {
+                // BMP580 = 0x50, BMP581 = 0x51
+                baroHardware = (detectedChip == 0x51) ? BARO_BMP581 : BARO_BMP580;
+                break;
+            }
         }
 #endif
         FALLTHROUGH;
