@@ -56,6 +56,8 @@
 
 // AK8963, mag sensor address
 #define AK8963_MAG_I2C_ADDRESS          0x0C
+// Driver constant; no datasheet value checked.
+#define AK8963_MAX_SPI_CLK_HZ           10000000
 #define AK8963_DEVICE_ID                0x48
 
 // Registers
@@ -319,7 +321,7 @@ void ak8963BusInit(const extDevice_t *dev) {
         IOHi(dev->busType_u.spi.csnPin);                                                  // Disable
         IOInit(dev->busType_u.spi.csnPin, OWNER_COMPASS_CS, 0);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-        spiSetClkDivisor(dev, SPI_CLOCK_STANDARD);
+        spiSetClkDivisor(dev, spiCalculateDivider(AK8963_MAX_SPI_CLK_HZ));
         break;
 #endif
 #if defined(USE_MAG_AK8963) && (defined(USE_GYRO_SPI_MPU6500) || defined(USE_GYRO_SPI_MPU9250))

@@ -27,7 +27,13 @@ include $(ROOT)/make/system-id.mk
 
 alignsensor_unittest_SRC := \
 		$(USER_DIR)/sensors/boardalignment.c \
-		$(USER_DIR)/common/maths.c
+        $(USER_DIR)/common/maths.c \
+        $(USER_DIR)/pg/pg.c
+
+alignsensor_unittest_DEFINES := \
+        DEFAULT_ALIGN_BOARD_ROLL=180 \
+        DEFAULT_ALIGN_BOARD_PITCH=-45 \
+        DEFAULT_ALIGN_BOARD_YAW=315
 
 arming_prevention_unittest_SRC := \
 		$(USER_DIR)/fc/fc_core.c \
@@ -58,6 +64,12 @@ baro_bmp280_unittest_SRC := \
 baro_bmp280_unittest_DEFINES := \
                 USE_BARO_BMP280 \
                 USE_BARO_SPI_BMP280
+
+baro_update_unittest_SRC := \
+		$(USER_DIR)/sensors/barometer.c \
+		$(USER_DIR)/pg/pg.c \
+		$(USER_DIR)/common/explog_approx.c \
+		$(USER_DIR)/common/maths.c
 
 baro_ms5611_unittest_SRC := \
 		$(USER_DIR)/drivers/barometer/barometer_ms5611.c
@@ -854,6 +866,12 @@ endif
 io_serial_unittest_SRC := \
 		$(USER_DIR)/io/serial.c \
 		$(USER_DIR)/drivers/serial_pinconfig.c
+
+io_serial_unittest_DEFINES := \
+        USE_UART9 \
+        USE_UART10 \
+        USE_LPUART1 \
+        SERIAL_PORT_COUNT=11
 
 
 ledstrip_unittest_SRC := \

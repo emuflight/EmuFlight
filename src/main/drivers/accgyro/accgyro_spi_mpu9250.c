@@ -49,6 +49,9 @@
 #include "drivers/time.h"
 #include "drivers/system.h"
 
+// Datasheet: 20 MHz for reading sensor and interrupt registers, 1 MHz for all others.
+#define MPU9250_MAX_SPI_CLK_HZ 20000000
+
 
 static void mpu9250AccAndGyroInit(gyroDev_t *gyro);
 
@@ -96,7 +99,7 @@ void mpu9250SpiGyroInit(gyroDev_t *gyro) {
     mpuGyroInit(gyro);
     mpu9250AccAndGyroInit(gyro);
     spiResetErrorCounter(gyro->dev.bus->busType_u.spi.instance);
-    mpu9250SetClock(&gyro->dev, SPI_CLOCK_FAST); //high speed now that we don't need to write to the slow registers
+    mpu9250SetClock(&gyro->dev, spiCalculateDivider(MPU9250_MAX_SPI_CLK_HZ)); //high speed now that we don't need to write to the slow registers
     mpuGyroRead(gyro);
     if ((((int8_t)gyro->gyroADCRaw[1]) == -1 && ((int8_t)gyro->gyroADCRaw[0]) == -1) || spiGetErrorCounter(gyro->dev.bus->busType_u.spi.instance) != 0) {
         spiResetErrorCounter(gyro->dev.bus->busType_u.spi.instance);
@@ -142,7 +145,7 @@ static void mpu9250AccAndGyroInit(gyroDev_t *gyro) {
 #if defined(USE_MPU_DATA_READY_SIGNAL)
     mpu9250SpiWriteRegisterVerify(&gyro->dev, MPU_RA_INT_ENABLE, 0x01); //this resets register MPU_RA_PWR_MGMT_1 and won't read back correctly.
 #endif
-    mpu9250SetClock(&gyro->dev, SPI_CLOCK_FAST);
+    mpu9250SetClock(&gyro->dev, spiCalculateDivider(MPU9250_MAX_SPI_CLK_HZ));
     mpuSpi9250InitDone = true; //init done
 }
 
@@ -165,7 +168,7 @@ uint8_t mpu9250SpiDetect(const extDevice_t *dev) {
             return MPU_NONE;
         }
     } while (attemptsRemaining--);
-    mpu9250SetClock(dev, SPI_CLOCK_FAST);
+    mpu9250SetClock(dev, spiCalculateDivider(MPU9250_MAX_SPI_CLK_HZ));
     return MPU_9250_SPI;
 }
 
