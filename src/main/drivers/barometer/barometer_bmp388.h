@@ -22,4 +22,10 @@
 
 #pragma once
 
-bool bmp388Detect(baroDev_t *baro);
+#include "drivers/io_types.h"
+
+typedef struct bmp388Config_s {
+    ioTag_t eocTag;
+} bmp388Config_t;
+
+bool bmp388Detect(const bmp388Config_t *config, baroDev_t *baro);

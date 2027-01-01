@@ -24,6 +24,7 @@ extern "C" {
 #include "drivers/barometer/barometer.h"
 #include "drivers/barometer/barometer_bmp5xx.h"
 #include "drivers/bus.h"
+#include "drivers/exti.h"
 
 extern bool bmp5xxSampleValid;
 extern uint32_t bmp5xx_up;
@@ -39,6 +40,10 @@ static const uint8_t REG_TEMP_DATA = 0x1D;
 static const uint8_t REG_DSP_CONFIG = 0x30;
 static const uint8_t REG_DSP_IIR = 0x31;
 static const uint8_t REG_OSR_CONFIG = 0x36;
+static int extiConfigured = 0;
+static bool extiEnabled = false;
+static int lastIntConfigWrite = -1;
+static int lastIntSourceWrite = -1;
 static const uint8_t REG_ODR_CONFIG = 0x37;
 static const uint8_t REG_CMD = 0x7E;
 
@@ -75,6 +80,10 @@ void spiPreinitCsByIO(IO_t) {}
 void IOConfigGPIO(IO_t, ioConfig_t) {}
 void IOHi(IO_t) {}
 void IOInit(IO_t, resourceOwner_e, uint8_t) {}
+IO_t IOGetByTag(ioTag_t tag) { return tag ? (IO_t)(uintptr_t)tag : (IO_t)0; }
+void EXTIHandlerInit(extiCallbackRec_t *, extiHandlerCallback *) {}
+void EXTIConfig(IO_t, extiCallbackRec_t *, int, ioConfig_t, extiTrigger_t) { extiConfigured++; }
+void EXTIEnable(IO_t, bool enable) { extiEnabled = enable; }
 
 bool busReadRegisterBuffer(const extDevice_t *dev, uint8_t reg, uint8_t *data, uint8_t length)
 {
@@ -114,6 +123,12 @@ bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
     case REG_OSR_CONFIG:
         lastOsrWrite = value;
         break;
+    case 0x14:
+        lastIntConfigWrite = value;
+        break;
+    case 0x15:
+        lastIntSourceWrite = value;
+        break;
     case REG_ODR_CONFIG:
         lastOdrWrite = value;
         break;
@@ -145,6 +160,7 @@ bool busBusy(const extDevice_t*, bool *error)
 
 static baroDev_t baro = {};
 static busDevice_t bus = {};
+static bmp5xxConfig_t config = { 0 };
 
 static bool detectOn(busType_e type, uint8_t *addressAfter, uint8_t *chipAfter)
 {
@@ -153,7 +169,7 @@ static bool detectOn(busType_e type, uint8_t *addressAfter, uint8_t *chipAfter)
     bus.busType = type;
     baro.dev.bus = &bus;
     baro.dev.busType_u.i2c.address = 0;
-    const bool detected = bmp5xxDetect(&baro, chipAfter);
+    const bool detected = bmp5xxDetect(&config, &baro, chipAfter);
     if (addressAfter) {
         *addressAfter = baro.dev.busType_u.i2c.address;
     }
@@ -162,6 +178,10 @@ static bool detectOn(busType_e type, uint8_t *addressAfter, uint8_t *chipAfter)
 
 static void setUp(void)
 {
+    extiConfigured = 0;
+    extiEnabled = false;
+    lastIntConfigWrite = lastIntSourceWrite = -1;
+    config.eocTag = 0;
     chipId = 0x50;
     presentAddress = 0x47;
     idReadOk = startOk = true;
@@ -236,7 +256,7 @@ TEST(baroBmp5xxTest, TestDetectKeepsAnExplicitAddress)
     bus.busType = BUS_TYPE_I2C;
     baro.dev.bus = &bus;
     baro.dev.busType_u.i2c.address = 0x47;  // the user set the primary address but the chip is at 0x46
-    EXPECT_FALSE(bmp5xxDetect(&baro, NULL));
+    EXPECT_FALSE(bmp5xxDetect(&config, &baro, NULL));
     EXPECT_EQ(0x47, baro.dev.busType_u.i2c.address);
 }
 
@@ -376,4 +396,42 @@ TEST(baroBmp5xxTest, TestFailedReadStartReportsFailure)
     startOk = false;
     EXPECT_FALSE(baro.read_up(&baro));
     EXPECT_TRUE(baro.start_up(&baro));      // normal mode needs no start
+}
+
+TEST(baroBmp5xxTest, TestNoDataReadyPinLeavesTheInterruptOff)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(-1, lastIntConfigWrite);
+    EXPECT_EQ(-1, lastIntSourceWrite);
+}
+
+TEST(baroBmp5xxTest, TestDataReadyPinEnablesThePulsedActiveHighInterrupt)
+{
+    setUp();
+    config.eocTag = 5;
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(1, extiConfigured);
+    EXPECT_TRUE(extiEnabled);
+    EXPECT_EQ(0x0A, lastIntConfigWrite);    // datasheet INT_CONFIG: int_en (bit 3), int_pol high (bit 1), pulsed, push-pull
+    EXPECT_EQ(0x01, lastIntSourceWrite);    // INT_SOURCE: data ready
+}
+
+TEST(baroBmp5xxTest, TestAbsentChipDoesNotClaimTheDataReadyPin)
+{
+    setUp();
+    config.eocTag = 5;
+    chipId = 0x00;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(0, extiConfigured);
+}
+
+TEST(baroBmp5xxTest, TestFailedInterruptSetupFailsDetectionAndReleasesThePin)
+{
+    setUp();
+    config.eocTag = 5;
+    failWriteRegister = 0x15;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_FALSE(extiEnabled);
 }

@@ -34,7 +34,9 @@
 #include "drivers/bus_i2c.h"
 #include "drivers/bus_i2c_busdev.h"
 #include "drivers/bus_spi.h"
+#include "drivers/exti.h"
 #include "drivers/io.h"
+#include "drivers/nvic.h"
 #include "drivers/time.h"
 
 #include "barometer_bmp388.h"
@@ -52,6 +54,12 @@
 #define BMP388_OSR_REG                                  (0x1C)
 #define BMP388_DATA_0_REG                               (0x04)
 #define BMP388_CHIP_ID_REG                              (0x00)
+#define BMP388_INT_CTRL_REG                             (0x19)
+
+// INT_CTRL: data-ready interrupt, active high, push-pull, pulsed (not latched)
+#define BMP388_INT_LEVEL_BIT                            1
+#define BMP388_INT_DRDY_EN_BIT                          6
+#define BMP388_INT_CTRL_DRDY                            ((1 << BMP388_INT_DRDY_EN_BIT) | (1 << BMP388_INT_LEVEL_BIT))
 
 #define BMP388_DATA_FRAME_SIZE                          (6)  // 3 bytes pressure, 3 bytes temperature, LSB first
 
@@ -168,7 +176,35 @@ static bool bmp388BeginForcedMeasurement(const extDevice_t *dev)
     return busWriteRegisterStart(dev, BMP388_PWR_CTRL_REG, mode);
 }
 
-bool bmp388Detect(baroDev_t *baro)
+#ifdef USE_EXTI
+static extiCallbackRec_t bmp388_extiCallbackRec;
+
+static void bmp388_extiHandler(extiCallbackRec_t *cb)
+{
+    // pulsed interrupt: it clears itself, and a bus transfer is not allowed in interrupt context
+    UNUSED(cb);
+}
+#endif
+
+static void bmp388EnableDataReadyInterrupt(const bmp388Config_t *config, const extDevice_t *dev)
+{
+#ifdef USE_EXTI
+    const IO_t eocIO = config ? IOGetByTag(config->eocTag) : IO_NONE;
+    if (eocIO) {
+        IOInit(eocIO, OWNER_BARO_EXTI, 0);
+        IOConfigGPIO(eocIO, IOCFG_IN_FLOATING);
+        EXTIHandlerInit(&bmp388_extiCallbackRec, bmp388_extiHandler);
+        EXTIConfig(eocIO, &bmp388_extiCallbackRec, NVIC_PRIO_BARO_EXTI, IOCFG_IN_FLOATING, EXTI_TRIGGER_RISING);
+        EXTIEnable(eocIO, true);
+        busWriteRegister(dev, BMP388_INT_CTRL_REG, BMP388_INT_CTRL_DRDY);
+    }
+#else
+    UNUSED(config);
+    UNUSED(dev);
+#endif
+}
+
+bool bmp388Detect(const bmp388Config_t *config, baroDev_t *baro)
 {
     delay(20);
 
@@ -195,6 +231,8 @@ bool bmp388Detect(baroDev_t *baro)
         }
         return false;
     }
+
+    bmp388EnableDataReadyInterrupt(config, dev);
 
     // read calibration
     if (!bmp388ReadRegisterBuffer(dev, BMP388_TRIMMING_NVM_PAR_T1_LSB_REG, (uint8_t *)&bmp388_cal, sizeof(bmp388_calib_param_t))) {

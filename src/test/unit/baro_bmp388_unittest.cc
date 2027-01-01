@@ -24,6 +24,7 @@ extern "C" {
 #include "drivers/barometer/barometer.h"
 #include "drivers/barometer/barometer_bmp388.h"
 #include "drivers/bus.h"
+#include "drivers/exti.h"
 
 extern bool bmp388SampleValid;
 extern uint32_t bmp388_up;
@@ -69,6 +70,9 @@ static unsigned lastReadStartLength = 0;
 static uint8_t lastOsrWrite = 0xFF;
 static uint8_t lastPwrCtrlWrite = 0xFF;
 static uint32_t requestedClock = 0;
+static int extiConfigured = 0;
+static bool extiEnabled = false;
+static int lastIntCtrlWrite = -1;
 
 extern "C" {
 
@@ -79,6 +83,10 @@ void spiPreinitCsByIO(IO_t) {}
 void IOConfigGPIO(IO_t, ioConfig_t) {}
 void IOHi(IO_t) {}
 void IOInit(IO_t, resourceOwner_e, uint8_t) {}
+IO_t IOGetByTag(ioTag_t tag) { return tag ? (IO_t)(uintptr_t)tag : (IO_t)0; }
+void EXTIHandlerInit(extiCallbackRec_t *, extiHandlerCallback *) {}
+void EXTIConfig(IO_t, extiCallbackRec_t *, int, ioConfig_t, extiTrigger_t) { extiConfigured++; }
+void EXTIEnable(IO_t, bool enable) { extiEnabled = enable; }
 
 bool busReadRegisterBuffer(const extDevice_t *dev, uint8_t reg, uint8_t *data, uint8_t length)
 {
@@ -102,6 +110,9 @@ bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
     if (reg == BMP388_REG_OSR) {
         lastOsrWrite = value;
         return osrWriteOk;
+    }
+    if (reg == 0x19) {
+        lastIntCtrlWrite = value;
     }
     return true;
 }
@@ -139,6 +150,7 @@ bool busBusy(const extDevice_t*, bool *error)
 
 static baroDev_t baro = {};
 static busDevice_t bus = {};
+static bmp388Config_t config = { 0 };
 
 static bool detectOn(busType_e type, uint8_t *addressAfter)
 {
@@ -147,7 +159,7 @@ static bool detectOn(busType_e type, uint8_t *addressAfter)
     bus.busType = type;
     baro.dev.bus = &bus;
     baro.dev.busType_u.i2c.address = 0;
-    const bool detected = bmp388Detect(&baro);
+    const bool detected = bmp388Detect(&config, &baro);
     if (addressAfter) {
         *addressAfter = baro.dev.busType_u.i2c.address;
     }
@@ -164,6 +176,10 @@ static void setUp(void)
     lastReadStartLength = 0;
     lastOsrWrite = lastPwrCtrlWrite = 0xFF;
     requestedClock = 0;
+    extiConfigured = 0;
+    extiEnabled = false;
+    lastIntCtrlWrite = -1;
+    config.eocTag = 0;
     bmp388SampleValid = false;
     bmp388_up = bmp388_ut = 0;
 }
@@ -332,4 +348,32 @@ TEST(baroBmp388Test, TestFailedStartsReportFailure)
     startOk = false;
     EXPECT_FALSE(baro.start_up(&baro));
     EXPECT_FALSE(baro.read_up(&baro));
+}
+
+TEST(baroBmp388Test, TestNoDataReadyPinLeavesTheInterruptOff)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(-1, lastIntCtrlWrite);
+}
+
+TEST(baroBmp388Test, TestDataReadyPinEnablesThePulsedActiveHighInterrupt)
+{
+    setUp();
+    config.eocTag = 5;
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    EXPECT_EQ(1, extiConfigured);
+    EXPECT_TRUE(extiEnabled);
+    EXPECT_EQ(0x42, lastIntCtrlWrite);      // datasheet INT_CTRL: drdy_en (bit 6), int_level high (bit 1), no latch
+}
+
+TEST(baroBmp388Test, TestAbsentChipDoesNotClaimTheDataReadyPin)
+{
+    setUp();
+    config.eocTag = 5;
+    chipId = 0x00;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL));
+    EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(-1, lastIntCtrlWrite);
 }

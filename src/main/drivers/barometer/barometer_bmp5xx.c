@@ -34,7 +34,9 @@
 #include "drivers/bus_i2c.h"
 #include "drivers/bus_i2c_busdev.h"
 #include "drivers/bus_spi.h"
+#include "drivers/exti.h"
 #include "drivers/io.h"
+#include "drivers/nvic.h"
 #include "drivers/time.h"
 
 #include "barometer_bmp5xx.h"
@@ -54,6 +56,8 @@
 
 #define BMP5XX_REG_CHIP_ID          (0x01)
 #define BMP5XX_REG_TEMP_DATA_XLSB   (0x1D)
+#define BMP5XX_REG_INT_CONFIG       (0x14)
+#define BMP5XX_REG_INT_SOURCE       (0x15)
 #define BMP5XX_REG_DSP_CONFIG       (0x30)
 #define BMP5XX_REG_DSP_IIR          (0x31)
 #define BMP5XX_REG_OSR_CONFIG       (0x36)
@@ -64,6 +68,11 @@
 #define BMP5XX_SOFT_RESET_DELAY_MS  5       // datasheet t_soft_res: 2 ms
 
 #define BMP5XX_MODE_NORMAL          (0x01)  // continuous at the set ODR
+
+// INT_CONFIG: pulsed, active high, push-pull, enabled; INT_SOURCE: data ready
+#define BMP5XX_INT_POL_ACTIVE_HIGH  (0x01 << 1)
+#define BMP5XX_INT_EN               (0x01 << 3)
+#define BMP5XX_INT_SRC_DRDY         (0x01)
 #define BMP5XX_ODR_10_HZ            (0x17 << 2)
 
 // OSR_CONFIG: osr_t in bits 2:0, osr_p in bits 5:3
@@ -127,13 +136,19 @@ static void bmp5xxBusDeinit(const extDevice_t *dev)
 #endif
 }
 
-static bool bmp5xxConfigure(const extDevice_t *dev)
+static bool bmp5xxConfigure(const extDevice_t *dev, bool dataReadyInterrupt)
 {
     // Over I2C the sensor does not acknowledge the reset command (datasheet 7.36), so a failed write is expected. The
     // writes that follow show whether the sensor came back.
     busWriteRegister(dev, BMP5XX_REG_CMD, BMP5XX_CMD_SOFT_RESET);
     delay(BMP5XX_SOFT_RESET_DELAY_MS);
     bmp5xxActivateSpi(dev);
+
+    if (dataReadyInterrupt &&
+        !(busWriteRegister(dev, BMP5XX_REG_INT_CONFIG, BMP5XX_INT_POL_ACTIVE_HIGH | BMP5XX_INT_EN) &&
+          busWriteRegister(dev, BMP5XX_REG_INT_SOURCE, BMP5XX_INT_SRC_DRDY))) {
+        return false;
+    }
 
     return busWriteRegister(dev, BMP5XX_REG_DSP_CONFIG, BMP5XX_DSP_COMP_PRESS_TEMP | BMP5XX_DSP_SHDW_SEL_IIR_T | BMP5XX_DSP_SHDW_SEL_IIR_P) &&
            busWriteRegister(dev, BMP5XX_REG_DSP_IIR, BMP5XX_IIR_PRESS(BMP5XX_IIR_COEF_15) | BMP5XX_IIR_TEMP(BMP5XX_IIR_COEF_15)) &&
@@ -220,7 +235,17 @@ STATIC_UNIT_TESTED void bmp5xxCalculate(int32_t *pressure, int32_t *temperature)
     }
 }
 
-bool bmp5xxDetect(baroDev_t *baro, uint8_t *detectedChip)
+#ifdef USE_EXTI
+static extiCallbackRec_t bmp5xx_extiCallbackRec;
+
+static void bmp5xx_extiHandler(extiCallbackRec_t *cb)
+{
+    // pulsed interrupt: it clears itself, and a bus transfer is not allowed in interrupt context
+    UNUSED(cb);
+}
+#endif
+
+bool bmp5xxDetect(const bmp5xxConfig_t *config, baroDev_t *baro, uint8_t *detectedChip)
 {
     delay(20);
 
@@ -244,7 +269,28 @@ bool bmp5xxDetect(baroDev_t *baro, uint8_t *detectedChip)
         found = bmp5xxReadChipId(dev, &chipId);
     }
 
-    if (!found || !bmp5xxConfigure(dev)) {
+    IO_t eocIO = IO_NONE;
+#ifdef USE_EXTI
+    if (found && config) {
+        eocIO = IOGetByTag(config->eocTag);
+    }
+    if (eocIO) {
+        IOInit(eocIO, OWNER_BARO_EXTI, 0);
+        IOConfigGPIO(eocIO, IOCFG_IN_FLOATING);
+        EXTIHandlerInit(&bmp5xx_extiCallbackRec, bmp5xx_extiHandler);
+        EXTIConfig(eocIO, &bmp5xx_extiCallbackRec, NVIC_PRIO_BARO_EXTI, IOCFG_IN_FLOATING, EXTI_TRIGGER_RISING);
+        EXTIEnable(eocIO, true);
+    }
+#else
+    UNUSED(config);
+#endif
+
+    if (!found || !bmp5xxConfigure(dev, eocIO != IO_NONE)) {
+#ifdef USE_EXTI
+        if (eocIO) {
+            EXTIEnable(eocIO, false);
+        }
+#endif
         bmp5xxBusDeinit(dev);
         if (defaultAddressApplied) {
             dev->busType_u.i2c.address = 0;
