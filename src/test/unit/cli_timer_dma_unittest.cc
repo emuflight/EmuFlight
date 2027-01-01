@@ -292,6 +292,17 @@ static const dmaChannelSpec_t tim2Ch2Specs[] = { makeSpec(1, 6, 3) };
 
 #define ARRAY_SPEC(a, opt) (((opt) >= 0 && (opt) < (int)ARRAYLEN(a)) ? &(a)[(opt)] : NULL)
 
+static void clearCliInput()
+{
+    // The CLI input buffer survives cliEnter(). Discard any partial command without running it.
+    enum { CLEAR_LINE_LENGTH = 512 };
+    fakeRx = std::string(CLEAR_LINE_LENGTH, '\x7f');
+    fakeRxPos = 0;
+    testing::internal::CaptureStdout();
+    cliProcess();
+    testing::internal::GetCapturedStdout();
+}
+
 // Fixture: every test starts from default PGs, a fresh CLI session and the full fake board.
 class CliTimerDmaTest : public ::testing::Test {
 protected:
@@ -307,6 +318,7 @@ protected:
         testing::internal::CaptureStdout();
         cliEnter(&port);
         testing::internal::GetCapturedStdout();
+        clearCliInput();
     }
 
     // Run one CLI line. Returns "\r\n" + everything printed after the echoed input line, so
@@ -1221,12 +1233,7 @@ TEST_F(CliTimerDmaTest, HelpListsDmaPinFormsWhenTimerMgmtIsEnabled)
 // followed by the completion text.
 static std::string pressTab(const std::string &line, char key = '\t')
 {
-    // The CLI line buffer outlives a session; backspaces drain whatever an earlier call left.
-    fakeRx = std::string(512, '\x7f');
-    fakeRxPos = 0;
-    testing::internal::CaptureStdout();
-    cliProcess();
-    testing::internal::GetCapturedStdout();
+    clearCliInput();
     fakeRx = line + key;
     fakeRxPos = 0;
     testing::internal::CaptureStdout();
