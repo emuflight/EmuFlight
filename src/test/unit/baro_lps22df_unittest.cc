@@ -44,7 +44,12 @@ enum { FRAME_SIZE = 5 };
 static const uint8_t REG_WHO_AM_I = 0x0F;
 static const uint8_t REG_CTRL1 = 0x10;
 static const uint8_t REG_CTRL2 = 0x11;
-static const uint8_t REG_PRESSURE_OUT_XL = 0x28;
+static const uint8_t REG_STATUS = 0x27;
+static const uint8_t REG_TEMP_OUT_L = 0x2B;
+static uint8_t statusValue = 0x01;          // STATUS: pressure data available
+static unsigned readCount = 0;
+static uint8_t readRegs[4];
+static unsigned readLengths[4];
 
 // pressure 0x3F5400 = 4150272 LSB = 1013.25 hPa, temperature 0x09C4 = 2500 = 25.00 C, least significant byte first
 static const uint8_t roomFrame[FRAME_SIZE] = { 0x00, 0x54, 0x3F, 0xC4, 0x09 };
@@ -131,11 +136,24 @@ bool busWriteRegisterStart(const extDevice_t*, uint8_t reg, uint8_t value)
 bool busReadRegisterBufferStart(const extDevice_t*, uint8_t reg, uint8_t *data, uint8_t length)
 {
     lastReadStartLength = length;
-    if (!startOk || reg != REG_PRESSURE_OUT_XL) {
+    if (readCount < 4) {
+        readRegs[readCount] = reg;
+        readLengths[readCount] = length;
+    }
+    readCount++;
+    if (!startOk) {
         return false;
     }
-    memcpy(data, sampleFrame, length);
-    return true;
+    if (reg == REG_TEMP_OUT_L && length == 2) {
+        memcpy(data, sampleFrame + 3, 2);
+        return true;
+    }
+    if (reg == REG_STATUS && length == 4) {
+        data[0] = statusValue;
+        memcpy(data + 1, sampleFrame, 3);
+        return true;
+    }
+    return false;
 }
 
 bool busBusy(const extDevice_t*, bool *error)
@@ -176,6 +194,8 @@ static void setUp(void)
     lastCtrl1Write = lastStartWrite = lastCtrl2Write = 0xFF;
     ctrl2WriteCount = failCtrl2WriteNumber = 0;
     lastReadStartLength = 0;
+    statusValue = 0x01;
+    readCount = 0;
     requestedClock = 0;
     fakeMillis = 0;
     lps22dfSampleValid = false;
@@ -274,7 +294,7 @@ TEST(baroLps22dfTest, TestSampleGivesTheDatasheetValues)
     baro.calculate(&pressure, &temperature);
     EXPECT_EQ(101325, pressure);
     EXPECT_EQ(2500, temperature);
-    EXPECT_EQ((unsigned)FRAME_SIZE, lastReadStartLength);
+    EXPECT_EQ(2u, readCount);
 
     sampleFrame = datasheetFrame;
     readSample();
@@ -311,8 +331,10 @@ TEST(baroLps22dfTest, TestContinuousModeStartsNoMeasurement)
 {
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    const int writesBefore = ctrl2WriteCount;
     EXPECT_TRUE(baro.start_up(&baro));
-    EXPECT_EQ(0xFF, lastStartWrite);          // no one-shot trigger is written
+    EXPECT_EQ(0xFF, lastStartWrite);          // no one-shot trigger by an asynchronous write
+    EXPECT_EQ(writesBefore, ctrl2WriteCount); // and none by a synchronous write
 }
 
 TEST(baroLps22dfTest, TestDetectFailsWhenTheFilterConfigurationWriteFails)
@@ -349,6 +371,38 @@ TEST(baroLps22dfTest, TestBusErrorKeepsSampleInvalid)
     busyError = true;
     EXPECT_TRUE(baro.get_up(&baro));
     EXPECT_FALSE(lps22dfSampleValid);
+}
+
+TEST(baroLps22dfTest, TestPressureHighByteIsTheLastAddressRead)
+{
+    // datasheet: with block data update, PRESS_OUT_H (0x2A) must be the last address read
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    readSample();
+    ASSERT_EQ(2u, readCount);
+    EXPECT_EQ(REG_TEMP_OUT_L, readRegs[0]);
+    EXPECT_EQ(2u, readLengths[0]);
+    EXPECT_EQ(REG_STATUS, readRegs[1]);
+    EXPECT_EQ(REG_STATUS + readLengths[1] - 1u, 0x2Au);
+}
+
+TEST(baroLps22dfTest, TestAnOutputAlreadyReadIsNotTakenAgain)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    statusValue = 0x00;                       // STATUS.P_DA clear: no new pressure since the last read
+    readSample();
+    int32_t pressure = 555, temperature = 777;
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);                   // invalid sample, not a repeated one
+    statusValue = 0x02;                       // temperature data only: pressure still not new
+    readSample();
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);
+    statusValue = 0x03;
+    readSample();
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(101325, pressure);
 }
 
 TEST(baroLps22dfTest, TestBusyBusReportsNotReady)
