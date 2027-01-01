@@ -232,22 +232,27 @@ STATIC_UNIT_TESTED bool b2smpbGetUP(baroDev_t *baro)
     // Calculate compensated temperature
     int32_t dtp = getSigned24bitValue(&baroDataBuf[3]);
 
+    // A quadratic with no real solution or a zero leading coefficient gives no sample. The checks compare before the
+    // square root: the build allows finite-only maths, so a test for NaN afterwards can be removed by the compiler.
     float tmp = baroState.calib.ba * baroState.calib.ba;
-    const float tr = (-1 * baroState.calib.ba - sqrtf(tmp - 4 * baroState.calib.aa * (baroState.calib.ca - dtp))) / (2 * baroState.calib.aa);
+    float discriminant = tmp - 4 * baroState.calib.aa * (baroState.calib.ca - dtp);
+    if (baroState.calib.aa == 0.0f || discriminant < 0.0f) {
+        return true; // the sample stays invalid
+    }
+    const float tr = (-1 * baroState.calib.ba - sqrtf(discriminant)) / (2 * baroState.calib.aa);
 
     // Calculate raw pressure
     dtp = getSigned24bitValue(&baroDataBuf[0]);
 
     tmp = baroState.calib.bp * baroState.calib.bp;
-    const float pl = (sqrtf(tmp - 4 * baroState.calib.ap * (baroState.calib.cp - dtp)) - baroState.calib.bp) / (2 * baroState.calib.ap);
+    discriminant = tmp - 4 * baroState.calib.ap * (baroState.calib.cp - dtp);
+    if (baroState.calib.ap == 0.0f || discriminant < 0.0f) {
+        return true; // the sample stays invalid
+    }
+    const float pl = (sqrtf(discriminant) - baroState.calib.bp) / (2 * baroState.calib.ap);
 
     // Calculate temperature compensated pressure
     const float pressure = pl / (baroState.calib.at * tr * tr + baroState.calib.bt * tr + baroState.calib.ct + 1);
-
-    // a negative discriminant gives NaN: raw data no real sensor delivers
-    if (!isfinite(tr) || !isfinite(pressure)) {
-        return true; // the sample stays invalid
-    }
 
     baroState.temperature = tr / 256;
     baroState.pressure = pressure;
