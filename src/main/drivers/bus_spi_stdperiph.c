@@ -116,13 +116,15 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
         b = txData ? *(txData++) : 0xFF;
         while (SPI_I2S_GetFlagStatus(instance, SPI_I2S_FLAG_TXE) == RESET) {
             if ((spiTimeout--) == 0)
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
         }
         SPI_I2S_SendData(instance, b);
         spiTimeout = 1000;
         while (SPI_I2S_GetFlagStatus(instance, SPI_I2S_FLAG_RXNE) == RESET) {
             if ((spiTimeout--) == 0)
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
         }
         b = SPI_I2S_ReceiveData(instance);
         if (rxData)
