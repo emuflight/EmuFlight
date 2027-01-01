@@ -158,8 +158,11 @@ static void setDatasheetCalibration(void)
 // each a 20-bit value split as MSB, LSB, XLSB[7:4].
 static void setDatasheetFrame(void)
 {
-    testReadData[0] = 0x65; testReadData[1] = 0x5A; testReadData[2] = 0xC0;
-    testReadData[3] = 0x7E; testReadData[4] = 0xED; testReadData[5] = 0x00;
+    // the frame starts at CTRL_MEAS: the settings read back, config, reserved, then the data
+    memset(testReadData, 0, sizeof(testReadData));
+    testReadData[0] = BMP280_MODE & BMP280_CTRL_MEAS_SETTING_MASK;
+    testReadData[3] = 0x65; testReadData[4] = 0x5A; testReadData[5] = 0xC0;
+    testReadData[6] = 0x7E; testReadData[7] = 0xED; testReadData[8] = 0x00;
 }
 
 static bool testBusBusy = false;
@@ -193,6 +196,57 @@ TEST(baroBmp280Test, TestBmp280GetUpValidFrame)
     EXPECT_EQ(519888, bmp280_ut);
     EXPECT_EQ(100653, pressure);
     EXPECT_EQ(2508, temperature);
+}
+
+TEST(baroBmp280Test, TestSensorResetDuringTheMeasurementGivesAnInvalidSample)
+{
+    baroDev_t baro = {};
+    testBusBusy = false;
+    testBusError = false;
+    testReadResult = true;
+    setDatasheetCalibration();
+    setDatasheetFrame();
+    // a reset clears CTRL_MEAS and leaves the skipped value 0x80000 in both channels
+    testReadData[0] = 0x00;
+    testReadData[3] = 0x80; testReadData[4] = 0x00; testReadData[5] = 0x00;
+    testReadData[6] = 0x80; testReadData[7] = 0x00; testReadData[8] = 0x00;
+    EXPECT_TRUE(readAndGet(&baro));
+
+    int32_t pressure = 555, temperature = 777;
+    bmp280_calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);
+}
+
+TEST(baroBmp280Test, TestTheModeBitsDoNotDecideTheSampleValidity)
+{
+    baroDev_t baro = {};
+    testBusBusy = false;
+    testBusError = false;
+    testReadResult = true;
+    setDatasheetCalibration();
+    setDatasheetFrame();
+    testReadData[0] |= 0x01;                // a measurement still running reads back as forced mode
+    EXPECT_TRUE(readAndGet(&baro));
+
+    int32_t pressure = 0, temperature = 0;
+    bmp280_calculate(&pressure, &temperature);
+    EXPECT_EQ(100653, pressure);
+}
+
+TEST(baroBmp280Test, TestALegalMidScalePairIsStillAccepted)
+{
+    baroDev_t baro = {};
+    testBusBusy = false;
+    testBusError = false;
+    testReadResult = true;
+    setDatasheetCalibration();
+    setDatasheetFrame();
+    // raw 0x80000 in both channels is a real reading while the settings read back intact
+    testReadData[3] = 0x80; testReadData[4] = 0x00; testReadData[5] = 0x00;
+    testReadData[6] = 0x80; testReadData[7] = 0x00; testReadData[8] = 0x00;
+    EXPECT_TRUE(readAndGet(&baro));
+    EXPECT_EQ(0x80000, bmp280_up);
+    EXPECT_EQ(0x80000, bmp280_ut);
 }
 
 TEST(baroBmp280Test, TestBmp280FailedReadIsReportedAndKeepsLastRaw)

@@ -158,7 +158,7 @@ STATIC_UNIT_TESTED bool bmp280_read_up(baroDev_t *baro) {
         return false;
     }
     // read data from sensor
-    const bool started = busReadRegisterBufferStart(&baro->dev, BMP280_PRESSURE_MSB_REG, sensor_data, BMP280_DATA_FRAME_SIZE);
+    const bool started = busReadRegisterBufferStart(&baro->dev, BMP280_CTRL_MEAS_REG, sensor_data, BMP280_DATA_FRAME_SIZE);
     if (started) {
         bmp280SampleValid = false;
     }
@@ -173,8 +173,13 @@ STATIC_UNIT_TESTED bool bmp280_get_up(baroDev_t *baro) {
     if (error) {
         return true;
     }
-    bmp280_up = (int32_t)((((uint32_t)(sensor_data[0])) << 12) | (((uint32_t)(sensor_data[1])) << 4) | ((uint32_t)sensor_data[2] >> 4));
-    bmp280_ut = (int32_t)((((uint32_t)(sensor_data[3])) << 12) | (((uint32_t)(sensor_data[4])) << 4) | ((uint32_t)sensor_data[5] >> 4));
+    if ((sensor_data[0] & BMP280_CTRL_MEAS_SETTING_MASK) != (BMP280_MODE & BMP280_CTRL_MEAS_SETTING_MASK)) {
+        // the sensor reset after the forced-mode write: both channels read the skipped value 0x80000
+        return true;
+    }
+    const uint8_t *data = &sensor_data[BMP280_FRAME_DATA_OFFSET];
+    bmp280_up = (int32_t)((((uint32_t)(data[0])) << 12) | (((uint32_t)(data[1])) << 4) | ((uint32_t)data[2] >> 4));
+    bmp280_ut = (int32_t)((((uint32_t)(data[3])) << 12) | (((uint32_t)(data[4])) << 4) | ((uint32_t)data[5] >> 4));
     bmp280SampleValid = true;
     return true;
 }
