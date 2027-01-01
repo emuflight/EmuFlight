@@ -41,6 +41,7 @@ static const uint8_t REG_DSP_CONFIG = 0x30;
 static const uint8_t REG_DSP_IIR = 0x31;
 static const uint8_t REG_OSR_CONFIG = 0x36;
 static int extiConfigured = 0;
+static int ioInitCount = 0;
 static bool extiEnabled = false;
 static int lastIntConfigWrite = -1;
 static int lastIntSourceWrite = -1;
@@ -83,7 +84,7 @@ void spiSetClkDivisor(const extDevice_t*, uint16_t) {}
 void spiPreinitCsByIO(IO_t) {}
 void IOConfigGPIO(IO_t, ioConfig_t) {}
 void IOHi(IO_t) {}
-void IOInit(IO_t, resourceOwner_e, uint8_t) {}
+void IOInit(IO_t, resourceOwner_e, uint8_t) { ioInitCount++; }
 IO_t IOGetByTag(ioTag_t tag) { return tag ? (IO_t)(uintptr_t)tag : (IO_t)0; }
 void EXTIHandlerInit(extiCallbackRec_t *, extiHandlerCallback *) {}
 void EXTIConfig(IO_t, extiCallbackRec_t *, int, ioConfig_t, extiTrigger_t) { extiConfigured++; }
@@ -183,6 +184,7 @@ static bool detectOn(busType_e type, uint8_t *addressAfter, uint8_t *chipAfter)
 static void setUp(void)
 {
     extiConfigured = 0;
+    ioInitCount = 0;
     extiEnabled = false;
     lastIntConfigWrite = lastIntSourceWrite = -1;
     config.eocTag = 0;
@@ -408,6 +410,7 @@ TEST(baroBmp5xxTest, TestNoDataReadyPinStillEnablesTheStatusBit)
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
     EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
     EXPECT_EQ(-1, lastIntConfigWrite);      // the pin output stays off
     EXPECT_EQ(0x01, lastIntSourceWrite);
 }
@@ -430,6 +433,7 @@ TEST(baroBmp5xxTest, TestAbsentChipDoesNotClaimTheDataReadyPin)
     chipId = 0x00;
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
     EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
 }
 
 TEST(baroBmp5xxTest, TestFailedInterruptSetupFailsDetectionAndDoesNotClaimThePin)
@@ -439,6 +443,7 @@ TEST(baroBmp5xxTest, TestFailedInterruptSetupFailsDetectionAndDoesNotClaimThePin
     failWriteRegister = 0x15;
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
     EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
     EXPECT_FALSE(extiEnabled);
 }
 

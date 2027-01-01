@@ -234,7 +234,7 @@ TEST(baroBmp280Test, TestTheModeBitsDoNotDecideTheSampleValidity)
     EXPECT_TRUE(readAndGet(&baro));
     int32_t pressure = 0, temperature = 0;
     bmp280_calculate(&pressure, &temperature);
-    EXPECT_EQ(baselinePressure, pressure);  // the mode bits do not change the sample
+    EXPECT_TRUE(baselinePressure == pressure);  // the mode bits do not change the sample
 }
 
 TEST(baroBmp280Test, TestALegalMidScalePairIsStillAccepted)

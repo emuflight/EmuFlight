@@ -72,6 +72,7 @@ static uint8_t lastOsrWrite = 0xFF;
 static uint8_t lastPwrCtrlWrite = 0xFF;
 static uint32_t requestedClock = 0;
 static int extiConfigured = 0;
+static int ioInitCount = 0;
 static bool extiEnabled = false;
 static int lastIntCtrlWrite = -1;
 
@@ -83,7 +84,7 @@ void spiSetClkDivisor(const extDevice_t*, uint16_t) {}
 void spiPreinitCsByIO(IO_t) {}
 void IOConfigGPIO(IO_t, ioConfig_t) {}
 void IOHi(IO_t) {}
-void IOInit(IO_t, resourceOwner_e, uint8_t) {}
+void IOInit(IO_t, resourceOwner_e, uint8_t) { ioInitCount++; }
 IO_t IOGetByTag(ioTag_t tag) { return tag ? (IO_t)(uintptr_t)tag : (IO_t)0; }
 void EXTIHandlerInit(extiCallbackRec_t *, extiHandlerCallback *) {}
 void EXTIConfig(IO_t, extiCallbackRec_t *, int, ioConfig_t, extiTrigger_t) { extiConfigured++; }
@@ -179,6 +180,7 @@ static void setUp(void)
     lastOsrWrite = lastPwrCtrlWrite = 0xFF;
     requestedClock = 0;
     extiConfigured = 0;
+    ioInitCount = 0;
     extiEnabled = false;
     lastIntCtrlWrite = -1;
     config.eocTag = 0;
@@ -260,6 +262,7 @@ TEST(baroBmp388Test, TestFailedOversamplingWriteDoesNotClaimTheDataReadyPin)
     osrWriteOk = false;
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL));
     EXPECT_EQ(0, extiConfigured);           // the pin is claimed only after every failable step
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
     EXPECT_EQ(-1, lastIntCtrlWrite);
 }
 
@@ -272,6 +275,7 @@ TEST(baroBmp388Test, TestFailedDataReadyConfigurationFailsDetection)
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, &address));
     EXPECT_EQ(0, address);
     EXPECT_EQ(0, extiConfigured);           // a pin that cannot deliver data ready is not claimed
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
 }
 
 TEST(baroBmp388Test, TestNoSampleIsInvalidAfterDetect)
@@ -378,6 +382,7 @@ TEST(baroBmp388Test, TestNoDataReadyPinLeavesTheInterruptOff)
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
     EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
     EXPECT_EQ(-1, lastIntCtrlWrite);
 }
 
@@ -398,5 +403,6 @@ TEST(baroBmp388Test, TestAbsentChipDoesNotClaimTheDataReadyPin)
     chipId = 0x00;
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL));
     EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
     EXPECT_EQ(-1, lastIntCtrlWrite);
 }
