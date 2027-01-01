@@ -216,6 +216,7 @@ TEST(baroLps22dfTest, TestDetectWaitsForTheResetToComplete)
 TEST(baroLps22dfTest, TestResetSeenClearOnTheFirstPollPastTheDeadlineSucceeds)
 {
     setUp();
+    resetPollsUntilClear = LPS22DF_RESET_TIMEOUT_MAX_MS;
     // the bit is still set at the 10 ms poll and reads clear at 11 ms: a cleared bit is done, whatever the time
     EXPECT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
 }
