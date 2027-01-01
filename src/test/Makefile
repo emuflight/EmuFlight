@@ -64,6 +64,13 @@ adc_h7_unittest_DEFINES := \
 adc_internal_unittest_DEFINES := \
 		USE_ADC_INTERNAL
 
+baro_2smpb_02b_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_2smpb_02b.c
+
+baro_2smpb_02b_unittest_DEFINES := \
+                USE_BARO_2SMBP_02B \
+                USE_BARO_SPI_2SMBP_02B
+
 baro_bmp388_unittest_SRC := \
         $(USER_DIR)/drivers/barometer/barometer_bmp388.c
 
