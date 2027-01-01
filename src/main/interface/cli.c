@@ -3739,7 +3739,6 @@ static void cliStatus(char *cmdline) {
     cliPrintLinefeed();
 }
 
-#ifndef SKIP_TASK_STATISTICS
 // Stops input parsing only. The scheduler keeps running, so task and debug values keep updating.
 static void cliSleep(char *cmdline) {
     char *end;
@@ -3768,6 +3767,7 @@ static void cliDebug(char *cmdline) {
     cliPrintLinefeed();
 }
 
+#ifndef SKIP_TASK_STATISTICS
 static void cliTasks(char *cmdline) {
     UNUSED(cmdline);
     int maxLoadSum = 0;
