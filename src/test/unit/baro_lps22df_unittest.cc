@@ -36,7 +36,7 @@ extern int32_t lps22df_ut;
 
 static_assert(LPS22DF_RESET_TIMEOUT_MAX_MS == 10, "datasheet: the software reset completes within 10 ms");
 static_assert(LPS22DF_SPI_CLK_MAX_HZ == 10000000, "datasheet: SPI up to 10 MHz");
-static_assert(LPS22DF_CONVERSION_DELAY_US == 10000, "one-shot conversion wait with margin");
+static_assert(LPS22DF_CONVERSION_DELAY_US == 10000, "read period in continuous mode");
 
 // 3 bytes of pressure and 2 bytes of temperature
 enum { FRAME_SIZE = 5 };
@@ -67,6 +67,9 @@ static bool startOk = true;
 static bool busyResult = false;
 static bool busyError = false;
 static uint8_t lastCtrl1Write = 0xFF;
+static uint8_t lastCtrl2Write = 0xFF;
+static int ctrl2WriteCount = 0;
+static int failCtrl2WriteNumber = 0;       // 1-based write to CTRL_REG2 that fails; 0 for none
 static uint8_t lastStartWrite = 0xFF;
 static unsigned lastReadStartLength = 0;
 static uint32_t requestedClock = 0;
@@ -106,7 +109,9 @@ bool busReadRegisterBuffer(const extDevice_t*, uint8_t reg, uint8_t *data, uint8
 bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
 {
     if (reg == REG_CTRL2) {
-        return resetWriteOk;
+        lastCtrl2Write = value;
+        ctrl2WriteCount++;
+        return resetWriteOk && ctrl2WriteCount != failCtrl2WriteNumber;
     }
     if (reg == REG_CTRL1) {
         lastCtrl1Write = value;
@@ -168,7 +173,8 @@ static void setUp(void)
     resetPollsUntilClear = 1;
     ctrl2Reads = 0;
     sampleFrame = roomFrame;
-    lastCtrl1Write = lastStartWrite = 0xFF;
+    lastCtrl1Write = lastStartWrite = lastCtrl2Write = 0xFF;
+    ctrl2WriteCount = failCtrl2WriteNumber = 0;
     lastReadStartLength = 0;
     requestedClock = 0;
     fakeMillis = 0;
@@ -188,7 +194,8 @@ TEST(baroLps22dfTest, TestDetectAppliesTheDefaultAddressAndDeclaresCombinedRead)
     EXPECT_TRUE(detectOn(BUS_TYPE_I2C, &address));
     EXPECT_EQ(0x5D, address);
     EXPECT_TRUE(baro.combined_read);
-    EXPECT_EQ(0x02, lastCtrl1Write);          // one-shot, averaging 16
+    EXPECT_EQ(0x1F, lastCtrl1Write);          // continuous 10 Hz (ODR 3), averaging 512 (AVG 7)
+    EXPECT_EQ(0x38, lastCtrl2Write);          // low-pass filter ODR/9, block data update
 }
 
 TEST(baroLps22dfTest, TestDetectRejectsOtherIdsAndFailedReadsAndRestoresAddress)
@@ -300,12 +307,21 @@ TEST(baroLps22dfTest, TestPressureIsSignExtendedFromTwentyFourBits)
     EXPECT_EQ(-25600, pressure);
 }
 
-TEST(baroLps22dfTest, TestStartTriggersAOneShotWithBlockDataUpdate)
+TEST(baroLps22dfTest, TestContinuousModeStartsNoMeasurement)
 {
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
     EXPECT_TRUE(baro.start_up(&baro));
-    EXPECT_EQ(0x09, lastStartWrite);
+    EXPECT_EQ(0xFF, lastStartWrite);          // no one-shot trigger is written
+}
+
+TEST(baroLps22dfTest, TestDetectFailsWhenTheFilterConfigurationWriteFails)
+{
+    setUp();
+    failCtrl2WriteNumber = 2;                 // the first write is the reset, the second the filter setup
+    uint8_t address = 0x55;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, &address));
+    EXPECT_EQ(0, address);
 }
 
 TEST(baroLps22dfTest, TestSpiUsesTheDatasheetClock)
@@ -351,6 +367,5 @@ TEST(baroLps22dfTest, TestFailedStartsReportFailure)
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
     startOk = false;
-    EXPECT_FALSE(baro.start_up(&baro));
     EXPECT_FALSE(baro.read_up(&baro));
 }

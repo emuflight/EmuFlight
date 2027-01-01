@@ -30,6 +30,6 @@
 #define LPS22DF_STARTUP_DELAY_MS            20
 
 // a one-shot measurement with averaging 16 takes about 3.3 ms; the wait keeps a margin
-#define LPS22DF_CONVERSION_DELAY_US         10000
+#define LPS22DF_CONVERSION_DELAY_US         10000   // read period; the output updates every 100 ms
 
 bool lps22dfDetect(baroDev_t *baro);

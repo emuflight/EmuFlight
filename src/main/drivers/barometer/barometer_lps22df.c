@@ -46,15 +46,16 @@
 #define LPS22DF_CTRL_REG1                   0x10
 #define LPS22DF_CTRL_REG1_ODR_MASK          0x78
 #define LPS22DF_CTRL_REG1_ODR_SHIFT         3
-#define LPS22DF_CTRL_REG1_ODR_ONE_SHOT      0
+#define LPS22DF_CTRL_REG1_ODR_10HZ          3
 #define LPS22DF_CTRL_REG1_AVG_MASK          0x07
 #define LPS22DF_CTRL_REG1_AVG_SHIFT         0
-#define LPS22DF_CTRL_REG1_AVG_16            2
+#define LPS22DF_CTRL_REG1_AVG_512           7
 
 #define LPS22DF_CTRL_REG2                   0x11
+#define LPS22DF_CTRL_REG2_LFPF_CFG          0x20    // low-pass bandwidth ODR/9
+#define LPS22DF_CTRL_REG2_EN_LPFP           0x10
 #define LPS22DF_CTRL_REG2_BDU               0x08
 #define LPS22DF_CTRL_REG2_SWRESET           0x04
-#define LPS22DF_CTRL_REG2_ONESHOT           0x01
 
 #define LPS22DF_PRESSURE_OUT_XL             0x28
 #define LPS22DF_TEMP_OUT_H                  0x2C
@@ -119,10 +120,15 @@ static bool lps22dfConfigure(const extDevice_t *dev)
         }
     } while (ctrl2 & LPS22DF_CTRL_REG2_SWRESET);
 
-    // One-shot mode (ODR 0) with averaging 16
+    // pressure low-pass filter on, block data update so the bytes of a sample belong together
+    if (!busWriteRegister(dev, LPS22DF_CTRL_REG2, LPS22DF_CTRL_REG2_EN_LPFP | LPS22DF_CTRL_REG2_LFPF_CFG | LPS22DF_CTRL_REG2_BDU)) {
+        return false;
+    }
+
+    // continuous mode at 10 Hz with averaging 512 (datasheet table 19 lists this pair)
     return busWriteRegister(dev, LPS22DF_CTRL_REG1,
-                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_ODR_ONE_SHOT, LPS22DF_CTRL_REG1_ODR_MASK, LPS22DF_CTRL_REG1_ODR_SHIFT) |
-                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_AVG_16, LPS22DF_CTRL_REG1_AVG_MASK, LPS22DF_CTRL_REG1_AVG_SHIFT));
+                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_ODR_10HZ, LPS22DF_CTRL_REG1_ODR_MASK, LPS22DF_CTRL_REG1_ODR_SHIFT) |
+                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_AVG_512, LPS22DF_CTRL_REG1_AVG_MASK, LPS22DF_CTRL_REG1_AVG_SHIFT));
 }
 
 static bool lps22dfDummy(baroDev_t *baro)
@@ -134,8 +140,9 @@ static bool lps22dfDummy(baroDev_t *baro)
 
 static bool lps22dfStartUP(baroDev_t *baro)
 {
-    // one-shot with block data update, so the LSB and MSB of a sample belong together
-    return busWriteRegisterStart(&baro->dev, LPS22DF_CTRL_REG2, LPS22DF_CTRL_REG2_ONESHOT | LPS22DF_CTRL_REG2_BDU);
+    UNUSED(baro);
+    // continuous mode measures on its own: nothing to start
+    return true;
 }
 
 STATIC_UNIT_TESTED bool lps22dfReadUP(baroDev_t *baro)
@@ -227,7 +234,7 @@ bool lps22dfDetect(baroDev_t *baro)
     baro->start_up = lps22dfStartUP;
     baro->get_up = lps22dfGetUP;
     baro->read_up = lps22dfReadUP;
-    baro->up_delay = LPS22DF_CONVERSION_DELAY_US; // one-shot with averaging 16 takes about 3.3 ms (datasheet ODR max 300 Hz)
+    baro->up_delay = LPS22DF_CONVERSION_DELAY_US;
     baro->calculate = lps22dfCalculate;
 
     return true;
