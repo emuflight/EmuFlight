@@ -186,22 +186,25 @@ static void bmp388_extiHandler(extiCallbackRec_t *cb)
 }
 #endif
 
-static void bmp388EnableDataReadyInterrupt(const bmp388Config_t *config, const extDevice_t *dev)
+static bool bmp388EnableDataReadyInterrupt(const bmp388Config_t *config, const extDevice_t *dev)
 {
 #ifdef USE_EXTI
     const IO_t eocIO = config ? IOGetByTag(config->eocTag) : IO_NONE;
     if (eocIO) {
+        if (!busWriteRegister(dev, BMP388_INT_CTRL_REG, BMP388_INT_CTRL_DRDY)) {
+            return false;
+        }
         IOInit(eocIO, OWNER_BARO_EXTI, 0);
         IOConfigGPIO(eocIO, IOCFG_IN_FLOATING);
         EXTIHandlerInit(&bmp388_extiCallbackRec, bmp388_extiHandler);
         EXTIConfig(eocIO, &bmp388_extiCallbackRec, NVIC_PRIO_BARO_EXTI, IOCFG_IN_FLOATING, EXTI_TRIGGER_RISING);
         EXTIEnable(eocIO, true);
-        busWriteRegister(dev, BMP388_INT_CTRL_REG, BMP388_INT_CTRL_DRDY);
     }
 #else
     UNUSED(config);
     UNUSED(dev);
 #endif
+    return true;
 }
 
 bool bmp388Detect(const bmp388Config_t *config, baroDev_t *baro)
@@ -253,7 +256,13 @@ bool bmp388Detect(const bmp388Config_t *config, baroDev_t *baro)
     }
 
     // the pin is claimed only after every step that can fail
-    bmp388EnableDataReadyInterrupt(config, dev);
+    if (!bmp388EnableDataReadyInterrupt(config, dev)) {
+        bmp388BusDeinit(dev);
+        if (defaultAddressApplied) {
+            dev->busType_u.i2c.address = 0;
+        }
+        return false;
+    }
 
     bmp388BeginForcedMeasurement(dev);
 

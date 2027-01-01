@@ -432,12 +432,13 @@ TEST(baroBmp5xxTest, TestAbsentChipDoesNotClaimTheDataReadyPin)
     EXPECT_EQ(0, extiConfigured);
 }
 
-TEST(baroBmp5xxTest, TestFailedInterruptSetupFailsDetectionAndReleasesThePin)
+TEST(baroBmp5xxTest, TestFailedInterruptSetupFailsDetectionAndDoesNotClaimThePin)
 {
     setUp();
     config.eocTag = 5;
     failWriteRegister = 0x15;
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(0, extiConfigured);
     EXPECT_FALSE(extiEnabled);
 }
 

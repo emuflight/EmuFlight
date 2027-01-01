@@ -284,6 +284,20 @@ bool bmp5xxDetect(const bmp5xxConfig_t *config, baroDev_t *baro, uint8_t *detect
     if (found && config) {
         eocIO = IOGetByTag(config->eocTag);
     }
+#else
+    UNUSED(config);
+#endif
+
+    if (!found || !bmp5xxConfigure(dev, eocIO != IO_NONE)) {
+        bmp5xxBusDeinit(dev);
+        if (defaultAddressApplied) {
+            dev->busType_u.i2c.address = 0;
+        }
+        return false;
+    }
+
+#ifdef USE_EXTI
+    // the pin is claimed only after every step that can fail
     if (eocIO) {
         IOInit(eocIO, OWNER_BARO_EXTI, 0);
         IOConfigGPIO(eocIO, IOCFG_IN_FLOATING);
@@ -291,22 +305,7 @@ bool bmp5xxDetect(const bmp5xxConfig_t *config, baroDev_t *baro, uint8_t *detect
         EXTIConfig(eocIO, &bmp5xx_extiCallbackRec, NVIC_PRIO_BARO_EXTI, IOCFG_IN_FLOATING, EXTI_TRIGGER_RISING);
         EXTIEnable(eocIO, true);
     }
-#else
-    UNUSED(config);
 #endif
-
-    if (!found || !bmp5xxConfigure(dev, eocIO != IO_NONE)) {
-#ifdef USE_EXTI
-        if (eocIO) {
-            EXTIEnable(eocIO, false);
-        }
-#endif
-        bmp5xxBusDeinit(dev);
-        if (defaultAddressApplied) {
-            dev->busType_u.i2c.address = 0;
-        }
-        return false;
-    }
 
     // temperature is part of the pressure frame
     baro->combined_read = true;

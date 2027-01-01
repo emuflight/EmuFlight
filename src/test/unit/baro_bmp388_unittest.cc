@@ -63,6 +63,7 @@ static uint8_t chipId = 0x50;
 static bool calibrationReadOk = true;
 static bool startOk = true;
 static bool osrWriteOk = true;
+static bool intCtrlWriteOk = true;
 static bool busyResult = false;
 static bool busyError = false;
 static int readStartCalls = 0;
@@ -113,6 +114,7 @@ bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
     }
     if (reg == 0x19) {
         lastIntCtrlWrite = value;
+        return intCtrlWriteOk;
     }
     return true;
 }
@@ -168,7 +170,7 @@ static bool detectOn(busType_e type, uint8_t *addressAfter)
 
 static void setUp(void)
 {
-    idReadOk = calibrationReadOk = startOk = osrWriteOk = true;
+    idReadOk = calibrationReadOk = startOk = osrWriteOk = intCtrlWriteOk = true;
     busyResult = busyError = false;
     chipId = 0x50;
     sampleFrame = warmFrame;
@@ -259,6 +261,17 @@ TEST(baroBmp388Test, TestFailedOversamplingWriteDoesNotClaimTheDataReadyPin)
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL));
     EXPECT_EQ(0, extiConfigured);           // the pin is claimed only after every failable step
     EXPECT_EQ(-1, lastIntCtrlWrite);
+}
+
+TEST(baroBmp388Test, TestFailedDataReadyConfigurationFailsDetection)
+{
+    uint8_t address = 0xFF;
+    setUp();
+    config.eocTag = 5;
+    intCtrlWriteOk = false;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, &address));
+    EXPECT_EQ(0, address);
+    EXPECT_EQ(0, extiConfigured);           // a pin that cannot deliver data ready is not claimed
 }
 
 TEST(baroBmp388Test, TestNoSampleIsInvalidAfterDetect)
