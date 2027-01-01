@@ -99,6 +99,16 @@ const serialPortIdentifier_e serialPortIdentifiers[SERIAL_PORT_COUNT] = {
 #ifdef USE_SOFTSERIAL2
     SERIAL_PORT_SOFTSERIAL2,
 #endif
+// Appended after the older entries: a stored config is indexed by slot, so earlier slots keep their ports.
+#ifdef USE_UART9
+    SERIAL_PORT_UART9,
+#endif
+#ifdef USE_UART10
+    SERIAL_PORT_USART10,
+#endif
+#ifdef USE_LPUART1
+    SERIAL_PORT_LPUART1,
+#endif
 };
 
 static uint8_t serialPortCount;
@@ -346,6 +356,15 @@ serialPort_t *openSerialPort(
 #ifdef USE_UART8
     case SERIAL_PORT_USART8:
 #endif
+#ifdef USE_UART9
+    case SERIAL_PORT_UART9:
+#endif
+#ifdef USE_UART10
+    case SERIAL_PORT_USART10:
+#endif
+#ifdef USE_LPUART1
+    case SERIAL_PORT_LPUART1:
+#endif
 #if defined(SIMULATOR_BUILD)
         // emulate serial ports over TCP
         serialPort = serTcpOpen(SERIAL_PORT_IDENTIFIER_TO_UARTDEV(identifier), rxCallback, rxCallbackData, baudRate, mode, options);
@@ -393,6 +412,10 @@ void serialInit(bool softserialEnabled, serialPortIdentifier_e serialPortToDisab
     UNUSED(softserialEnabled);
 #endif
     serialPortCount = SERIAL_PORT_COUNT;
+    // A stored config from older firmware can hold identifier 0 where the table now names UART9, UART10 or LPUART1.
+    for (int index = 0; index < SERIAL_PORT_COUNT; index++) {
+        serialConfigMutable()->portConfigs[index].identifier = serialPortIdentifiers[index];
+    }
     memset(&serialPortUsageList, 0, sizeof(serialPortUsageList));
     for (int index = 0; index < SERIAL_PORT_COUNT; index++) {
         serialPortUsageList[index].identifier = serialPortIdentifiers[index];
@@ -403,7 +426,8 @@ void serialInit(bool softserialEnabled, serialPortIdentifier_e serialPortToDisab
             }
         }
 #if !defined(SIMULATOR_BUILD)
-        else if (serialPortUsageList[index].identifier <= SERIAL_PORT_USART8) {
+        else if (serialPortUsageList[index].identifier <= SERIAL_PORT_USART_MAX
+                 || serialPortUsageList[index].identifier == SERIAL_PORT_LPUART1) {
             int resourceIndex = SERIAL_PORT_IDENTIFIER_TO_INDEX(serialPortUsageList[index].identifier);
             if (!(serialPinConfig()->ioTagTx[resourceIndex] || serialPinConfig()->ioTagRx[resourceIndex])) {
                 serialPortUsageList[index].identifier = SERIAL_PORT_NONE;
