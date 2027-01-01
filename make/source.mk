@@ -255,6 +255,7 @@ SPEED_OPTIMISED_SRC := $(SPEED_OPTIMISED_SRC) \
 SIZE_OPTIMISED_SRC := $(SIZE_OPTIMISED_SRC) \
             drivers/barometer/barometer_bmp085.c \
             drivers/barometer/barometer_bmp280.c \
+            drivers/barometer/barometer_bmp388.c \
             drivers/barometer/barometer_dps310.c \
             drivers/barometer/barometer_fake.c \
             drivers/barometer/barometer_ms5611.c \
