@@ -163,6 +163,12 @@
 #define MAX7456ADD_OSDBL        0x6c
 #define MAX7456ADD_STAT         0xA0
 
+// OSDM power-on value (datasheet): bits 5:3 and 2:0 both 011b, bits 7:6 do not care.
+#define MAX7456_OSDM_RESET_VALUE 0x1b
+#define MAX7456_OSDM_MASK        0x3f
+// Registers answer 50 ms (typ) after power-up or hardware reset.
+#define MAX7456_PRESENCE_TIMEOUT_MS 100
+
 #define NVM_RAM_SIZE            54
 #define WRITE_NVR               0xA0
 
@@ -238,6 +244,21 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
     delayMicroseconds(10);
 #endif
     return spiTransferByte(dev->bus->busType_u.spi.instance, data);
+}
+
+// An absent chip leaves the bus idle or floating and never returns the OSDM power-on value.
+static bool max7456ChipAnswers(void) {
+    const uint32_t deadline = millis() + MAX7456_PRESENCE_TIMEOUT_MS;
+    do {
+        IOLo(dev->busType_u.spi.csnPin);
+        const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
+        IOHi(dev->busType_u.spi.csnPin);
+        if ((osdm & MAX7456_OSDM_MASK) == MAX7456_OSDM_RESET_VALUE) {
+            return true;
+        }
+        delay(1);
+    } while ((int32_t)(millis() - deadline) < 0);
+    return false;
 }
 
 #ifdef MAX7456_DMA_CHANNEL_TX
@@ -406,8 +427,13 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     // Divisors follow the live core clock, so an overclocked MCU stays inside the device limit.
     max7456SpiClock = spiCalculateDivider(MAX7456_MAX_SPI_CLK_HZ);
     max7456RestoreClock = spiCalculateDivider(MAX7456_RESTORE_SPI_CLK_HZ);
-    // Detect device type by writing and reading CA[8] bit at CMAL[6].
     spiSetDivisor(dev->bus->busType_u.spi.instance, spiCalculateDivider(MAX7456_INIT_MAX_SPI_CLK_HZ));
+    if (!max7456ChipAnswers()) {
+        IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_IPU);
+        IORelease(dev->busType_u.spi.csnPin);
+        return false;
+    }
+    // Detect device type by writing and reading CA[8] bit at CMAL[6].
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
     if (max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff) & (1 << 6)) {
         max7456DeviceType = MAX7456_DEVICE_TYPE_AT;
