@@ -478,8 +478,6 @@ void spiLinkSegments(const extDevice_t *dev, busSegment_t *firstSegment, busSegm
 void spiSequence(const extDevice_t *dev, busSegment_t *segments) {
     busDevice_t *bus = dev->bus;
 
-    ((extDevice_t *)dev)->transferFailed = false;   // only a timeout of the newest sequence counts; dev is never const storage
-
     ATOMIC_BLOCK(NVIC_PRIO_MAX) {
         if (spiIsBusy(dev)) {
             busSegment_t *endSegment;

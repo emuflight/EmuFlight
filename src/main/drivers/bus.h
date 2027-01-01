@@ -99,7 +99,7 @@ typedef struct busDevice_s {
 // are accessed via the bus back-pointer (dev->bus->busType / bus->busType_u.spi.instance).
 typedef struct extDevice_s {
     busDevice_t *bus;
-    // a transfer of this device timed out; busBusy() reports it once, a new sequence clears it
+    // a transfer of this device timed out; busBusy() reports it once; later sequences keep it until then
     volatile bool transferFailed;
     union {
         struct extSpi_s {

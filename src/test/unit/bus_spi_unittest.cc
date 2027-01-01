@@ -709,7 +709,7 @@ TEST(BusSpiUnittest, APollWithoutAnErrorPointerKeepsTheTimeout)
     EXPECT_TRUE(error);
 }
 
-TEST(BusSpiUnittest, ANewSequenceClearsTheOwnStaleTimeoutOnly)
+TEST(BusSpiUnittest, ANewSequenceKeepsAnUnreportedTimeout)
 {
     resetSpiTestState();
     busDevice_t *bus = spiBusByDevice(SPIDEV_1);
@@ -729,6 +729,6 @@ TEST(BusSpiUnittest, ANewSequenceClearsTheOwnStaleTimeoutOnly)
     dev.transferFailed = true;
     other.transferFailed = true;
     spiSequence(&dev, &segments[0]);
-    EXPECT_FALSE(dev.transferFailed);
+    EXPECT_TRUE(dev.transferFailed);    // a later read must not erase the timeout of an earlier write
     EXPECT_TRUE(other.transferFailed);
 }
