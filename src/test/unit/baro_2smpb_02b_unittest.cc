@@ -34,6 +34,7 @@ bool b2smpbGetUP(baroDev_t *baro);
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
 
+static_assert(B2SMPB_PRESSURE_MIN_PA == 0.0f, "a pressure of 0 Pa marks an invalid sample");
 static_assert(B2SMPB_PRESSURE_MAX_PA == 1.0e6f, "wide guard above the 110 kPa sensor range");
 static_assert(B2SMPB_TEMPERATURE_MIN_C == -100, "wide guard below the -40 C sensor range");
 static_assert(B2SMPB_TEMPERATURE_MAX_C == 200, "wide guard above the 85 C sensor range");
@@ -484,9 +485,13 @@ TEST(baro2smpb02bTest, TestPressureLowerLimitAcceptsInsideAndRejectsOutside)
     static const uint8_t pressureOutside[3] = { 0x7F, 0xFC, 0x18 };
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    static const uint8_t pressureAtLimit[3] = { 0x80, 0x00, 0x00 };
     readFrame(pressureInside, roomTemperatureBytes);
     EXPECT_TRUE(b2smpbSampleValid);
     readFrame(pressureOutside, roomTemperatureBytes);
+    expectInvalidSample();
+    // the limit itself is exclusive
+    readFrame(pressureAtLimit, roomTemperatureBytes);
     expectInvalidSample();
 }
 
