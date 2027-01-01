@@ -75,8 +75,9 @@
 #define BMP5XX_DSP_SHDW_SEL_IIR_T   (0x01 << 3)  // filtered temperature in the data registers
 #define BMP5XX_DSP_SHDW_SEL_IIR_P   (0x01 << 5)  // filtered pressure in the data registers
 #define BMP5XX_IIR_COEF_15          (0x04)
-#define BMP5XX_IIR_PRESS(x)         ((x) & 0x07)
-#define BMP5XX_IIR_TEMP(x)          (((x) & 0x07) << 3)
+// DSP_IIR: set_iir_t in bits 2:0, set_iir_p in bits 5:3
+#define BMP5XX_IIR_TEMP(x)          ((x) & 0x07)
+#define BMP5XX_IIR_PRESS(x)         (((x) & 0x07) << 3)
 
 // Pressure 128x with temperature 4x is valid up to 10 Hz in normal mode (datasheet table 7). A faster ODR makes
 // the sensor fall back to 2x oversampling for both.
