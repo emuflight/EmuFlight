@@ -303,7 +303,10 @@ TEST(GpsRescueSensorTest, AccMagnitudeIsTheWholeVectorInG)
     EXPECT_NEAR(1.7320508f, rescueState.sensor.accMagnitude, 1e-4f);
 
     // Leave no state for later tests: this call clears the new-data flag, the sensor fields return to zero.
+    nowUs += SECOND_US;
+    testRescueSetMicros(nowUs);
     updateGPSRescueState();
+    acc.dev.acc_1G = 0;
     rescueState.sensor.accMagnitude = 0;
     rescueState.sensor.accMagnitudeAvg = 0;
     rescueState.sensor.zVelocity = 0;
