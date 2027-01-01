@@ -101,4 +101,5 @@ const char * const ownerNames[OWNER_TOTAL_COUNT] = {
     "RX_SPI_EXTI",
     "RX_SPI_ELRS_RESET",
     "RX_SPI_ELRS_BUSY",
+    "DSHOT_BITBANG",
 };
