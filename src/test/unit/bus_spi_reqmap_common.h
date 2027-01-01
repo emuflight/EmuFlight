@@ -89,6 +89,7 @@ void IOHi(IO_t io) { UNUSED(io); }
 void IOLo(IO_t io) { UNUSED(io); }
 #if defined(STM32H7)
 void SCB_InvalidateDCache_by_Addr(uint32_t *addr, int32_t dsize) { UNUSED(addr); UNUSED(dsize); }
+uint32_t spiKernelClockHz(void) { return 100000000; }
 #endif
 
 }
