@@ -251,6 +251,7 @@ TEST(baroBmp5xxTest, TestDetectConfiguresAValidOversamplingAndRate)
     // datasheet table 7: pressure 128x with temperature 4x allows at most 10 Hz (ODR code 0x17) in normal mode
     EXPECT_EQ(0x17, (lastOdrWrite >> 2) & 0x1F);
     EXPECT_EQ(0x01, lastOdrWrite & 0x03);   // normal mode
+    EXPECT_EQ(65000u, baro.up_delay);       // at most one repeated result per 100 ms output period
 }
 
 TEST(baroBmp5xxTest, TestDetectFailsWhenAConfigurationWriteFails)

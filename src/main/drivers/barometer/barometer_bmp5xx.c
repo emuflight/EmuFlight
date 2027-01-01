@@ -81,6 +81,7 @@
 
 // Pressure 128x with temperature 4x is valid up to 10 Hz in normal mode (datasheet table 7). A faster ODR makes
 // the sensor fall back to 2x oversampling for both.
+#define BMP5XX_READ_DELAY_US        65000   // longest delay up_delay (16 bit) holds; the 10 Hz output period is 100 ms
 #define BMP5XX_DATA_FRAME_SIZE      6       // 3 bytes temperature, 3 bytes pressure, least significant byte first
 
 // uncompensated values are already compensated by the sensor: temperature raw / 65536 degC, pressure raw / 64 Pa
@@ -260,7 +261,7 @@ bool bmp5xxDetect(baroDev_t *baro, uint8_t *detectedChip)
     baro->start_up = bmp5xxStartUP;
     baro->get_up = bmp5xxGetUP;
     baro->read_up = bmp5xxReadUP;
-    baro->up_delay = 15000;   // the data registers hold the last result of the continuous measurement
+    baro->up_delay = BMP5XX_READ_DELAY_US;   // the output updates every 100 ms: a short delay repeats a result in the median filter
     baro->calculate = bmp5xxCalculate;
 
     if (detectedChip) {
