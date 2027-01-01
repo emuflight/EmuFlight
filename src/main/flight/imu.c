@@ -281,10 +281,12 @@ static void imuMahonyAHRSupdate(float dt, quaternion *vGyro, quaternion *vError)
     const float vGyroModulus = quaternionModulus(vGyro);
     // reduce gyro noise integration integrate only above vGyroStdDevModulus
     if (vGyroModulus > vGyroStdDevModulus) {
-        qDiff.w = cosf(vGyroModulus * 0.5f * dt);
-        qDiff.x = sinf(vGyroModulus * 0.5f * dt) * (vGyro->x / vGyroModulus);
-        qDiff.y = sinf(vGyroModulus * 0.5f * dt) * (vGyro->y / vGyroModulus);
-        qDiff.z = sinf(vGyroModulus * 0.5f * dt) * (vGyro->z / vGyroModulus);
+        float halfAngleSin, halfAngleCos;
+        sincosf_approx(vGyroModulus * 0.5f * dt, &halfAngleSin, &halfAngleCos);
+        qDiff.w = halfAngleCos;
+        qDiff.x = halfAngleSin * (vGyro->x / vGyroModulus);
+        qDiff.y = halfAngleSin * (vGyro->y / vGyroModulus);
+        qDiff.z = halfAngleSin * (vGyro->z / vGyroModulus);
         quaternionMultiply(&qAttitude, &qDiff, &qAttitude);
     }
     // vKpKi integration
