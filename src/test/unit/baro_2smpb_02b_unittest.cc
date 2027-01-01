@@ -386,6 +386,33 @@ TEST(baro2smpb02bTest, TestTemperatureOutOfRangeAloneGivesAnInvalidSample)
     expectInvalidSample();
 }
 
+TEST(baro2smpb02bTest, TestPressureAboveTheLimitAloneGivesAnInvalidSample)
+{
+    // the smallest PR21 and a tiny PR31 with the largest raw pressure give about 840 kPa before compensation, and the
+    // temperature coefficient TEMP21 at its minimum with a temperature root of 30000 (117 degC, inside the limit)
+    // lowers the divisor to 0.79: the pressure is 1.06 MPa, above its bound, with the temperature in range
+    setUp();
+    setOtp(0xA5, 1);            // PR31
+    setOtp(0xA3, -32768);       // PR21
+    setOtp(0xA0, -8388608);     // PR11
+    setOtp(0xA9, -32768);       // TEMP21
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    static const uint8_t frame[6] = { 0xFF, 0xFF, 0xFF, 0x4A, 0x89, 0xCA };
+    sampleFrame = frame;
+    readSample();
+    expectInvalidSample();
+}
+
+TEST(baro2smpb02bTest, TestPressureBelowTheLimitAloneGivesAnInvalidSample)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    static const uint8_t frame[6] = { 0x00, 0x00, 0x00, 0x81, 0x50, 0x94 };
+    sampleFrame = frame;
+    readSample();
+    expectInvalidSample();
+}
+
 TEST(baro2smpb02bTest, TestZeroLeadingCoefficientGivesAnInvalidSample)
 {
     setUp();
