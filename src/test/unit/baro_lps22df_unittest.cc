@@ -34,19 +34,26 @@ extern int32_t lps22df_ut;
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
 
+static_assert(LPS22DF_RESET_TIMEOUT_MAX_MS == 10, "datasheet: the software reset completes within 10 ms");
+static_assert(LPS22DF_SPI_CLK_MAX_HZ == 10000000, "datasheet: SPI up to 10 MHz");
+static_assert(LPS22DF_CONVERSION_DELAY_US == 10000, "one-shot conversion wait with margin");
+
+// 3 bytes of pressure and 2 bytes of temperature
+enum { FRAME_SIZE = 5 };
+
 static const uint8_t REG_WHO_AM_I = 0x0F;
 static const uint8_t REG_CTRL1 = 0x10;
 static const uint8_t REG_CTRL2 = 0x11;
 static const uint8_t REG_PRESSURE_OUT_XL = 0x28;
 
 // pressure 0x3F5400 = 4150272 LSB = 1013.25 hPa, temperature 0x09C4 = 2500 = 25.00 C, least significant byte first
-static const uint8_t roomFrame[5] = { 0x00, 0x54, 0x3F, 0xC4, 0x09 };
+static const uint8_t roomFrame[FRAME_SIZE] = { 0x00, 0x54, 0x3F, 0xC4, 0x09 };
 // datasheet example: 4191629 LSB = 1023.3 hPa, 2500 LSB = 25.00 C
-static const uint8_t datasheetFrame[5] = { 0x8D, 0xF5, 0x3F, 0xC4, 0x09 };
+static const uint8_t datasheetFrame[FRAME_SIZE] = { 0x8D, 0xF5, 0x3F, 0xC4, 0x09 };
 // -5.00 C is 0xFE0C
-static const uint8_t frostFrame[5] = { 0x00, 0x54, 0x3F, 0x0C, 0xFE };
+static const uint8_t frostFrame[FRAME_SIZE] = { 0x00, 0x54, 0x3F, 0x0C, 0xFE };
 // pressure 0xF00000 is negative as a 24 bit two's complement value: -1048576 LSB
-static const uint8_t negativePressureFrame[5] = { 0x00, 0x00, 0xF0, 0xC4, 0x09 };
+static const uint8_t negativePressureFrame[FRAME_SIZE] = { 0x00, 0x00, 0xF0, 0xC4, 0x09 };
 static const uint8_t *sampleFrame = roomFrame;
 
 static bool idReadOk = true;
@@ -68,7 +75,7 @@ static uint32_t fakeMillis = 0;
 extern "C" {
 
 void delay(uint32_t) {}
-uint32_t millis(void) { return fakeMillis++; }
+uint32_t millis(void) { return fakeMillis; }
 uint16_t spiCalculateDivider(uint32_t freq) { requestedClock = freq; return 1; }
 void spiSetClkDivisor(const extDevice_t*, uint16_t) {}
 void spiPreinitCsByIO(IO_t) {}
@@ -89,6 +96,7 @@ bool busReadRegisterBuffer(const extDevice_t*, uint8_t reg, uint8_t *data, uint8
         if (!ctrl2ReadOk) {
             return false;
         }
+        fakeMillis++;                           // each poll takes 1 ms
         data[0] = (ctrl2Reads++ < resetPollsUntilClear) ? 0x04 : 0x00;
         return true;
     }
@@ -205,14 +213,21 @@ TEST(baroLps22dfTest, TestDetectWaitsForTheResetToComplete)
     EXPECT_EQ(4, ctrl2Reads);
 }
 
+TEST(baroLps22dfTest, TestResetClearingAtTheDeadlineSucceeds)
+{
+    setUp();
+    resetPollsUntilClear = LPS22DF_RESET_TIMEOUT_MAX_MS;    // the last polls report the bit at 10 ms, not after it
+    EXPECT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+}
+
 TEST(baroLps22dfTest, TestDetectFailsWhenTheResetNeverCompletes)
 {
     setUp();
-    resetPollsUntilClear = 1000000;
+    resetPollsUntilClear = LPS22DF_RESET_TIMEOUT_MAX_MS + 1;    // the bit is still set 1 ms past the deadline
     uint8_t address = 0x55;
     EXPECT_FALSE(detectOn(BUS_TYPE_I2C, &address));
     EXPECT_EQ(0, address);
-    EXPECT_LT(ctrl2Reads, 100);               // bounded by the 10 ms timeout
+    EXPECT_EQ(LPS22DF_RESET_TIMEOUT_MAX_MS + 1, ctrl2Reads);
 }
 
 TEST(baroLps22dfTest, TestDetectFailsWhenAConfigurationStepFails)
@@ -251,7 +266,7 @@ TEST(baroLps22dfTest, TestSampleGivesTheDatasheetValues)
     baro.calculate(&pressure, &temperature);
     EXPECT_EQ(101325, pressure);
     EXPECT_EQ(2500, temperature);
-    EXPECT_EQ(5u, lastReadStartLength);
+    EXPECT_EQ((unsigned)FRAME_SIZE, lastReadStartLength);
 
     sampleFrame = datasheetFrame;
     readSample();
@@ -296,7 +311,7 @@ TEST(baroLps22dfTest, TestSpiUsesTheDatasheetClock)
 {
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_SPI, NULL));
-    EXPECT_EQ(10000000u, requestedClock);
+    EXPECT_EQ((uint32_t)LPS22DF_SPI_CLK_MAX_HZ, requestedClock);
 }
 
 TEST(baroLps22dfTest, TestReadStartInvalidatesPreviousSample)

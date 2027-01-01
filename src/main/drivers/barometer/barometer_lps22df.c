@@ -36,9 +36,6 @@
 
 #include "barometer_lps22df.h"
 
-// 10 MHz max SPI frequency
-#define LPS22DF_MAX_SPI_CLK_HZ 10000000
-
 #if defined(USE_BARO) && (defined(USE_BARO_LPS22DF) || defined(USE_BARO_SPI_LPS22DF))
 
 // Register map and data format: LPS22DF datasheet DS13316
@@ -64,9 +61,6 @@
 
 #define LPS22DF_I2C_ADDR                    0x5D
 
-// 10 ms timeout for the software reset to complete
-#define LPS22DF_RESET_TIMEOUT_MS            10
-
 // 3 bytes of pressure followed by two bytes of temperature
 #define LPS22DF_DATA_FRAME_SIZE (LPS22DF_TEMP_OUT_H - LPS22DF_PRESSURE_OUT_XL + 1)
 
@@ -89,7 +83,7 @@ static void lps22dfBusInit(const extDevice_t *dev)
         IOHi(dev->busType_u.spi.csnPin); // Disable
         IOInit(dev->busType_u.spi.csnPin, OWNER_BARO_CS, 0);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-        spiSetClkDivisor(dev, spiCalculateDivider(LPS22DF_MAX_SPI_CLK_HZ));
+        spiSetClkDivisor(dev, spiCalculateDivider(LPS22DF_SPI_CLK_MAX_HZ));
     }
 #else
     UNUSED(dev);
@@ -120,7 +114,7 @@ static bool lps22dfConfigure(const extDevice_t *dev)
         if (!busReadRegisterBuffer(dev, LPS22DF_CTRL_REG2, &ctrl2, 1)) {
             return false;
         }
-        if ((ctrl2 & LPS22DF_CTRL_REG2_SWRESET) && (millis() - pollStart) > LPS22DF_RESET_TIMEOUT_MS) {
+        if ((ctrl2 & LPS22DF_CTRL_REG2_SWRESET) && (millis() - pollStart) > LPS22DF_RESET_TIMEOUT_MAX_MS) {
             return false;
         }
     } while (ctrl2 & LPS22DF_CTRL_REG2_SWRESET);
@@ -198,7 +192,7 @@ STATIC_UNIT_TESTED void lps22dfCalculate(int32_t *pressure, int32_t *temperature
 
 bool lps22dfDetect(baroDev_t *baro)
 {
-    delay(20);
+    delay(LPS22DF_STARTUP_DELAY_MS);
 
     extDevice_t *dev = &baro->dev;
     bool defaultAddressApplied = false;
@@ -233,7 +227,7 @@ bool lps22dfDetect(baroDev_t *baro)
     baro->start_up = lps22dfStartUP;
     baro->get_up = lps22dfGetUP;
     baro->read_up = lps22dfReadUP;
-    baro->up_delay = 10000; // one-shot with averaging 16 takes about 3.3 ms (datasheet ODR max 300 Hz)
+    baro->up_delay = LPS22DF_CONVERSION_DELAY_US; // one-shot with averaging 16 takes about 3.3 ms (datasheet ODR max 300 Hz)
     baro->calculate = lps22dfCalculate;
 
     return true;
