@@ -58,9 +58,6 @@
 #include "drivers/display.h"
 #include "drivers/flash.h"
 #include "drivers/max7456_symbols.h"
-#ifdef USE_MAX7456
-#include "drivers/max7456.h"
-#endif
 #include "drivers/sdcard.h"
 #ifdef USE_VCP
 #include "drivers/serial_usb_vcp.h"
@@ -1223,10 +1220,8 @@ const char *osdGetDeviceName(void) {
         return "NONE";
     }
     switch (osdDisplayPortType) {
-#ifdef USE_MAX7456
     case OSD_DISPLAYPORT_MAX7456:
-        return max7456GetDeviceName();
-#endif
+        return "MAX7456";
     case OSD_DISPLAYPORT_HDZERO:
         return "HDZERO";
     case OSD_DISPLAYPORT_MSP:
