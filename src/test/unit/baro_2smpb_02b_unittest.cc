@@ -365,6 +365,27 @@ TEST(baro2smpb02bTest, TestCorruptTemperatureFrameGivesAnInvalidSample)
     expectInvalidSample();
 }
 
+TEST(baro2smpb02bTest, TestTemperatureOutOfRangeAloneGivesAnInvalidSample)
+{
+    // same frame and coefficients as the corrupt frame test, but TEMP31 is positive: the pressure stays inside its
+    // bounds, so only the temperature bound rejects the sample
+    setUp();
+    setOtp(0xB3, 1);            // PTAT31
+    setOtp(0xB1, 0);            // PTAT21
+    setOtp(0xAD, 0x7FFFFF);     // PTAT11
+    setOtp(0xA5, 32767);        // PR31
+    setOtp(0xA3, 32767);        // PR21
+    setOtp(0xA0, 0);            // PR11
+    setOtp(0xAB, 32767);        // TEMP31
+    setOtp(0xA9, -32768);       // TEMP21
+    setOtp(0xA7, -32768);       // TEMP11
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    static const uint8_t corruptFrame[6] = { 0x86, 0x1A, 0x80, 0x4C, 0xAD, 0xA8 };
+    sampleFrame = corruptFrame;
+    readSample();
+    expectInvalidSample();
+}
+
 TEST(baro2smpb02bTest, TestZeroLeadingCoefficientGivesAnInvalidSample)
 {
     setUp();
