@@ -151,6 +151,7 @@ battery_unittest_SRC := \
 
 bus_spi_unittest_SRC := \
 		$(USER_DIR)/drivers/bus_spi.c \
+		$(USER_DIR)/drivers/bus.c \
 		$(USER_DIR)/build/atomic.c
 
 bus_spi_unittest_DEFINES := \

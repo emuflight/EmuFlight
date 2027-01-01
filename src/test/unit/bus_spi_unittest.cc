@@ -637,3 +637,67 @@ TEST(BusSpiUnittest, BusyRepeatOfSegmentWithoutNegateCsLeavesChipSelectAlone)
 
     EXPECT_EQ(0, ioLoCallCount);
 }
+
+// --- transfer timeout reporting through busBusy() ---
+
+TEST(BusSpiUnittest, BusBusyReportsATimedOutTransferOfTheSameDeviceOnce)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t dev = {};
+    dev.bus = &bus;
+    bus.transferFailedDevice = &dev;
+
+    bool error = false;
+    EXPECT_FALSE(busBusy(&dev, &error));     // SPI is never busy
+    EXPECT_TRUE(error);
+    error = false;
+    EXPECT_FALSE(busBusy(&dev, &error));
+    EXPECT_FALSE(error);                     // reported once
+}
+
+TEST(BusSpiUnittest, BusBusyDoesNotBlameAnotherDeviceOnTheBus)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t devA = {};
+    extDevice_t devB = {};
+    devA.bus = &bus;
+    devB.bus = &bus;
+    bus.transferFailedDevice = &devB;
+
+    bool error = false;
+    EXPECT_FALSE(busBusy(&devA, &error));
+    EXPECT_FALSE(error);
+    EXPECT_TRUE(bus.transferFailedDevice == &devB);
+    EXPECT_FALSE(busBusy(&devA, NULL));      // a caller without an error pointer is accepted
+}
+
+TEST(BusSpiUnittest, ANewSequenceClearsTheOwnStaleTimeout)
+{
+    resetSpiTestState();
+    busDevice_t *bus = spiBusByDevice(SPIDEV_1);
+    bus->busType = BUS_TYPE_SPI;
+    extDevice_t dev = {};
+    extDevice_t other = {};
+    dev.bus = bus;
+    other.bus = bus;
+    uint8_t byte = 0;
+    busSegment_t segments[2];
+    memset(segments, 0, sizeof(segments));
+    segments[0].u.buffers.txData = &byte;
+    segments[0].len = 1;
+    segments[0].negateCS = true;
+    segments[1].negateCS = true;
+
+    bus->transferFailedDevice = &dev;
+    spiSequence(&dev, &segments[0]);
+    EXPECT_TRUE(bus->transferFailedDevice == NULL);
+
+    bus->curSegment = NULL;
+    bus->transferFailedDevice = &other;
+    spiSequence(&dev, &segments[0]);
+    EXPECT_TRUE(bus->transferFailedDevice == &other);
+}

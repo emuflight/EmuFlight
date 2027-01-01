@@ -219,10 +219,12 @@ FAST_CODE void spiSequenceStart(const extDevice_t *dev)
                 IOLo(dev->busType_u.spi.csnPin);
             }
 
-            spiTransfer(instance,
-                        bus->curSegment->u.buffers.txData,
-                        bus->curSegment->u.buffers.rxData,
-                        bus->curSegment->len);
+            if (!spiTransfer(instance,
+                             bus->curSegment->u.buffers.txData,
+                             bus->curSegment->u.buffers.rxData,
+                             bus->curSegment->len)) {
+                bus->transferFailedDevice = dev;
+            }
 
             if (bus->curSegment->negateCS) {
                 IOHi(dev->busType_u.spi.csnPin);
