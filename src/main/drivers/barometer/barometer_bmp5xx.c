@@ -148,9 +148,11 @@ static bool bmp5xxConfigure(const extDevice_t *dev, bool dataReadyInterrupt)
     delay(BMP5XX_SOFT_RESET_DELAY_MS);
     bmp5xxActivateSpi(dev);
 
-    if (dataReadyInterrupt &&
-        !(busWriteRegister(dev, BMP5XX_REG_INT_CONFIG, BMP5XX_INT_POL_ACTIVE_HIGH | BMP5XX_INT_EN) &&
-          busWriteRegister(dev, BMP5XX_REG_INT_SOURCE, BMP5XX_INT_SRC_DRDY))) {
+    // the data-ready source feeds INT_STATUS, which the sample read checks; the pin is enabled only when one is wired
+    if (!busWriteRegister(dev, BMP5XX_REG_INT_SOURCE, BMP5XX_INT_SRC_DRDY)) {
+        return false;
+    }
+    if (dataReadyInterrupt && !busWriteRegister(dev, BMP5XX_REG_INT_CONFIG, BMP5XX_INT_POL_ACTIVE_HIGH | BMP5XX_INT_EN)) {
         return false;
     }
 

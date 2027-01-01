@@ -402,13 +402,14 @@ TEST(baroBmp5xxTest, TestFailedReadStartReportsFailure)
     EXPECT_TRUE(baro.start_up(&baro));      // normal mode needs no start
 }
 
-TEST(baroBmp5xxTest, TestNoDataReadyPinLeavesTheInterruptOff)
+TEST(baroBmp5xxTest, TestNoDataReadyPinStillEnablesTheStatusBit)
 {
+    // polling reads accept a sample only when INT_STATUS.drdy is set, so INT_SOURCE must enable it
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
     EXPECT_EQ(0, extiConfigured);
-    EXPECT_EQ(-1, lastIntConfigWrite);
-    EXPECT_EQ(-1, lastIntSourceWrite);
+    EXPECT_EQ(-1, lastIntConfigWrite);      // the pin output stays off
+    EXPECT_EQ(0x01, lastIntSourceWrite);
 }
 
 TEST(baroBmp5xxTest, TestDataReadyPinEnablesThePulsedActiveHighInterrupt)
@@ -456,9 +457,14 @@ TEST(baroBmp5xxTest, TestOtherStatusBitsDoNotHideANewOutput)
 {
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    readSample();
+    int32_t baselinePressure = 0, baselineTemperature = 0;
+    baro.calculate(&baselinePressure, &baselineTemperature);
+    ASSERT_GT(baselinePressure, 0);
+
     sampleFrame = porFrame;
     readSample();
     int32_t pressure = 0, temperature = 0;
     baro.calculate(&pressure, &temperature);
-    EXPECT_EQ(101325, pressure);
+    EXPECT_EQ(baselinePressure, pressure);
 }
