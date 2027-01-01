@@ -260,7 +260,7 @@ SIZE_OPTIMISED_SRC := $(SIZE_OPTIMISED_SRC) \
             drivers/barometer/barometer_lps22df.c \
             drivers/barometer/barometer_bmp5xx.c \
             drivers/barometer/barometer_dps310.c \
-            drivers/barometer/barometer_fake.c \
+            drivers/barometer/barometer_virtual.c \
             drivers/barometer/barometer_ms5611.c \
             drivers/barometer/barometer_lps.c \
             drivers/barometer/barometer_qmp6988.c \
