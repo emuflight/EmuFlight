@@ -647,7 +647,7 @@ void spiInternalStopDMA(const extDevice_t *dev)
 }
 
 #if defined(STM32H7)
-// SPI1 to SPI3 run from PLL1 Q; SPI4 to SPI6 run from APB1 and APB4, which the clock setup divides to the same rate.
+// SPI1 to SPI3 run from PLL1 Q; SPI4 to SPI6 run from APB1 and APB4 at the same rate on every clock setup but H7A3 (no target).
 uint32_t spiKernelClockHz(void) {
     return HAL_RCCEx_GetPeriphCLKFreq(RCC_PERIPHCLK_SPI123);
 }
