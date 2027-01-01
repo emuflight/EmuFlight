@@ -20,4 +20,10 @@
 
 #pragma once
 
+// A sample outside these limits comes from a corrupt frame and stays invalid. The sensor measures 30 to 110 kPa and
+// -40 to 85 C; the limits are wide, and both ends are exclusive. The pressure is also above 0 Pa.
+#define B2SMPB_PRESSURE_MAX_PA      1.0e6f
+#define B2SMPB_TEMPERATURE_MIN_C    (-100)
+#define B2SMPB_TEMPERATURE_MAX_C    200
+
 bool baro2SMPB02BDetect(baroDev_t *baro);
