@@ -225,12 +225,16 @@ TEST(baroBmp280Test, TestTheModeBitsDoNotDecideTheSampleValidity)
     testReadResult = true;
     setDatasheetCalibration();
     setDatasheetFrame();
+    EXPECT_TRUE(readAndGet(&baro));
+    int32_t baselinePressure = 0, baselineTemperature = 0;
+    bmp280_calculate(&baselinePressure, &baselineTemperature);
+    ASSERT_GT(baselinePressure, 0);
+
     testReadData[0] |= 0x01;                // a measurement still running reads back as forced mode
     EXPECT_TRUE(readAndGet(&baro));
-
     int32_t pressure = 0, temperature = 0;
     bmp280_calculate(&pressure, &temperature);
-    EXPECT_EQ(100653, pressure);
+    EXPECT_EQ(baselinePressure, pressure);  // the mode bits do not change the sample
 }
 
 TEST(baroBmp280Test, TestALegalMidScalePairIsStillAccepted)
