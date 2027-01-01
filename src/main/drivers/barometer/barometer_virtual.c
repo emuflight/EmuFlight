@@ -33,8 +33,9 @@
 #include "barometer_virtual.h"
 
 
-// The SITL UDP thread writes while the scheduler reads, and a read must never mix two updates: a sequence counter,
-// odd while the single writer updates the pair, makes the reader retry. 32 bit atomics only (Cortex-M4 has no 64 bit ones).
+// The SITL UDP thread and the detection write while the scheduler reads, and a read must never mix two updates: a
+// sequence counter, odd while a writer updates the pair, makes the reader retry and a second writer wait.
+// 32 bit atomics only (Cortex-M4 has no 64 bit ones).
 static uint32_t virtualSequence;
 static int32_t virtualPressure;
 static int32_t virtualTemperature;
@@ -77,8 +78,11 @@ static void virtualBaroCalculate(int32_t *pressure, int32_t *temperature)
 
 void virtualBaroSet(int32_t pressure, int32_t temperature)
 {
-    const uint32_t sequence = __atomic_load_n(&virtualSequence, __ATOMIC_RELAXED);
-    __atomic_store_n(&virtualSequence, sequence + 1, __ATOMIC_RELAXED);    // odd: update in progress
+    uint32_t sequence;
+    do {
+        sequence = __atomic_load_n(&virtualSequence, __ATOMIC_RELAXED);
+        // take the odd value: update in progress; only one writer gets it
+    } while ((sequence & 1) || !__atomic_compare_exchange_n(&virtualSequence, &sequence, sequence + 1, false, __ATOMIC_ACQUIRE, __ATOMIC_RELAXED));
     __atomic_thread_fence(__ATOMIC_RELEASE);
     __atomic_store_n(&virtualPressure, pressure, __ATOMIC_RELAXED);
     __atomic_store_n(&virtualTemperature, temperature, __ATOMIC_RELAXED);

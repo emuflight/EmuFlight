@@ -137,13 +137,22 @@ TEST(BaroVirtualTest, AReadNeverMixesTwoConcurrentUpdates)
     virtualBaroDetect(&baro);
     virtualBaroSet(0, 0);                           // start from a pair that sums to zero
     std::atomic<bool> stop(false);
-    std::thread writer([&stop]() {
-        int32_t n = 1;
+    std::atomic<uint32_t> updates(0);
+    // two writers: the UDP thread and the detection both call virtualBaroSet() in SITL
+    auto writerLoop = [&stop, &updates](int32_t base) {
+        int32_t n = base;
         while (!stop.load()) {
             virtualBaroSet(n, -n);                  // the pair always sums to zero
-            n = (n == 1000000) ? 1 : n + 1;
+            n = (n >= base + 1000000) ? base : n + 1;
+            updates.fetch_add(1);
         }
-    });
+    };
+    std::thread writerA(writerLoop, 1);
+    std::thread writerB(writerLoop, 5000000);
+    while (updates.load() < 1000) {                 // the writers run before the first read
+    }
+    const uint32_t updatesAtStart = updates.load();
+
     int mixed = 0;
     for (int i = 0; i < 40000000; i++) {
         int32_t pressure = 0, temperature = 0;
@@ -152,7 +161,10 @@ TEST(BaroVirtualTest, AReadNeverMixesTwoConcurrentUpdates)
             mixed++;
         }
     }
+    const uint32_t updatesAtEnd = updates.load();
     stop.store(true);
-    writer.join();
+    writerA.join();
+    writerB.join();
+    EXPECT_GT(updatesAtEnd, updatesAtStart + 1000); // the writers made progress during the reads
     EXPECT_EQ(0, mixed);
 }
