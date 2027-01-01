@@ -71,6 +71,12 @@ baro_bmp5xx_unittest_DEFINES := \
                 USE_BARO_BMP580 \
                 USE_BARO_SPI_BMP580
 
+baro_virtual_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_virtual.c
+
+baro_virtual_unittest_DEFINES := \
+                USE_VIRTUAL_BARO
+
 baro_lps22df_unittest_SRC := \
         $(USER_DIR)/drivers/barometer/barometer_lps22df.c
 

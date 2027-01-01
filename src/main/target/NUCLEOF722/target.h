@@ -58,7 +58,7 @@
 #define MAG_HMC5883_ALIGN CW270_DEG_FLIP
 
 #define USE_BARO
-#define USE_FAKE_BARO
+#define USE_VIRTUAL_BARO
 #define USE_BARO_MS5611
 
 
