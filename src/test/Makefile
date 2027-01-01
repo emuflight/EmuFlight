@@ -841,6 +841,12 @@ io_serial_unittest_SRC := \
 		$(USER_DIR)/io/serial.c \
 		$(USER_DIR)/drivers/serial_pinconfig.c
 
+io_serial_unittest_DEFINES := \
+        USE_UART9 \
+        USE_UART10 \
+        USE_LPUART1 \
+        SERIAL_PORT_COUNT=11
+
 
 ledstrip_unittest_SRC := \
 		$(USER_DIR)/common/bitarray.c \
