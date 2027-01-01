@@ -260,7 +260,7 @@ STATIC_UNIT_TESTED bool b2smpbGetUP(baroDev_t *baro)
 
     // A corrupted frame gives a temperature or pressure far outside the sensor range, and a float that does not fit
     // the integer result is undefined behaviour.
-    if (!(pressure > 0.0f && pressure < B2SMPB_PRESSURE_MAX_PA) ||
+    if (!(pressure > B2SMPB_PRESSURE_MIN_PA && pressure < B2SMPB_PRESSURE_MAX_PA) ||
         !(tr > B2SMPB_TEMPERATURE_MIN_C * 256.0f && tr < B2SMPB_TEMPERATURE_MAX_C * 256.0f)) {
         return true; // the sample stays invalid
     }
