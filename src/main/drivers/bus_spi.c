@@ -637,7 +637,7 @@ uint16_t spiCalculateDivider(uint32_t freq) {
 #if defined(STM32F4) || defined(STM32G4) || defined(STM32F7)
     uint32_t spiClk = SystemCoreClock / 2;
 #elif defined(STM32H7)
-    uint32_t spiClk = 100000000;
+    uint32_t spiClk = spiKernelClockHz();
 #elif defined(AT32F4)
     if (freq > 36000000) {
         freq = 36000000;
@@ -656,7 +656,7 @@ uint32_t spiCalculateClock(uint16_t spiClkDivisor) {
 #if defined(STM32F4) || defined(STM32G4) || defined(STM32F7)
     uint32_t spiClk = SystemCoreClock / 2;
 #elif defined(STM32H7)
-    uint32_t spiClk = 100000000;
+    uint32_t spiClk = spiKernelClockHz();
 #elif defined(AT32F4)
     uint32_t spiClk = system_core_clock / 2;
     if ((spiClk / spiClkDivisor) > 36000000) {

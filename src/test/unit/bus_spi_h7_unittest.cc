@@ -148,6 +148,12 @@ void IOLo(IO_t io) {
     UNUSED(io);
 }
 
+static uint32_t fakeKernelClockHz;
+
+uint32_t spiKernelClockHz(void) {
+    return fakeKernelClockHz;
+}
+
 // link-only: spiRxIrqHandler()'s F7/H7 cache-invalidate call, never reached by these tests.
 void SCB_InvalidateDCache_by_Addr(uint32_t *addr, int32_t dsize) {
     UNUSED(addr);
@@ -242,4 +248,31 @@ TEST(BusSpiH7Unittest, AllocationFailureLeavesBusPolled)
     EXPECT_EQ(bus->dmaTx, nullptr);
     EXPECT_EQ(bus->dmaRx, nullptr);
     EXPECT_EQ(dmaSetHandlerCallCount, 0);
+}
+
+// Kernel clocks the H7 clock setup produces: PLL1 Q = 100 MHz (H743 Rev Y), 120 MHz (H743 Rev V), 130 MHz (H723/H725/H730/H735).
+// Expected divisors follow the rule "smallest power of two, at least 2, whose result does not exceed the request".
+TEST(BusSpiH7Unittest, DividerFollowsTheLiveKernelClock)
+{
+    struct { uint32_t kernelHz; uint32_t requestHz; uint16_t divisor; uint32_t resultHz; } cases[] = {
+        { 100000000,  8000000, 16,  6250000 },
+        { 120000000,  8000000, 16,  7500000 },
+        { 130000000,  8000000, 32,  4062500 },
+        { 100000000, 20000000,  8, 12500000 },
+        { 120000000, 20000000,  8, 15000000 },
+        { 130000000, 20000000,  8, 16250000 },
+        { 130000000, 10000000, 16,  8125000 },
+    };
+    for (const auto &c : cases) {
+        fakeKernelClockHz = c.kernelHz;
+        EXPECT_EQ(spiCalculateDivider(c.requestHz), c.divisor) << c.kernelHz << " Hz kernel, " << c.requestHz << " Hz request";
+        EXPECT_EQ(spiCalculateClock(c.divisor), c.resultHz) << c.kernelHz << " Hz kernel, divisor " << c.divisor;
+        EXPECT_LE(spiCalculateClock(spiCalculateDivider(c.requestHz)), c.requestHz);
+    }
+}
+
+TEST(BusSpiH7Unittest, DividerStopsAtTheLargestDivisor)
+{
+    fakeKernelClockHz = 130000000;
+    EXPECT_EQ(spiCalculateDivider(1), 256);
 }

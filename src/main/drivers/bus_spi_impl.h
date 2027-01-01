@@ -93,3 +93,7 @@ void spiInternalStartDMA(const extDevice_t *dev);
 void spiInternalStopDMA(const extDevice_t *dev);
 void spiInternalResetStream(dmaChannelDescriptor_t *descriptor);
 void spiInternalResetDescriptors(busDevice_t *bus);
+#if defined(STM32H7)
+// Live SPI kernel clock in Hz; implemented in bus_spi_ll.c.
+uint32_t spiKernelClockHz(void);
+#endif
