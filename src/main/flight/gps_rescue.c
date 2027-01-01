@@ -147,11 +147,11 @@ void updateGPSRescueState(void) {
         FALLTHROUGH;
     case RESCUE_ATTAIN_ALT:
         // Get to a safe altitude at a low velocity ASAP
+        rescueState.intent.targetAltitude = MAX(gpsRescueConfig()->initialAltitude * 100, rescueState.sensor.maxAltitude + 1500);
         if (ABS(rescueState.intent.targetAltitude - rescueState.sensor.currentAltitude) < 1000) {
             rescueState.phase = RESCUE_CROSSTRACK;
         }
         rescueState.intent.targetGroundspeed = 500;
-        rescueState.intent.targetAltitude = MAX(gpsRescueConfig()->initialAltitude * 100, rescueState.sensor.maxAltitude + 1500);
         rescueState.intent.crosstrack = true;
         rescueState.intent.minAngleDeg = 10;
         rescueState.intent.maxAngleDeg = 15;
