@@ -647,7 +647,7 @@ TEST(BusSpiUnittest, BusBusyReportsATimedOutTransferOfTheSameDeviceOnce)
     bus.busType = BUS_TYPE_SPI;
     extDevice_t dev = {};
     dev.bus = &bus;
-    bus.transferFailedDevice = &dev;
+    dev.transferFailed = true;
 
     bool error = false;
     EXPECT_FALSE(busBusy(&dev, &error));     // SPI is never busy
@@ -655,6 +655,25 @@ TEST(BusSpiUnittest, BusBusyReportsATimedOutTransferOfTheSameDeviceOnce)
     error = false;
     EXPECT_FALSE(busBusy(&dev, &error));
     EXPECT_FALSE(error);                     // reported once
+}
+
+TEST(BusSpiUnittest, TwoDevicesThatTimeOutAreEachReported)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t devA = {};
+    extDevice_t devB = {};
+    devA.bus = &bus;
+    devB.bus = &bus;
+    devA.transferFailed = true;              // A times out, then B times out before A asks
+    devB.transferFailed = true;
+
+    bool errorA = false, errorB = false;
+    busBusy(&devA, &errorA);
+    busBusy(&devB, &errorB);
+    EXPECT_TRUE(errorA);
+    EXPECT_TRUE(errorB);
 }
 
 TEST(BusSpiUnittest, BusBusyDoesNotBlameAnotherDeviceOnTheBus)
@@ -666,16 +685,31 @@ TEST(BusSpiUnittest, BusBusyDoesNotBlameAnotherDeviceOnTheBus)
     extDevice_t devB = {};
     devA.bus = &bus;
     devB.bus = &bus;
-    bus.transferFailedDevice = &devB;
+    devB.transferFailed = true;
 
     bool error = false;
     EXPECT_FALSE(busBusy(&devA, &error));
     EXPECT_FALSE(error);
-    EXPECT_TRUE(bus.transferFailedDevice == &devB);
-    EXPECT_FALSE(busBusy(&devA, NULL));      // a caller without an error pointer is accepted
+    EXPECT_TRUE(devB.transferFailed);
 }
 
-TEST(BusSpiUnittest, ANewSequenceClearsTheOwnStaleTimeout)
+TEST(BusSpiUnittest, APollWithoutAnErrorPointerKeepsTheTimeout)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t dev = {};
+    dev.bus = &bus;
+    dev.transferFailed = true;
+
+    EXPECT_FALSE(busBusy(&dev, NULL));       // the scheduler polls like this before every state
+    EXPECT_TRUE(dev.transferFailed);
+    bool error = false;
+    busBusy(&dev, &error);
+    EXPECT_TRUE(error);
+}
+
+TEST(BusSpiUnittest, ANewSequenceClearsTheOwnStaleTimeoutOnly)
 {
     resetSpiTestState();
     busDevice_t *bus = spiBusByDevice(SPIDEV_1);
@@ -692,12 +726,9 @@ TEST(BusSpiUnittest, ANewSequenceClearsTheOwnStaleTimeout)
     segments[0].negateCS = true;
     segments[1].negateCS = true;
 
-    bus->transferFailedDevice = &dev;
+    dev.transferFailed = true;
+    other.transferFailed = true;
     spiSequence(&dev, &segments[0]);
-    EXPECT_TRUE(bus->transferFailedDevice == NULL);
-
-    bus->curSegment = NULL;
-    bus->transferFailedDevice = &other;
-    spiSequence(&dev, &segments[0]);
-    EXPECT_TRUE(bus->transferFailedDevice == &other);
+    EXPECT_FALSE(dev.transferFailed);
+    EXPECT_TRUE(other.transferFailed);
 }

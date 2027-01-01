@@ -92,8 +92,6 @@ typedef struct busDevice_s {
 #endif // !UNIT_TEST && !SIMULATOR_BUILD
     volatile struct busSegment_s *volatile curSegment;
     bool initSegment;
-    // device whose last transfer timed out; cleared when that device reads it through busBusy()
-    const struct extDevice_s *volatile transferFailedDevice;
 } busDevice_t;
 
 // Per-device struct. Carries a back-pointer to the shared busDevice_t
@@ -101,6 +99,8 @@ typedef struct busDevice_s {
 // are accessed via the bus back-pointer (dev->bus->busType / bus->busType_u.spi.instance).
 typedef struct extDevice_s {
     busDevice_t *bus;
+    // a transfer of this device timed out; busBusy() reports it once, a new sequence clears it
+    volatile bool transferFailed;
     union {
         struct extSpi_s {
             IO_t csnPin;

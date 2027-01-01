@@ -134,11 +134,10 @@ uint8_t busReadRegister(const extDevice_t *dev, uint8_t reg) {
 bool busBusy(const extDevice_t *dev, bool *error) {
 #ifdef USE_SPI
     if (dev->bus->busType == BUS_TYPE_SPI) {
-        if (dev->bus->transferFailedDevice == dev) {
-            dev->bus->transferFailedDevice = NULL;
-            if (error) {
-                *error = true;
-            }
+        if (error && dev->transferFailed) {
+            // a poll without an error pointer must leave the record for the caller that reads it
+            ((extDevice_t *)dev)->transferFailed = false;   // dev is a driver-owned object, never const storage
+            *error = true;
         }
         return false;
     }

@@ -223,7 +223,7 @@ FAST_CODE void spiSequenceStart(const extDevice_t *dev)
                              bus->curSegment->u.buffers.txData,
                              bus->curSegment->u.buffers.rxData,
                              bus->curSegment->len)) {
-                bus->transferFailedDevice = dev;
+                ((extDevice_t *)dev)->transferFailed = true;   // dev is a driver-owned object, never const storage
             }
 
             if (bus->curSegment->negateCS) {
