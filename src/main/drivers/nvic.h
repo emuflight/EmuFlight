@@ -20,6 +20,13 @@
 
 #pragma once
 
+#ifdef USE_SPRACING_PIXEL_OSD
+// Flight comes first: video ISRs take the lowest preempt level and never preempt a flight ISR. ATOMIC_BLOCK masks them.
+// A late video ISR glitches the picture; a late flight ISR affects flight.
+#define NVIC_PRIO_VIDEO_SYNC               NVIC_BUILD_PRIORITY(3, 1)
+#define NVIC_PRIO_VIDEO_DMA                NVIC_BUILD_PRIORITY(3, 2)
+#define NVIC_PRIO_VIDEO_ADC                NVIC_BUILD_PRIORITY(3, 3)
+#endif
 
 // can't use 0
 #define NVIC_PRIO_MAX                      NVIC_BUILD_PRIORITY(0, 1)
