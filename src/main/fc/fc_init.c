@@ -574,17 +574,26 @@ void init(void) {
 #if defined(USE_HDZERO_OSD)
         if (!osdDisplayPort) {
             osdDisplayPort = hdzeroOsdDisplayPortInit();
+            if (osdDisplayPort) {
+                osdSetDisplayPortType(OSD_DISPLAYPORT_HDZERO);
+            }
         }
 #endif
 #if defined(USE_MAX7456)
         // If there is a max7456 chip for the OSD then use it
         if (!osdDisplayPort) {
             osdDisplayPort = max7456DisplayPortInit(vcdProfile());
+            if (osdDisplayPort) {
+                osdSetDisplayPortType(OSD_DISPLAYPORT_MAX7456);
+            }
         }
 #endif
 #if defined(USE_CMS) && defined(USE_MSP_DISPLAYPORT) && defined(USE_OSD_OVER_MSP_DISPLAYPORT) // OSD over MSP; not supported (yet)
         if (!osdDisplayPort) {
             osdDisplayPort = displayPortMspInit();
+            if (osdDisplayPort) {
+                osdSetDisplayPortType(OSD_DISPLAYPORT_MSP);
+            }
         }
 #endif
         // osdInit  will register with CMS by itself.

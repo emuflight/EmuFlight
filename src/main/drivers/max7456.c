@@ -334,6 +334,10 @@ void max7456_dma_irq_handler(dmaChannelDescriptor_t* descriptor) {
 
 #endif
 
+const char *max7456GetDeviceName(void) {
+    return max7456DeviceType == MAX7456_DEVICE_TYPE_AT ? "AT7456E" : "MAX7456";
+}
+
 uint8_t max7456GetRowsCount(void) {
     return (videoSignalReg & VIDEO_MODE_PAL) ? VIDEO_LINES_PAL : VIDEO_LINES_NTSC;
 }

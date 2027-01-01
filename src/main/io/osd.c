@@ -58,6 +58,9 @@
 #include "drivers/display.h"
 #include "drivers/flash.h"
 #include "drivers/max7456_symbols.h"
+#ifdef USE_MAX7456
+#include "drivers/max7456.h"
+#endif
 #include "drivers/sdcard.h"
 #ifdef USE_VCP
 #include "drivers/serial_usb_vcp.h"
@@ -1207,6 +1210,30 @@ void osdInit(displayPort_t *osdDisplayPortToUse) {
 
 bool osdInitialized(void) {
     return osdDisplayPort;
+}
+
+static uint8_t osdDisplayPortType = OSD_DISPLAYPORT_NONE;
+
+void osdSetDisplayPortType(osdDisplayPortType_e type) {
+    osdDisplayPortType = type;
+}
+
+const char *osdGetDeviceName(void) {
+    if (!osdDisplayPort) {
+        return "NONE";
+    }
+    switch (osdDisplayPortType) {
+#ifdef USE_MAX7456
+    case OSD_DISPLAYPORT_MAX7456:
+        return max7456GetDeviceName();
+#endif
+    case OSD_DISPLAYPORT_HDZERO:
+        return "HDZERO";
+    case OSD_DISPLAYPORT_MSP:
+        return "MSP";
+    default:
+        return "UNKNOWN";
+    }
 }
 
 void osdUpdateAlarms(void) {

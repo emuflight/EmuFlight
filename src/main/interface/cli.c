@@ -3706,6 +3706,9 @@ static void cliStatus(char *cmdline) {
         cliPrintLinef("FLASH: JEDEC ID=0x%08x %uM", (unsigned)flashLayout->jedecId, (unsigned)(flashLayout->totalSize >> 20));
     }
 #endif
+#ifdef USE_OSD
+    cliPrintLinef("OSD: %s", osdGetDeviceName());
+#endif
 #ifdef USE_I2C
     const uint16_t i2cErrorCounter = i2cGetErrorCounter();
 #else

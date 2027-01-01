@@ -233,8 +233,17 @@ PG_DECLARE(osdConfig_t, osdConfig);
 extern timeUs_t resumeRefreshAt;
 extern char djiWarningBuffer[12];
 
+typedef enum {
+    OSD_DISPLAYPORT_NONE = 0,
+    OSD_DISPLAYPORT_MAX7456,
+    OSD_DISPLAYPORT_HDZERO,
+    OSD_DISPLAYPORT_MSP,
+} osdDisplayPortType_e;
+
 struct displayPort_s;
 void osdInit(struct displayPort_s *osdDisplayPort);
+void osdSetDisplayPortType(osdDisplayPortType_e type);
+const char *osdGetDeviceName(void);
 bool osdInitialized(void);
 void osdResetAlarms(void);
 void osdUpdate(timeUs_t currentTimeUs);
