@@ -2195,9 +2195,9 @@ mspResult_e mspProcessInCommand(mspDescriptor_t srcDesc, uint8_t cmdMSP, sbuf_t 
         break;
 #endif
         case MSP_SET_BOARD_ALIGNMENT_CONFIG:
-        boardAlignmentMutable()->rollDegrees = sbufReadU16(src);
-        boardAlignmentMutable()->pitchDegrees = sbufReadU16(src);
-        boardAlignmentMutable()->yawDegrees = sbufReadU16(src);
+        boardAlignmentMutable()->rollDegrees = constrain((int16_t)sbufReadU16(src), BOARD_ALIGNMENT_MIN, BOARD_ALIGNMENT_MAX);
+        boardAlignmentMutable()->pitchDegrees = constrain((int16_t)sbufReadU16(src), BOARD_ALIGNMENT_MIN, BOARD_ALIGNMENT_MAX);
+        boardAlignmentMutable()->yawDegrees = constrain((int16_t)sbufReadU16(src), BOARD_ALIGNMENT_MIN, BOARD_ALIGNMENT_MAX);
         break;
         case MSP_SET_MIXER_CONFIG:
 #ifndef USE_QUAD_MIXER_ONLY
