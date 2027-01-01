@@ -1211,21 +1211,12 @@ bool osdInitialized(void) {
 }
 
 const char *osdGetDisplayPortName(void) {
-    if (!osdDisplayPort) {
-        return "NONE";
-    }
-    switch (osdDisplayPort->type) {
 #ifdef USE_MAX7456
-    case DISPLAYPORT_TYPE_MAX7456:
+    if (osdDisplayPort && osdDisplayPort->type == DISPLAYPORT_TYPE_MAX7456) {
         return max7456GetChipName();
-#endif
-    case DISPLAYPORT_TYPE_HDZERO:
-        return "HDZERO";
-    case DISPLAYPORT_TYPE_MSP:
-        return "MSP";
-    default:
-        return "OTHER";
     }
+#endif
+    return NULL;
 }
 
 void osdUpdateAlarms(void) {

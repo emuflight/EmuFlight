@@ -372,7 +372,6 @@ displayPort_t* hdzeroOsdDisplayPortInit(void)
     if (hdzeroOsdSerialInit()) {
         hdZeroInit();
         displayInit(&hdZeroOsdDisplayPort, &hdzeroOsdVTable);
-        hdZeroOsdDisplayPort.type = DISPLAYPORT_TYPE_HDZERO;
         return &hdZeroOsdDisplayPort;
     }
     return NULL;

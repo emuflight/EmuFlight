@@ -152,7 +152,6 @@ static const displayPortVTable_t mspDisplayPortVTable = {
 
 displayPort_t *displayPortMspInit(void) {
     displayInit(&mspDisplayPort, &mspDisplayPortVTable);
-    mspDisplayPort.type = DISPLAYPORT_TYPE_MSP;
     resync(&mspDisplayPort);
     return &mspDisplayPort;
 }
