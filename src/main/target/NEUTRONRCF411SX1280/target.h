@@ -20,7 +20,8 @@
 
 #pragma once
 
-// Reference gyro yaw 315 is not applied: no per-target board alignment default exists yet.
+// Reference rotates gyro and accelerometer by 315 degrees; the board yaw default replaces a pilot board yaw instead of adding to it.
+#define DEFAULT_ALIGN_BOARD_YAW 315
 
 #define BOARD_NAME        NEUTRONRCF411SX1280
 #define MANUFACTURER_ID   NERC

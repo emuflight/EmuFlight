@@ -20,7 +20,7 @@
 
 #pragma once
 
-// Reference board yaw 45 is not applied: no per-target board alignment default exists yet.
+#define DEFAULT_ALIGN_BOARD_YAW 45
 
 #define BOARD_NAME        MEPSF4SX1280
 #define MANUFACTURER_ID   MEPS
