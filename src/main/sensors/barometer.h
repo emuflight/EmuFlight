@@ -34,7 +34,9 @@ typedef enum {
     BARO_DPS310 = 7,
     BARO_BMP388 = 8,
     BARO_2SMPB_02B = 9,
-    BARO_LPS22DF = 10
+    BARO_LPS22DF = 10,
+    BARO_BMP580 = 11,
+    BARO_BMP581 = 12
 } baroSensor_e;
 
 #define BARO_SAMPLE_COUNT_MAX   48
