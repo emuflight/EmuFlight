@@ -66,12 +66,14 @@
 #define BMP5XX_MODE_NORMAL          (0x01)  // continuous at the set ODR
 #define BMP5XX_ODR_10_HZ            (0x17 << 2)
 
-#define BMP5XX_OSR_PRESS_128X       (0x07)
-#define BMP5XX_OSR_TEMP_4X          (0x02 << 3)
+// OSR_CONFIG: osr_t in bits 2:0, osr_p in bits 5:3
+#define BMP5XX_OSR_TEMP_4X          (0x02)
+#define BMP5XX_OSR_PRESS_128X       (0x07 << 3)
 #define BMP5XX_OSR_PRESS_EN         (0x01 << 6)
 
 #define BMP5XX_DSP_COMP_PRESS_TEMP  (0x03)       // pressure and temperature compensation
-#define BMP5XX_DSP_SHDW_SEL_IIR     (0x01 << 3)  // IIR output to the data registers
+#define BMP5XX_DSP_SHDW_SEL_IIR_T   (0x01 << 3)  // filtered temperature in the data registers
+#define BMP5XX_DSP_SHDW_SEL_IIR_P   (0x01 << 5)  // filtered pressure in the data registers
 #define BMP5XX_IIR_COEF_15          (0x04)
 #define BMP5XX_IIR_PRESS(x)         ((x) & 0x07)
 #define BMP5XX_IIR_TEMP(x)          (((x) & 0x07) << 3)
@@ -84,27 +86,18 @@
 STATIC_UNIT_TESTED uint32_t bmp5xx_up = 0;
 STATIC_UNIT_TESTED uint32_t bmp5xx_ut = 0;
 
-// room for the dummy byte that an SPI read returns first
-static DMA_DATA_ZERO_INIT uint8_t sensor_data_buffer[BMP5XX_DATA_FRAME_SIZE + 1];
-static uint8_t *sensor_data = sensor_data_buffer;
+static DMA_DATA_ZERO_INIT uint8_t sensor_data[BMP5XX_DATA_FRAME_SIZE];
 // the sample is valid only after its read completed without a bus error
 STATIC_UNIT_TESTED bool bmp5xxSampleValid;
 
-static bool bmp5xxReadRegisterBuffer(const extDevice_t *dev, uint8_t reg, uint8_t *data, uint8_t length)
+// After power up or a soft reset the interface can still be I2C or I3C. The sensor switches to SPI on a first read
+// whose data is invalid, so that read is made and its result discarded.
+static void bmp5xxActivateSpi(const extDevice_t *dev)
 {
     if (dev->bus->busType == BUS_TYPE_SPI) {
-        // a dummy byte is returned first on a BMP5xx SPI read
-        uint8_t buf[BMP5XX_DATA_FRAME_SIZE + 1];
-        if (length > BMP5XX_DATA_FRAME_SIZE) {
-            return false;
-        }
-        const bool ret = busReadRegisterBuffer(dev, reg, buf, length + 1);
-        if (ret) {
-            memcpy(data, buf + 1, length);
-        }
-        return ret;
+        uint8_t discarded;
+        busReadRegisterBuffer(dev, BMP5XX_REG_CHIP_ID, &discarded, 1);
     }
-    return busReadRegisterBuffer(dev, reg, data, length);
 }
 
 static void bmp5xxBusInit(const extDevice_t *dev)
@@ -138,8 +131,9 @@ static bool bmp5xxConfigure(const extDevice_t *dev)
         return false;
     }
     delay(BMP5XX_SOFT_RESET_DELAY_MS);
+    bmp5xxActivateSpi(dev);
 
-    return busWriteRegister(dev, BMP5XX_REG_DSP_CONFIG, BMP5XX_DSP_COMP_PRESS_TEMP | BMP5XX_DSP_SHDW_SEL_IIR) &&
+    return busWriteRegister(dev, BMP5XX_REG_DSP_CONFIG, BMP5XX_DSP_COMP_PRESS_TEMP | BMP5XX_DSP_SHDW_SEL_IIR_T | BMP5XX_DSP_SHDW_SEL_IIR_P) &&
            busWriteRegister(dev, BMP5XX_REG_DSP_IIR, BMP5XX_IIR_PRESS(BMP5XX_IIR_COEF_15) | BMP5XX_IIR_TEMP(BMP5XX_IIR_COEF_15)) &&
            busWriteRegister(dev, BMP5XX_REG_OSR_CONFIG, BMP5XX_OSR_PRESS_128X | BMP5XX_OSR_TEMP_4X | BMP5XX_OSR_PRESS_EN) &&
            busWriteRegister(dev, BMP5XX_REG_ODR_CONFIG, BMP5XX_ODR_10_HZ | BMP5XX_MODE_NORMAL);
@@ -153,7 +147,7 @@ static bool bmp5xxIsKnownChip(uint8_t chipId)
 static bool bmp5xxReadChipId(const extDevice_t *dev, uint8_t *chipId)
 {
     *chipId = 0;
-    return bmp5xxReadRegisterBuffer(dev, BMP5XX_REG_CHIP_ID, chipId, 1) && bmp5xxIsKnownChip(*chipId);
+    return busReadRegisterBuffer(dev, BMP5XX_REG_CHIP_ID, chipId, 1) && bmp5xxIsKnownChip(*chipId);
 }
 
 static bool bmp5xxDummy(baroDev_t *baro)
@@ -176,7 +170,7 @@ STATIC_UNIT_TESTED bool bmp5xxReadUP(baroDev_t *baro)
         return false;
     }
 
-    const bool started = busReadRegisterBufferStart(&baro->dev, BMP5XX_REG_TEMP_DATA_XLSB, sensor_data_buffer, BMP5XX_DATA_FRAME_SIZE + (sensor_data - sensor_data_buffer));
+    const bool started = busReadRegisterBufferStart(&baro->dev, BMP5XX_REG_TEMP_DATA_XLSB, sensor_data, BMP5XX_DATA_FRAME_SIZE);
     if (started) {
         bmp5xxSampleValid = false;
     }
@@ -238,9 +232,8 @@ bool bmp5xxDetect(baroDev_t *baro, uint8_t *detectedChip)
         dev->busType_u.i2c.address = BMP5XX_I2C_ADDR_PRIMARY;
         defaultAddressApplied = true;
     }
-    // the dummy byte of an SPI read is skipped in the frame
-    sensor_data = (dev->bus->busType == BUS_TYPE_SPI) ? sensor_data_buffer + 1 : sensor_data_buffer;
     bmp5xxSampleValid = false;
+    bmp5xxActivateSpi(dev);
 
     bool found = bmp5xxReadChipId(dev, &chipId);
     if (!found && defaultAddressApplied) {

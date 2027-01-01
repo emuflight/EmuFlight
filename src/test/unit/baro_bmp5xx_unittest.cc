@@ -62,6 +62,8 @@ static uint8_t lastDspWrite = 0xFF;
 static uint8_t lastIirWrite = 0xFF;
 static unsigned lastReadStartLength = 0;
 static uint32_t requestedClock = 0;
+static int chipIdReads = 0;
+static int chipIdReadsAtReset = 0;
 
 extern "C" {
 
@@ -82,9 +84,10 @@ bool busReadRegisterBuffer(const extDevice_t *dev, uint8_t reg, uint8_t *data, u
     if (!spi && dev->busType_u.i2c.address != presentAddress) {
         return false;                       // no acknowledge from another address
     }
-    // an SPI read returns a dummy byte first
+    chipIdReads++;
+    // datasheet figure 10: the data follows the address byte, there is no dummy byte
     memset(data, 0xEE, length);
-    data[spi ? 1 : 0] = chipId;
+    data[0] = chipId;
     return true;
 }
 
@@ -93,6 +96,7 @@ bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
     switch (reg) {
     case REG_CMD:
         resetWrites++;
+        chipIdReadsAtReset = chipIdReads;
         break;
     case REG_DSP_CONFIG:
         lastDspWrite = value;
@@ -116,9 +120,9 @@ bool busReadRegisterBufferStart(const extDevice_t *dev, uint8_t reg, uint8_t *da
     if (!startOk || reg != REG_TEMP_DATA) {
         return false;
     }
-    const unsigned skip = (dev->bus->busType == BUS_TYPE_SPI) ? 1 : 0;
+    UNUSED(dev);
     memset(data, 0xEE, length);
-    memcpy(data + skip, sampleFrame, length - skip);
+    memcpy(data, sampleFrame, length);
     return true;
 }
 
@@ -160,6 +164,7 @@ static void setUp(void)
     lastOsrWrite = lastOdrWrite = lastDspWrite = lastIirWrite = 0xFF;
     lastReadStartLength = 0;
     requestedClock = 0;
+    chipIdReads = chipIdReadsAtReset = 0;
     sampleFrame = roomFrame;
     bmp5xxSampleValid = false;
     bmp5xx_up = bmp5xx_ut = 0;
@@ -232,9 +237,9 @@ TEST(baroBmp5xxTest, TestDetectConfiguresAValidOversamplingAndRate)
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
     EXPECT_EQ(1, resetWrites);
-    EXPECT_EQ(0x0B, lastDspWrite);          // compensation on, IIR output in the data registers
+    EXPECT_EQ(0x2B, lastDspWrite);          // compensation on, IIR output for temperature and pressure
     EXPECT_EQ(0x24, lastIirWrite);          // IIR coefficient 15 for pressure and temperature
-    EXPECT_EQ(0x57, lastOsrWrite);          // pressure 128x, temperature 4x, pressure enabled
+    EXPECT_EQ(0x7A, lastOsrWrite);          // osr_p (bits 5:3) 128x, osr_t (bits 2:0) 4x, pressure enabled
     // datasheet table 7: pressure 128x with temperature 4x allows at most 10 Hz (ODR code 0x17) in normal mode
     EXPECT_EQ(0x17, (lastOdrWrite >> 2) & 0x1F);
     EXPECT_EQ(0x01, lastOdrWrite & 0x03);   // normal mode
@@ -287,17 +292,31 @@ TEST(baroBmp5xxTest, TestNegativeTemperatureKeepsItsSign)
     EXPECT_EQ(85000, pressure);
 }
 
-TEST(baroBmp5xxTest, TestSpiReadSkipsTheDummyByteAndUsesTheDatasheetClock)
+TEST(baroBmp5xxTest, TestSpiReadsTheFrameWithoutADummyByteAtTheDatasheetClock)
 {
     setUp();
     ASSERT_TRUE(detectOn(BUS_TYPE_SPI, NULL, NULL));
     EXPECT_EQ(10000000u, requestedClock);
     readSample();
-    EXPECT_EQ(7u, lastReadStartLength);
+    EXPECT_EQ(6u, lastReadStartLength);
     int32_t pressure = 0, temperature = 0;
     baro.calculate(&pressure, &temperature);
     EXPECT_EQ(101325, pressure);
     EXPECT_EQ(2500, temperature);
+}
+
+TEST(baroBmp5xxTest, TestSpiIsActivatedBeforeTheIdReadAndAfterTheReset)
+{
+    // datasheet 4.1: the first SPI access is a read whose data is invalid
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_SPI, NULL, NULL));
+    EXPECT_EQ(2, chipIdReadsAtReset);       // activation read and the id read
+    EXPECT_EQ(3, chipIdReads);              // and one activation read after the reset
+
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(1, chipIdReadsAtReset);       // I2C needs no activation read
+    EXPECT_EQ(1, chipIdReads);
 }
 
 TEST(baroBmp5xxTest, TestReadStartInvalidatesPreviousSample)
