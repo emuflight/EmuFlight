@@ -320,6 +320,42 @@ TEST(baro2smpb02bTest, TestRawDataWithNoRealSolutionGivesAnInvalidSample)
     EXPECT_EQ(0, temperature);
 }
 
+static void expectInvalidSample(void)
+{
+    EXPECT_FALSE(b2smpbSampleValid);
+    int32_t pressure = 5, temperature = 5;
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);
+    EXPECT_EQ(0, temperature);
+}
+
+TEST(baro2smpb02bTest, TestTemperatureDataWithNoRealSolutionGivesAnInvalidSample)
+{
+    // the largest temperature offset with the largest quadratic term leaves a negative discriminant
+    setUp();
+    setOtp(0xB3, 32767);        // PTAT31
+    setOtp(0xAD, 0x7FFFFF);     // PTAT11
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    sampleFrame = zeroFrame;
+    readSample();
+    expectInvalidSample();
+}
+
+TEST(baro2smpb02bTest, TestZeroLeadingCoefficientGivesAnInvalidSample)
+{
+    setUp();
+    setOtp(0xB3, 0);            // PTAT31: temperature quadratic term 0
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    readSample();
+    expectInvalidSample();
+
+    setUp();
+    setOtp(0xA5, 0);            // PR31: pressure quadratic term 0
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    readSample();
+    expectInvalidSample();
+}
+
 TEST(baro2smpb02bTest, TestStartWritesTheDocumentedMeasurementMode)
 {
     setUp();

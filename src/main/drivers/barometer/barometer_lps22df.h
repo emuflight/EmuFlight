@@ -20,4 +20,16 @@
 
 #pragma once
 
+// 10 MHz max SPI frequency
+#define LPS22DF_SPI_CLK_MAX_HZ              10000000
+
+// the software reset must clear its bit within this time
+#define LPS22DF_RESET_TIMEOUT_MAX_MS        10
+
+// wait after power up before the first access
+#define LPS22DF_STARTUP_DELAY_MS            20
+
+// a one-shot measurement with averaging 16 takes about 3.3 ms; the wait keeps a margin
+#define LPS22DF_CONVERSION_DELAY_US         10000
+
 bool lps22dfDetect(baroDev_t *baro);
