@@ -249,6 +249,14 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
 
 static uint8_t max7456OsdmLast;
 
+const char *max7456GetChipName(void) {
+#ifdef USE_NBD7456
+    return "NBD7456";
+#else
+    return max7456DeviceType == MAX7456_DEVICE_TYPE_AT ? "AT7456E" : "MAX7456";
+#endif
+}
+
 #ifndef USE_NBD7456
 static uint8_t max7456ReadOsdm(void) {
     // END_STRING ends a transaction the chip may still expect after an MCU reset.
@@ -456,9 +464,20 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     }
 #endif
     max7456DeviceDetected = true;
-    // Detect device type by writing and reading CA[8] bit at CMAL[6].
+    // Detect device type by writing and reading CA[8] bit at CMAL[6], with chip select asserted.
+#ifdef USE_NBD7456
+    // NBD7456 keeps the earlier probe without chip select.
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
-    if (max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff) & (1 << 6)) {
+    const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
+#else
+    IOLo(dev->busType_u.spi.csnPin);
+    max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
+    IOHi(dev->busType_u.spi.csnPin);
+    IOLo(dev->busType_u.spi.csnPin);
+    const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+#endif
+    if (cmal & (1 << 6)) {
         max7456DeviceType = MAX7456_DEVICE_TYPE_AT;
     } else {
         max7456DeviceType = MAX7456_DEVICE_TYPE_MAX;

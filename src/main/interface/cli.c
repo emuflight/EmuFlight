@@ -3697,6 +3697,9 @@ static void cliStatus(char *cmdline) {
 #endif
 #endif /* USE_SENSOR_NAMES */
     cliPrintLinefeed();
+#ifdef USE_OSD
+    cliPrintLinef("OSD: %s", osdGetDisplayPortName());
+#endif
 #ifdef USE_SDCARD
     cliSdInfo(NULL);
 #endif

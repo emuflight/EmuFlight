@@ -81,6 +81,8 @@ extern "C" {
     const uint16_t valueTableEntryCount = ARRAYLEN(valueTable);
     const lookupTableEntry_t lookupTables[] = {};
 
+    const char *osdGetDisplayPortName(void) { return "NONE"; }
+
     // storage only: cliSet() compares a value pointer against motorConfigMutable()
     motorConfig_t motorConfig_System;
 

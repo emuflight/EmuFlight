@@ -148,6 +148,7 @@ displayPort_t *max7456DisplayPortInit(const vcdProfile_t *vcdProfile) {
         return NULL;
     }
     displayInit(&max7456DisplayPort, &max7456VTable);
+    max7456DisplayPort.type = DISPLAYPORT_TYPE_MAX7456;
     resync(&max7456DisplayPort);
     return &max7456DisplayPort;
 }
