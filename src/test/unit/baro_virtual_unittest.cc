@@ -23,6 +23,7 @@ extern "C" {
 #include "target.h"
 #include "drivers/barometer/barometer.h"
 #include "drivers/barometer/barometer_virtual.h"
+#include "drivers/bus.h"
 
 }
 
@@ -50,6 +51,14 @@ TEST(BaroVirtualTest, DetectSetsEveryOperation)
     EXPECT_NE(nullptr, dev.read_up);
     EXPECT_NE(nullptr, dev.get_up);
     EXPECT_NE(nullptr, dev.calculate);
+}
+
+TEST(BaroVirtualTest, DetectGivesTheDeviceABusThatIsNotNull)
+{
+    // baroUpdate() calls busBusy(), which reads dev->bus->busType in builds with SPI
+    detectFresh();
+    ASSERT_NE(nullptr, dev.dev.bus);
+    EXPECT_EQ(BUS_TYPE_NONE, dev.dev.bus->busType);
 }
 
 TEST(BaroVirtualTest, OperationsSucceed)

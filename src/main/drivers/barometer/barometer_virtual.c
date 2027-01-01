@@ -27,12 +27,18 @@
 
 #include "common/utils.h"
 
+#include "drivers/bus.h"
+
 #include "barometer.h"
 #include "barometer_virtual.h"
 
 
 static int32_t virtualPressure;
 static int32_t virtualTemperature;
+
+// The virtual sensor has no bus. The scheduler still asks the bus layer whether the device is busy, and that reads
+// dev->bus, so the pointer must not stay null.
+static busDevice_t virtualBus = { .busType = BUS_TYPE_NONE };
 
 
 static bool virtualBaroStart(baroDev_t *baro)
@@ -67,6 +73,8 @@ bool virtualBaroDetect(baroDev_t *baro)
 {
     virtualPressure = 101325;    // pressure in Pa (0m MSL)
     virtualTemperature = 2500;   // temperature in 0.01 C = 25 deg
+
+    baro->dev.bus = &virtualBus;
 
     // these are dummy as temperature is measured as part of pressure
     baro->combined_read = true;
