@@ -98,6 +98,12 @@ void uartReconfigure(uartPort_t *uartPort) {
     uartPort->Handle.Init.HwFlowCtl = UART_HWCONTROL_NONE;
     uartPort->Handle.Init.OneBitSampling = UART_ONE_BIT_SAMPLE_DISABLE;
     uartPort->Handle.Init.Mode = 0;
+#if defined(STM32H7) && defined(USE_LPUART1)
+    // HAL needs kernel clock / prescaler within 3x..4096x baud; DIV1 fails at 9600 and 19200 baud
+    if (uartPort->Handle.Instance == LPUART1) {
+        uartPort->Handle.Init.ClockPrescaler = UART_PRESCALER_DIV8;
+    }
+#endif
     if (uartPort->port.mode & MODE_RX)
         uartPort->Handle.Init.Mode |= UART_MODE_RX;
     if (uartPort->port.mode & MODE_TX)
