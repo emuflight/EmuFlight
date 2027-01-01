@@ -34,6 +34,10 @@ bool b2smpbGetUP(baroDev_t *baro);
 #include "unittest_macros.h"
 #include "gtest/gtest.h"
 
+static_assert(B2SMPB_PRESSURE_MAX_PA == 1.0e6f, "wide guard above the 110 kPa sensor range");
+static_assert(B2SMPB_TEMPERATURE_MIN_C == -100, "wide guard below the -40 C sensor range");
+static_assert(B2SMPB_TEMPERATURE_MAX_C == 200, "wide guard above the 85 C sensor range");
+
 static const uint8_t REG_CHIP_ID = 0xD1;
 static const uint8_t REG_IIR_CNT = 0xF1;
 static const uint8_t REG_CTRL_MEAS = 0xF4;
@@ -410,6 +414,79 @@ TEST(baro2smpb02bTest, TestPressureBelowTheLimitAloneGivesAnInvalidSample)
     static const uint8_t frame[6] = { 0x00, 0x00, 0x00, 0x81, 0x50, 0x94 };
     sampleFrame = frame;
     readSample();
+    expectInvalidSample();
+}
+
+// A frame is the pressure bytes followed by the temperature bytes. The pairs below sit 0.3 to 0.5 percent of the
+// limit inside and outside it: the compensation runs in float, so an exact edge would test the rounding.
+static void readFrame(const uint8_t pressure[3], const uint8_t temperature[3])
+{
+    static uint8_t frame[6];
+    memcpy(frame, pressure, 3);
+    memcpy(frame + 3, temperature, 3);
+    sampleFrame = frame;
+    readSample();
+}
+
+static const uint8_t roomPressureBytes[3] = { 0xB4, 0x79, 0xA3 };
+static const uint8_t roomTemperatureBytes[3] = { 0x81, 0x50, 0x94 };
+
+TEST(baro2smpb02bTest, TestTemperatureUpperLimitAcceptsInsideAndRejectsOutside)
+{
+    // temperature roots 51199.7 and 51200.3 in 1/256 degC, limit 51200
+    static const uint8_t inside[3] = { 0x1C, 0x60, 0x54 };
+    static const uint8_t outside[3] = { 0x1C, 0x60, 0x04 };
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    readFrame(roomPressureBytes, inside);
+    EXPECT_TRUE(b2smpbSampleValid);
+    readFrame(roomPressureBytes, outside);
+    expectInvalidSample();
+}
+
+TEST(baro2smpb02bTest, TestTemperatureLowerLimitAcceptsInsideAndRejectsOutside)
+{
+    // temperature roots -25599.8 and -25600.2 in 1/256 degC, limit -25600
+    static const uint8_t inside[3] = { 0xD1, 0x49, 0xEC };
+    static const uint8_t outside[3] = { 0xD1, 0x4A, 0x3C };
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    readFrame(roomPressureBytes, inside);
+    EXPECT_TRUE(b2smpbSampleValid);
+    readFrame(roomPressureBytes, outside);
+    expectInvalidSample();
+}
+
+TEST(baro2smpb02bTest, TestPressureUpperLimitAcceptsInsideAndRejectsOutside)
+{
+    // PR21 and PR11 at their minimum, a large PR31 and the largest raw pressure give 0.81 MPa before the temperature
+    // compensation; the temperature roots 27685 and 28671 (inside the limit) give 0.995 MPa and 1.005 MPa
+    static const uint8_t pressure[3] = { 0xFF, 0xFF, 0xFF };
+    static const uint8_t temperatureInside[3] = { 0x4F, 0xC1, 0x08 };
+    static const uint8_t temperatureOutside[3] = { 0x4D, 0x87, 0x04 };
+    setUp();
+    setOtp(0xA5, 1000);         // PR31
+    setOtp(0xA3, -32768);       // PR21
+    setOtp(0xA0, -8388608);     // PR11
+    setOtp(0xA9, -32768);       // TEMP21
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    readFrame(pressure, temperatureInside);
+    EXPECT_TRUE(b2smpbSampleValid);
+    readFrame(pressure, temperatureOutside);
+    expectInvalidSample();
+}
+
+TEST(baro2smpb02bTest, TestPressureLowerLimitAcceptsInsideAndRejectsOutside)
+{
+    // with PR11 at 0 the raw pressure 0x800000 compensates to 0 Pa: 1000 counts above it is about 30 Pa, below it
+    // is negative
+    static const uint8_t pressureInside[3] = { 0x80, 0x03, 0xE8 };
+    static const uint8_t pressureOutside[3] = { 0x7F, 0xFC, 0x18 };
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL));
+    readFrame(pressureInside, roomTemperatureBytes);
+    EXPECT_TRUE(b2smpbSampleValid);
+    readFrame(pressureOutside, roomTemperatureBytes);
     expectInvalidSample();
 }
 
