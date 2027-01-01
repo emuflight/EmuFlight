@@ -148,6 +148,8 @@
 #define DEFAULT_VOLTAGE_METER_SOURCE VOLTAGE_METER_ADC
 #define DEFAULT_CURRENT_METER_SOURCE CURRENT_METER_ADC
 #define ADC_INSTANCE ADC2
+// AT32 has no default ADC DMA option; 8 is free of the motor rows above
+#define ADC1_DMA_OPT 8
 
 
 

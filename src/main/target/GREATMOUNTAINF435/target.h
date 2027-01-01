@@ -34,8 +34,8 @@
                                         TIMER_PIN_MAP( 5, MOTOR8_PIN, 2,  9 ) \
                                         TIMER_PIN_MAP( 6, MOTOR1_PIN, 1,  0 ) \
                                         TIMER_PIN_MAP( 7, MOTOR2_PIN, 1,  2 ) \
-                                        TIMER_PIN_MAP( 8, MOTOR3_PIN, 1,  1 ) \
-                                        TIMER_PIN_MAP( 9, MOTOR4_PIN, 1,  3 )
+                                        TIMER_PIN_MAP( 8, MOTOR3_PIN, 2,  1 ) \
+                                        TIMER_PIN_MAP( 9, MOTOR4_PIN, 2,  3 )
 #define MOTOR1_PIN                      PB6
 #define MOTOR2_PIN                      PB7
 #define MOTOR3_PIN                      PB8

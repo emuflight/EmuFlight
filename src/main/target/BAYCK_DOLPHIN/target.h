@@ -86,6 +86,8 @@
 #define USE_SPI_GYRO
 #define USE_EXTI
 #define USE_GYRO_EXTI
+// the EXTI read path compiles only with MPU_INT_EXTI; gyro.c takes each pin from GYRO_n_EXTI_PIN
+#define MPU_INT_EXTI
 
 #define USE_MPU_DATA_READY_SIGNAL
 
