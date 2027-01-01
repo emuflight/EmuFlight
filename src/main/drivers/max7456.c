@@ -251,11 +251,11 @@ static uint8_t max7456ReadOsdm(void) {
     IOLo(dev->busType_u.spi.csnPin);
     spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
     IOHi(dev->busType_u.spi.csnPin);
-    delayMicroseconds(1); // CS pulse width high is 100 ns minimum
+    delayMicroseconds(2); // CS pulse width high is 100 ns minimum; a 1 us wait can end in under 1 us
     IOLo(dev->busType_u.spi.csnPin);
     const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
     IOHi(dev->busType_u.spi.csnPin);
-    delayMicroseconds(1);
+    delayMicroseconds(2);
     return osdm;
 }
 
