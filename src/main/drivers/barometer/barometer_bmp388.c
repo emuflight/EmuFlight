@@ -232,8 +232,6 @@ bool bmp388Detect(const bmp388Config_t *config, baroDev_t *baro)
         return false;
     }
 
-    bmp388EnableDataReadyInterrupt(config, dev);
-
     // read calibration
     if (!bmp388ReadRegisterBuffer(dev, BMP388_TRIMMING_NVM_PAR_T1_LSB_REG, (uint8_t *)&bmp388_cal, sizeof(bmp388_calib_param_t))) {
         bmp388BusDeinit(dev);
@@ -253,6 +251,9 @@ bool bmp388Detect(const bmp388Config_t *config, baroDev_t *baro)
         }
         return false;
     }
+
+    // the pin is claimed only after every step that can fail
+    bmp388EnableDataReadyInterrupt(config, dev);
 
     bmp388BeginForcedMeasurement(dev);
 

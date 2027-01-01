@@ -251,6 +251,16 @@ TEST(baroBmp388Test, TestDetectFailsWhenTheOversamplingWriteFails)
     EXPECT_EQ(0, address);
 }
 
+TEST(baroBmp388Test, TestFailedOversamplingWriteDoesNotClaimTheDataReadyPin)
+{
+    setUp();
+    config.eocTag = 5;
+    osrWriteOk = false;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL));
+    EXPECT_EQ(0, extiConfigured);           // the pin is claimed only after every failable step
+    EXPECT_EQ(-1, lastIntCtrlWrite);
+}
+
 TEST(baroBmp388Test, TestNoSampleIsInvalidAfterDetect)
 {
     setUp();
