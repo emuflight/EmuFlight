@@ -33,27 +33,40 @@
 #include "drivers/exti.h"
 #include "drivers/io.h"
 #include "drivers/nvic.h"
+#include "common/time.h"
 #include "drivers/time.h"
 
 #include "barometer_bmp085.h"
 
 #ifdef USE_BARO
 
+#define BMP085_DATA_TEMP_SIZE 2
+#define BMP085_DATA_PRES_SIZE 3
+#define BMP085_DATA_FRAME_SIZE 3
+
+static DMA_DATA_ZERO_INIT uint8_t sensor_data[BMP085_DATA_FRAME_SIZE];
+
+// a result is valid only after its read completed without a bus error
+STATIC_UNIT_TESTED bool bmp085UtValid;
+STATIC_UNIT_TESTED bool bmp085UpValid;
+
 #if defined(BARO_EOC_GPIO)
 
-static IO_t eocIO;
+static IO_t eocIO = IO_NONE;
+static extiCallbackRec_t bmp085_extiCallbackRec;
 
-static bool isConversionComplete = false;
-static bool isEOCConnected = true;
+STATIC_UNIT_TESTED volatile bool isConversionComplete = false;
+STATIC_UNIT_TESTED bool isEOCConnected = false;
+static timeUs_t conversionStartUs;
 
-// EXTI14 for BMP085 End of Conversion Interrupt
-void bmp085_extiHandler(extiCallbackRec_t* cb) {
+// End of Conversion interrupt
+STATIC_UNIT_TESTED void bmp085_extiHandler(extiCallbackRec_t* cb) {
     UNUSED(cb);
     isConversionComplete = true;
 }
 
-bool bmp085TestEOCConnected(const bmp085Config_t *config);
-# endif
+static bool bmp085TestEOCConnected(baroDev_t *baro);
+#endif
 
 typedef struct {
     int16_t ac1;
@@ -118,16 +131,42 @@ STATIC_UNIT_TESTED bmp085_t bmp085;
 #define UT_DELAY    6000        // 1.5ms margin according to the spec (4.5ms T conversion time)
 #define UP_DELAY    27000       // 6000+21000=27000 1.5ms margin according to the spec (25.5ms P conversion time with OSS=3)
 
-static bool bmp085InitDone = false;
+#if defined(BARO_EOC_GPIO)
+// the state machine reads after UT_DELAY or UP_DELAY
+_Static_assert(BMP085_EOC_TIMEOUT_US == 2 * UP_DELAY, "EOC timeout is twice the pressure delay");
+
+// the delay-based mode no longer needs the interrupt: a floating dead pin would keep raising it
+static void bmp085StopEoc(void) {
+    if (eocIO) {
+        EXTIEnable(eocIO, false);
+    }
+}
+
+// true while the end of conversion interrupt is awaited; a dead pin switches to the delay-based mode
+static bool bmp085WaitingForEoc(void) {
+    if (!isEOCConnected || isConversionComplete) {
+        return false;
+    }
+    if (cmpTimeUs(micros(), conversionStartUs) < BMP085_EOC_TIMEOUT_US) {
+        return true;
+    }
+    isEOCConnected = false;
+    bmp085StopEoc();
+    return false;
+}
+#endif
+
+STATIC_UNIT_TESTED bool bmp085InitDone = false;
 STATIC_UNIT_TESTED uint16_t bmp085_ut;  // static result of temperature measurement
 STATIC_UNIT_TESTED uint32_t bmp085_up;  // static result of pressure measurement
 
 static void bmp085_get_cal_param(extDevice_t *dev);
-static bool bmp085_read_done(baroDev_t *baro);
-static bool bmp085_start_ut(baroDev_t *baro);
-static bool bmp085_get_ut(baroDev_t *baro);
-static bool bmp085_start_up(baroDev_t *baro);
-static bool bmp085_get_up(baroDev_t *baro);
+STATIC_UNIT_TESTED bool bmp085_start_ut(baroDev_t *baro);
+STATIC_UNIT_TESTED bool bmp085_read_ut(baroDev_t *baro);
+STATIC_UNIT_TESTED bool bmp085_get_ut(baroDev_t *baro);
+STATIC_UNIT_TESTED bool bmp085_start_up(baroDev_t *baro);
+STATIC_UNIT_TESTED bool bmp085_read_up(baroDev_t *baro);
+STATIC_UNIT_TESTED bool bmp085_get_up(baroDev_t *baro);
 static int32_t bmp085_get_temperature(uint32_t ut);
 static int32_t bmp085_get_pressure(uint32_t up);
 STATIC_UNIT_TESTED void bmp085_calculate(int32_t *pressure, int32_t *temperature);
@@ -160,9 +199,6 @@ bool bmp085Detect(const bmp085Config_t *config, baroDev_t *baro) {
     uint8_t data;
     bool ack;
     bool defaultAddressApplied = false;
-#if defined(BARO_EOC_GPIO)
-    IO_t eocIO = IO_NONE;
-#endif
     if (bmp085InitDone)
         return true;
     bmp085InitXclrIO(config);
@@ -199,22 +235,30 @@ bool bmp085Detect(const bmp085Config_t *config, baroDev_t *baro) {
             baro->ut_delay = UT_DELAY;
             baro->up_delay = UP_DELAY;
             baro->start_ut = bmp085_start_ut;
-            baro->read_ut = bmp085_read_done;
+            baro->read_ut = bmp085_read_ut;
             baro->get_ut = bmp085_get_ut;
             baro->start_up = bmp085_start_up;
-            baro->read_up = bmp085_read_done;
+            baro->read_up = bmp085_read_up;
             baro->get_up = bmp085_get_up;
             baro->calculate = bmp085_calculate;
+            bmp085UtValid = false;
+            bmp085UpValid = false;
 #if defined(BARO_EOC_GPIO)
-            isEOCConnected = bmp085TestEOCConnected(config);
+            isEOCConnected = bmp085TestEOCConnected(baro);
+            if (!isEOCConnected) {
+                bmp085StopEoc();
+            }
 #endif
             bmp085InitDone = true;
             return true;
         }
     }
 #if defined(BARO_EOC_GPIO)
-    if (eocIO)
+    if (eocIO) {
         EXTIRelease(eocIO);
+        IORelease(eocIO);
+        eocIO = IO_NONE;
+    }
 #endif
     BMP085_OFF;
     if (defaultAddressApplied) {
@@ -264,63 +308,98 @@ static int32_t bmp085_get_pressure(uint32_t up) {
     return pressure;
 }
 
-// the bus calls are synchronous: nothing is pending when the state machine reads
-static bool bmp085_read_done(baroDev_t *baro) {
-    UNUSED(baro);
-    return true;
-}
-
-static bool bmp085_start_ut(baroDev_t *baro) {
+STATIC_UNIT_TESTED bool bmp085_start_ut(baroDev_t *baro) {
 #if defined(BARO_EOC_GPIO)
     isConversionComplete = false;
+    conversionStartUs = micros();
 #endif
-    busWriteRegister(&baro->dev, BMP085_CTRL_MEAS_REG, BMP085_T_MEASURE);
-    return true;
+    return busWriteRegisterStart(&baro->dev, BMP085_CTRL_MEAS_REG, BMP085_T_MEASURE);
 }
 
-static bool bmp085_get_ut(baroDev_t *baro) {
-    uint8_t data[2];
+STATIC_UNIT_TESTED bool bmp085_read_ut(baroDev_t *baro) {
+    if (busBusy(&baro->dev, NULL)) {
+        return false;
+    }
 #if defined(BARO_EOC_GPIO)
-    // return old baro value if conversion time exceeds datasheet max when EOC is connected
-    if ((isEOCConnected) && (!isConversionComplete)) {
-        return true;
+    // the conversion is not finished: the state machine retries
+    if (bmp085WaitingForEoc()) {
+        return false;
     }
 #endif
-    busReadRegisterBuffer(&baro->dev, BMP085_ADC_OUT_MSB_REG, data, 2);
-    bmp085_ut = (data[0] << 8) | data[1];
+    const bool started = busReadRegisterBufferStart(&baro->dev, BMP085_ADC_OUT_MSB_REG, sensor_data, BMP085_DATA_TEMP_SIZE);
+    if (started) {
+        bmp085UtValid = false;
+    }
+    return started;
+}
+
+STATIC_UNIT_TESTED bool bmp085_get_ut(baroDev_t *baro) {
+    bool error = false;
+    if (busBusy(&baro->dev, &error)) {
+        return false;
+    }
+    if (error) {
+        return true; // the result stays invalid
+    }
+    bmp085_ut = (sensor_data[0] << 8) | sensor_data[1];
+    bmp085UtValid = true;
     return true;
 }
 
-static bool bmp085_start_up(baroDev_t *baro) {
-    uint8_t ctrl_reg_data;
-    ctrl_reg_data = BMP085_P_MEASURE + (bmp085.oversampling_setting << 6);
+STATIC_UNIT_TESTED bool bmp085_start_up(baroDev_t *baro) {
+    const uint8_t ctrl_reg_data = BMP085_P_MEASURE + (bmp085.oversampling_setting << 6);
 #if defined(BARO_EOC_GPIO)
     isConversionComplete = false;
+    conversionStartUs = micros();
 #endif
-    busWriteRegister(&baro->dev, BMP085_CTRL_MEAS_REG, ctrl_reg_data);
-    return true;
+    return busWriteRegisterStart(&baro->dev, BMP085_CTRL_MEAS_REG, ctrl_reg_data);
+}
+
+STATIC_UNIT_TESTED bool bmp085_read_up(baroDev_t *baro) {
+    if (busBusy(&baro->dev, NULL)) {
+        return false;
+    }
+#if defined(BARO_EOC_GPIO)
+    // the conversion is not finished: the state machine retries
+    if (bmp085WaitingForEoc()) {
+        return false;
+    }
+#endif
+    const bool started = busReadRegisterBufferStart(&baro->dev, BMP085_ADC_OUT_MSB_REG, sensor_data, BMP085_DATA_PRES_SIZE);
+    if (started) {
+        bmp085UpValid = false;
+    }
+    return started;
 }
 
 /** read out up for pressure conversion
  depending on the oversampling ratio setting up can be 16 to 19 bit
  \return up parameter that represents the uncompensated pressure value
  */
-static bool bmp085_get_up(baroDev_t *baro) {
-    uint8_t data[3];
-#if defined(BARO_EOC_GPIO)
-    // return old baro value if conversion time exceeds datasheet max when EOC is connected
-    if ((isEOCConnected) && (!isConversionComplete)) {
-        return true;
+STATIC_UNIT_TESTED bool bmp085_get_up(baroDev_t *baro) {
+    bool error = false;
+    if (busBusy(&baro->dev, &error)) {
+        return false;
     }
-#endif
-    busReadRegisterBuffer(&baro->dev, BMP085_ADC_OUT_MSB_REG, data, 3);
-    bmp085_up = (((uint32_t) data[0] << 16) | ((uint32_t) data[1] << 8) | (uint32_t) data[2])
+    if (error) {
+        return true; // the result stays invalid
+    }
+    bmp085_up = (((uint32_t) sensor_data[0] << 16) | ((uint32_t) sensor_data[1] << 8) | (uint32_t) sensor_data[2])
                 >> (8 - bmp085.oversampling_setting);
+    bmp085UpValid = true;
     return true;
 }
 
 STATIC_UNIT_TESTED void bmp085_calculate(int32_t *pressure, int32_t *temperature) {
     int32_t temp, press;
+    if (!bmp085UtValid || !bmp085UpValid) {
+        // a pressure of 0 marks an invalid sample
+        if (pressure)
+            *pressure = 0;
+        if (temperature)
+            *temperature = 0;
+        return;
+    }
     temp = bmp085_get_temperature(bmp085_ut);
     press = bmp085_get_pressure(bmp085_up);
     if (pressure)
@@ -349,14 +428,16 @@ static void bmp085_get_cal_param(extDevice_t *dev) {
 }
 
 #if defined(BARO_EOC_GPIO)
-bool bmp085TestEOCConnected(const bmp085Config_t *config) {
-    UNUSED(config);
+static bool bmp085TestEOCConnected(baroDev_t *baro) {
     if (!bmp085InitDone && eocIO) {
-        bmp085_start_ut();
+        // EOC is low while idle. If not, assume EOC is not working
+        if (IORead(eocIO)) {
+            return false;
+        }
+        bmp085_start_ut(baro);
         delayMicroseconds(UT_DELAY * 2); // wait twice as long as normal, just to be sure
         // conversion should have finished now so check if EOC is high
-        uint8_t status = IORead(eocIO);
-        if (status) {
+        if (IORead(eocIO)) {
             return true;
         }
     }

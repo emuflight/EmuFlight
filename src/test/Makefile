@@ -48,8 +48,14 @@ atomic_unittest_SRC := \
 		$(TEST_DIR)/atomic_unittest_c.c
 
 baro_bmp085_unittest_SRC := \
-		$(USER_DIR)/drivers/barometer/barometer_bmp085.c \
-		$(USER_DIR)/drivers/io.c
+        $(USER_DIR)/drivers/barometer/barometer_bmp085.c
+
+baro_bmp085_eoc_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_bmp085.c
+
+baro_bmp085_eoc_unittest_DEFINES := \
+                USE_EXTI \
+                BARO_EOC_GPIO
 
 
 adc_h7_unittest_DEFINES := \
