@@ -38,6 +38,7 @@
 
 #include "drivers/barometer/barometer.h"
 #include "drivers/barometer/barometer_bmp085.h"
+#include "drivers/barometer/barometer_bmp388.h"
 #include "drivers/barometer/barometer_bmp280.h"
 #include "drivers/barometer/barometer_dps310.h"
 #include "drivers/barometer/barometer_qmp6988.h"
@@ -46,6 +47,8 @@
 #include "drivers/barometer/barometer_lps.h"
 
 #include "fc/runtime_config.h"
+
+#include "scheduler/scheduler.h"
 
 #include "sensors/barometer.h"
 #include "sensors/sensors.h"
@@ -70,7 +73,7 @@ void pgResetFn_barometerConfig(barometerConfig_t *barometerConfig) {
     // 2. Determine default based on USE_BARO_xxx
     //   a. Precedence is in the order of popularity; BMP280, MS5611 then BMP085, then
     //   b. If SPI variant is specified, it is likely onboard, so take it.
-#if !(defined(DEFAULT_BARO_SPI_BMP280) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_SPI_MS5611) || defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP085) || defined(DEFAULT_BARO_SPI_LPS) || defined(DEFAULT_BARO_SPI_QMP6988) || defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_SPI_DPS310) || defined(DEFAULT_BARO_DPS310))
+#if !(defined(DEFAULT_BARO_SPI_BMP280) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_SPI_MS5611) || defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP085) || defined(DEFAULT_BARO_SPI_LPS) || defined(DEFAULT_BARO_SPI_QMP6988) || defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_SPI_DPS310) || defined(DEFAULT_BARO_DPS310) || defined(DEFAULT_BARO_SPI_BMP388) || defined(DEFAULT_BARO_BMP388))
 #if defined(USE_BARO_BMP280) || defined(USE_BARO_SPI_BMP280)
 #if defined(USE_BARO_SPI_BMP280)
 #define DEFAULT_BARO_SPI_BMP280
@@ -94,6 +97,12 @@ void pgResetFn_barometerConfig(barometerConfig_t *barometerConfig) {
 #define DEFAULT_BARO_SPI_DPS310
 #else
 #define DEFAULT_BARO_DPS310
+#endif
+#elif defined(USE_BARO_BMP388) || defined(USE_BARO_SPI_BMP388)
+#if defined(USE_BARO_SPI_BMP388)
+#define DEFAULT_BARO_SPI_BMP388
+#else
+#define DEFAULT_BARO_BMP388
 #endif
 #elif defined(USE_BARO_SPI_LPS)
 #define DEFAULT_BARO_SPI_LPS
@@ -125,13 +134,19 @@ void pgResetFn_barometerConfig(barometerConfig_t *barometerConfig) {
     barometerConfig->baro_spi_csn = IO_TAG(DPS310_CS_PIN);
     barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(I2CINVALID);
     barometerConfig->baro_i2c_address = 0;
+#elif defined(DEFAULT_BARO_SPI_BMP388)
+    barometerConfig->baro_bustype = BUS_TYPE_SPI;
+    barometerConfig->baro_spi_device = SPI_DEV_TO_CFG(spiDeviceByInstance(BMP388_SPI_INSTANCE));
+    barometerConfig->baro_spi_csn = IO_TAG(BMP388_CS_PIN);
+    barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(I2CINVALID);
+    barometerConfig->baro_i2c_address = 0;
 #elif defined(DEFAULT_BARO_SPI_LPS)
     barometerConfig->baro_bustype = BUS_TYPE_SPI;
     barometerConfig->baro_spi_device = SPI_DEV_TO_CFG(spiDeviceByInstance(LPS_SPI_INSTANCE));
     barometerConfig->baro_spi_csn = IO_TAG(LPS_CS_PIN);
     barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(I2CINVALID);
     barometerConfig->baro_i2c_address = 0;
-#elif defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_BMP085)||defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_DPS310)
+#elif defined(DEFAULT_BARO_MS5611) || defined(DEFAULT_BARO_BMP280) || defined(DEFAULT_BARO_BMP085)||defined(DEFAULT_BARO_QMP6988) || defined(DEFAULT_BARO_DPS310) || defined(DEFAULT_BARO_BMP388)
     // All I2C devices shares a default config with address = 0 (per device default)
     barometerConfig->baro_bustype = BUS_TYPE_I2C;
     barometerConfig->baro_i2c_device = I2C_DEV_TO_CFG(BARO_I2C_INSTANCE);
@@ -161,7 +176,7 @@ static uint32_t baroPressureSum = 0;
 bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
     // Detect what pressure sensors are available. baro->update() is set to sensor-specific update function
     baroSensor_e baroHardware = baroHardwareToUse;
-#if !defined(USE_BARO_BMP085) && !defined(USE_BARO_MS5611) && !defined(USE_BARO_SPI_MS5611) && !defined(USE_BARO_BMP280) && !defined(USE_BARO_SPI_BMP280)&& !defined(USE_BARO_QMP6988) && !defined(USE_BARO_SPI_QMP6988) && !defined(USE_BARO_DPS310) && !defined(USE_BARO_SPI_DPS310)
+#if !defined(USE_BARO_BMP085) && !defined(USE_BARO_MS5611) && !defined(USE_BARO_SPI_MS5611) && !defined(USE_BARO_BMP280) && !defined(USE_BARO_SPI_BMP280)&& !defined(USE_BARO_QMP6988) && !defined(USE_BARO_SPI_QMP6988) && !defined(USE_BARO_DPS310) && !defined(USE_BARO_SPI_DPS310) && !defined(USE_BARO_BMP388) && !defined(USE_BARO_SPI_BMP388)
     UNUSED(dev);
 #endif
     switch (barometerConfig()->baro_bustype) {
@@ -243,6 +258,14 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
         }
 #endif
         FALLTHROUGH;
+    case BARO_BMP388:
+#if defined(USE_BARO_BMP388) || defined(USE_BARO_SPI_BMP388)
+        if (bmp388Detect(dev)) {
+            baroHardware = BARO_BMP388;
+            break;
+        }
+#endif
+        FALLTHROUGH;
     case BARO_NONE:
         baroHardware = BARO_NONE;
         break;
@@ -306,8 +329,12 @@ static uint32_t recalculateBarometerTotal(uint32_t pressureTotal, int32_t newPre
 }
 
 typedef enum {
-    BAROMETER_NEEDS_SAMPLES = 0,
-    BAROMETER_NEEDS_CALCULATION
+    BARO_STATE_PRESSURE_START = 0,
+    BARO_STATE_PRESSURE_READ,
+    BARO_STATE_PRESSURE_SAMPLE,
+    BARO_STATE_TEMPERATURE_START,
+    BARO_STATE_TEMPERATURE_READ,
+    BARO_STATE_TEMPERATURE_SAMPLE
 } barometerState_e;
 
 
@@ -316,18 +343,73 @@ bool isBaroReady(void) {
 }
 
 uint32_t baroUpdate(void) {
-    static barometerState_e state = BAROMETER_NEEDS_SAMPLES;
+    static barometerState_e state = BARO_STATE_PRESSURE_START;
+    uint32_t sleepTime = 1000; // Wait 1ms between states
+    if (busBusy(&baro.dev.dev, NULL)) {
+        // If the bus is busy, simply return to have another go later
+        schedulerIgnoreTaskStateTime();
+        return sleepTime;
+    }
+    // The bus calls are synchronous: a false result is a failed or refused transfer (an I2C
+    // fault has already blocked until its timeout), so its time stays in the task statistics.
+    // Retry once per conversion period, never at the 1 ms state pace.
+    const uint32_t failSleepTime = MAX(sleepTime, (uint32_t)baro.dev.up_delay);
     switch (state) {
     default:
-    case BAROMETER_NEEDS_SAMPLES:
-        baro.dev.get_ut(&baro.dev);
-        baro.dev.start_up(&baro.dev);
-        state = BAROMETER_NEEDS_CALCULATION;
-        return baro.dev.up_delay;
+    case BARO_STATE_TEMPERATURE_START:
+        if (baro.dev.start_ut(&baro.dev)) {
+            state = BARO_STATE_TEMPERATURE_READ;
+            sleepTime = baro.dev.ut_delay;
+        } else {
+            // the conversion did not start: a later read would return the old result
+            baroSampleAccepted = false; // stale sum must not feed calibration
+            sleepTime = failSleepTime;
+        }
         break;
-    case BAROMETER_NEEDS_CALCULATION:
-        baro.dev.get_up(&baro.dev);
-        baro.dev.start_ut(&baro.dev);
+    case BARO_STATE_TEMPERATURE_READ:
+        if (baro.dev.read_ut(&baro.dev)) {
+            state = BARO_STATE_TEMPERATURE_SAMPLE;
+        } else {
+            // No action was taken as the read has not completed
+            baroSampleAccepted = false; // stale sum must not feed calibration
+            sleepTime = failSleepTime;
+        }
+        break;
+    case BARO_STATE_TEMPERATURE_SAMPLE:
+        if (baro.dev.get_ut(&baro.dev)) {
+            state = BARO_STATE_PRESSURE_START;
+        } else {
+            // No action was taken as the read has not completed
+            baroSampleAccepted = false; // stale sum must not feed calibration
+            sleepTime = failSleepTime;
+        }
+        break;
+    case BARO_STATE_PRESSURE_START:
+        if (baro.dev.start_up(&baro.dev)) {
+            state = BARO_STATE_PRESSURE_READ;
+            sleepTime = baro.dev.up_delay;
+        } else {
+            // the conversion did not start: a later read would return the old result
+            baroSampleAccepted = false; // stale sum must not feed calibration
+            sleepTime = failSleepTime;
+        }
+        break;
+    case BARO_STATE_PRESSURE_READ:
+        if (baro.dev.read_up(&baro.dev)) {
+            state = BARO_STATE_PRESSURE_SAMPLE;
+        } else {
+            // No action was taken as the read has not completed
+            baroSampleAccepted = false; // stale sum must not feed calibration
+            sleepTime = failSleepTime;
+        }
+        break;
+    case BARO_STATE_PRESSURE_SAMPLE:
+        if (!baro.dev.get_up(&baro.dev)) {
+            // No action was taken as the read has not completed
+            baroSampleAccepted = false; // stale sum must not feed calibration
+            sleepTime = failSleepTime;
+            break;
+        }
         baro.dev.calculate(&baroPressure, &baroTemperature);
         // a pressure of 0 marks an invalid sample: keep the last valid values
         baroSampleAccepted = baroPressure > 0;
@@ -336,10 +418,14 @@ uint32_t baroUpdate(void) {
             baro.baroTemperature = baroTemperature;
             baroPressureSum = recalculateBarometerTotal(baroPressureSum, baroPressure);
         }
-        state = BAROMETER_NEEDS_SAMPLES;
-        return baro.dev.ut_delay;
+        if (baro.dev.combined_read) {
+            state = BARO_STATE_PRESSURE_START;
+        } else {
+            state = BARO_STATE_TEMPERATURE_START;
+        }
         break;
     }
+    return sleepTime;
 }
 
 int32_t baroCalculateAltitude(void) {

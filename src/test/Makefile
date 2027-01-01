@@ -48,8 +48,14 @@ atomic_unittest_SRC := \
 		$(TEST_DIR)/atomic_unittest_c.c
 
 baro_bmp085_unittest_SRC := \
-		$(USER_DIR)/drivers/barometer/barometer_bmp085.c \
-		$(USER_DIR)/drivers/io.c
+        $(USER_DIR)/drivers/barometer/barometer_bmp085.c
+
+baro_bmp085_eoc_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_bmp085.c
+
+baro_bmp085_eoc_unittest_DEFINES := \
+                USE_EXTI \
+                BARO_EOC_GPIO
 
 
 adc_h7_unittest_DEFINES := \
@@ -58,12 +64,44 @@ adc_h7_unittest_DEFINES := \
 adc_internal_unittest_DEFINES := \
 		USE_ADC_INTERNAL
 
+baro_bmp388_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_bmp388.c
+
+baro_bmp388_unittest_DEFINES := \
+                USE_BARO_BMP388 \
+                USE_BARO_SPI_BMP388
+
 baro_bmp280_unittest_SRC := \
 		$(USER_DIR)/drivers/barometer/barometer_bmp280.c
 
 baro_bmp280_unittest_DEFINES := \
                 USE_BARO_BMP280 \
                 USE_BARO_SPI_BMP280
+
+baro_dps310_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_dps310.c
+
+baro_dps310_unittest_DEFINES := \
+                USE_BARO_DPS310
+
+baro_lps_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_lps.c
+
+baro_lps_unittest_DEFINES := \
+                USE_BARO_SPI_LPS
+
+baro_qmp6988_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_qmp6988.c
+
+baro_qmp6988_unittest_DEFINES := \
+                USE_BARO_QMP6988 \
+                USE_BARO_SPI_QMP6988
+
+baro_update_unittest_SRC := \
+		$(USER_DIR)/sensors/barometer.c \
+		$(USER_DIR)/pg/pg.c \
+		$(USER_DIR)/common/explog_approx.c \
+		$(USER_DIR)/common/maths.c
 
 baro_ms5611_unittest_SRC := \
 		$(USER_DIR)/drivers/barometer/barometer_ms5611.c
@@ -840,6 +878,12 @@ endif
 io_serial_unittest_SRC := \
 		$(USER_DIR)/io/serial.c \
 		$(USER_DIR)/drivers/serial_pinconfig.c
+
+io_serial_unittest_DEFINES := \
+        USE_UART9 \
+        USE_UART10 \
+        USE_LPUART1 \
+        SERIAL_PORT_COUNT=11
 
 
 ledstrip_unittest_SRC := \
