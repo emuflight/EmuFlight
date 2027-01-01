@@ -34,10 +34,16 @@
 
 #include "build/build_config.h"
 
+#include "common/utils.h"
+
 #include "drivers/rcc.h"
 #include "drivers/serial.h"
 #include "drivers/serial_uart.h"
 #include "drivers/serial_uart_impl.h"
+
+// uartPinConfigure() indexes the pin arrays with the device number.
+STATIC_ASSERT(LPUARTDEV_1 == RESOURCE_LPUART_OFFSET, lpuart_pin_slot_mismatch);
+STATIC_ASSERT(UARTDEV_10 < RESOURCE_LPUART_OFFSET, uart_pin_slot_overlaps_lpuart);
 
 #if UARTDEV_COUNT > 0
 FAST_RAM_ZERO_INIT uartDevice_t uartDevice[UARTDEV_COUNT];      // Only those configured in target.h

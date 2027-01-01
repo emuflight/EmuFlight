@@ -21,6 +21,7 @@
 
 extern "C" {
 #include "common/axis.h"
+#include "pg/pg.h"
 #include "drivers/sensor.h"
 #include "sensors/boardalignment.h"
 #include "sensors/sensors.h"
@@ -264,4 +265,17 @@ TEST(AlignSensorTest, ClockwiseOneEightyDegreesFlip)
 TEST(AlignSensorTest, ClockwiseTwoSeventyDegreesFlip)
 {
     testCWFlip(CW270_DEG_FLIP, 270);
+}
+
+TEST(AlignSensorTest, TargetDefaultBoardAlignment)
+{
+    static_assert(DEFAULT_ALIGN_BOARD_ROLL == 180, "test define");
+    static_assert(BOARD_ALIGNMENT_MIN == -180 && BOARD_ALIGNMENT_MAX == 360, "CLI and MSP range");
+    EXPECT_GE(DEFAULT_ALIGN_BOARD_PITCH, BOARD_ALIGNMENT_MIN);
+    EXPECT_LE(DEFAULT_ALIGN_BOARD_YAW, BOARD_ALIGNMENT_MAX);
+    pgResetAll();
+    EXPECT_EQ(180, boardAlignment()->rollDegrees);
+    EXPECT_EQ(-45, boardAlignment()->pitchDegrees);
+    EXPECT_EQ(315, boardAlignment()->yawDegrees);
+    EXPECT_FALSE(isBoardAlignmentStandard(boardAlignment()));
 }

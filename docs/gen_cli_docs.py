@@ -273,7 +273,7 @@ def _parse_entry(text, pg, ifdef_conds):
 
 def _decode_type(flags):
     for token, label in [
-        ('VAR_UINT32', 'uint32'), ('VAR_INT16', 'int16'), ('VAR_UINT16', 'uint16'),
+        ('VAR_UINT32', 'uint32'), ('VAR_INT32', 'int32'), ('VAR_INT16', 'int16'), ('VAR_UINT16', 'uint16'),
         ('VAR_INT8', 'int8'), ('VAR_UINT8', 'uint8'),
     ]:
         if token in flags:
