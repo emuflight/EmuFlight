@@ -60,7 +60,6 @@
 #define USE_MAX7456
 #define MAX7456_SPI_INSTANCE    SPI3
 #define MAX7456_SPI_CS_PIN      PB14
-#define MAX7456_SHARED_SPI_BUS
 #define FLASH_CS_PIN            PB3
 #define FLASH_SPI_INSTANCE      SPI3
 

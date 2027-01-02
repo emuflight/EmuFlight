@@ -69,7 +69,6 @@
 #define SPI3_SDO_PIN            PB5
 
 #define USE_MAX7456
-#define MAX7456_SHARED_SPI_BUS
 #define MAX7456_SPI_INSTANCE    SPI3
 #define MAX7456_SPI_CS_PIN      PD2
 
