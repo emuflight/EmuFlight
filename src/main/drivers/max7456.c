@@ -465,7 +465,7 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     // NBD7456 parts are not checked: the part did not pass this check on hardware and its OSDM answer is unread.
     if (!max7456ChipAnswers()) {
         spiSetDivisor(dev->bus->busType_u.spi.instance, max7456RestoreClock);
-        IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_IPU);
+        // Keep chip select driven high: some targets need it driven, not pulled up (level shifter).
         IORelease(dev->busType_u.spi.csnPin);
         return false;
     }
