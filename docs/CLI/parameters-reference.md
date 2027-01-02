@@ -1,7 +1,7 @@
 # CLI Reference
 
 > **Auto-generated** — do not edit manually.
-> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2026-12-31 | Commit: `254a60f01` | Firmware: `0.5.0` | MSP: `1.55.4`
+> Source: `src/main/interface/settings.c`, `src/main/interface/cli.c` | Generated: 2027-01-01 | Commit: `5e5cb8a8c2` | Firmware: `0.5.0` | MSP: `1.55.4`
 
 Settings parameters (`valueTable[]`) and CLI commands that persist config through
 their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered here.
@@ -160,7 +160,7 @@ their own dedicated table instead (`cmdTable[]`, PG-backed) are both covered her
 | `baro_spi_device` | uint8 | master | `0` – `5` | `USE_BARO` |
 | `baro_i2c_device` | uint8 | master | `0` – `5` | `USE_BARO` |
 | `baro_i2c_address` | uint8 | master | `0` – `119` | `USE_BARO` |
-| `baro_hardware` | uint8 | master | `AUTO`, `NONE`, `BMP085`, `MS5611`, `BMP280`, `LPS`, `QMP6988`, `DPS310`, `BMP388` | `USE_BARO` |
+| `baro_hardware` | uint8 | master | `AUTO`, `NONE`, `BMP085`, `MS5611`, `BMP280`, `LPS`, `QMP6988`, `DPS310`, `BMP388`, `2SMPB_02B`, `LPS22DF`, `BMP580`, `BMP581`, `VIRTUAL` | `USE_BARO` |
 | `baro_tab_size` | uint8 | master | `1` – `48` | `USE_BARO` |
 | `baro_noise_lpf` | uint16 | master | `0` – `1000` | `USE_BARO` |
 | `baro_cf_vel` | uint16 | master | `0` – `1000` | `USE_BARO` |

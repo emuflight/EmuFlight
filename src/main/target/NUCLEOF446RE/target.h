@@ -67,7 +67,7 @@
 //#define ENSURE_MPU_DATA_READY_IS_LOW
 
 #define USE_BARO
-#define USE_FAKE_BARO
+#define USE_VIRTUAL_BARO
 //#define USE_BARO_BMP085
 //#define USE_BARO_BMP280
 //#define USE_BARO_MS5611

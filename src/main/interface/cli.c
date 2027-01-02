@@ -3697,6 +3697,13 @@ static void cliStatus(char *cmdline) {
 #endif
 #endif /* USE_SENSOR_NAMES */
     cliPrintLinefeed();
+#ifdef USE_OSD
+    const char *osdChipName = osdGetChipName();
+    const bool osdMsp = osdIsMspDisplayPort();
+    if (osdChipName || osdMsp) {
+        cliPrintLinef("OSD: %s%s%s", osdChipName ? osdChipName : "", (osdChipName && osdMsp) ? " " : "", osdMsp ? "MSP" : "");
+    }
+#endif
 #ifdef USE_SDCARD
     cliSdInfo(NULL);
 #endif
@@ -3920,6 +3927,7 @@ const cliResourceValue_t resourceTable[] = {
 #endif
 #ifdef USE_BARO
     DEFS( OWNER_BARO_CS,       PG_BAROMETER_CONFIG, barometerConfig_t, baro_spi_csn ),
+    DEFS( OWNER_BARO_EXTI,     PG_BAROMETER_CONFIG, barometerConfig_t, baro_eoc_tag ),
 #endif
 #ifdef USE_MAG
     DEFS( OWNER_COMPASS_CS,    PG_COMPASS_CONFIG, compassConfig_t, mag_spi_csn ),

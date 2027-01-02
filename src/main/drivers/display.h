@@ -22,9 +22,15 @@
 
 struct displayPortVTable_s;
 
+typedef enum {
+    DISPLAYPORT_TYPE_OTHER = 0,
+    DISPLAYPORT_TYPE_HDZERO,
+} displayPortType_e;
+
 typedef struct displayPort_s {
     const struct displayPortVTable_s *vTable;
     void *device;
+    uint8_t type; // displayPortType_e
     uint8_t rows;
     uint8_t cols;
     uint8_t posX;

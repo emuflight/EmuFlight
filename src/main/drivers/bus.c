@@ -23,6 +23,8 @@
 
 #include "platform.h"
 
+#include "common/utils.h"
+
 #include "drivers/bus.h"
 #include "drivers/bus_i2c_busdev.h"
 #include "drivers/bus_spi.h"
@@ -127,15 +129,22 @@ uint8_t busReadRegister(const extDevice_t *dev, uint8_t reg) {
 }
 
 // busBusy is for I2C async operation polling. SPI transfers always complete before returning
-// (via spiWait), so from the bus abstraction perspective SPI is never busy.
+// (via spiWait), so from the bus abstraction perspective SPI is never busy. A transfer that timed out
+// is reported as an error of the device that made it.
 bool busBusy(const extDevice_t *dev, bool *error) {
-    UNUSED(error);
 #ifdef USE_SPI
     if (dev->bus->busType == BUS_TYPE_SPI) {
+        if (error && dev->transferFailed) {
+            // a poll without an error pointer must leave the record for the caller that reads it
+            ((extDevice_t *)dev)->transferFailed = false;   // dev is a driver-owned object, never const storage
+            *error = true;
+        }
         return false;
     }
+    UNUSED(error);
 #else
     UNUSED(dev);
+    UNUSED(error);
 #endif
     return false;
 }

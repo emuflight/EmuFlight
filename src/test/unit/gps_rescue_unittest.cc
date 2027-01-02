@@ -29,6 +29,7 @@ extern "C" {
     #include "flight/gps_rescue.h"
     #include "io/gps.h"
     #include "pg/pg.h"
+    #include "sensors/acceleration.h"
 
     void testRescueSetMicros(uint32_t us);
     void testRescueSetCrashRecovery(bool active);
@@ -274,6 +275,47 @@ TEST(GpsRescueSensorTest, LostReceiverZeroesTheSatelliteCountWithoutNewData)
     gpsSol.numSat = 0;
     sensorUpdate();
     EXPECT_EQ(0, rescueState.sensor.numSat);
+}
+
+#define ACC_1G_COUNTS 2048 // raw counts of one G in the test sensor
+
+static void newDataSensorUpdate(void)
+{
+    nowUs += SECOND_US; // a zero time step would divide by zero in the climb-rate calculation
+    testRescueSetMicros(nowUs);
+    rescueNewGpsData();
+    sensorUpdate();
+}
+
+TEST(GpsRescueSensorTest, AccMagnitudeIsTheWholeVectorInG)
+{
+    acc.dev.acc_1G = ACC_1G_COUNTS;
+    acc.accADC[X] = 0;
+    acc.accADC[Y] = 0;
+    acc.accADC[Z] = ACC_1G_COUNTS;
+    newDataSensorUpdate();
+    EXPECT_NEAR(1.0f, rescueState.sensor.accMagnitude, 1e-4f); // at rest: 1 G
+
+    acc.accADC[Y] = ACC_1G_COUNTS; // a lateral load must weigh as much as the vertical one
+    newDataSensorUpdate();
+    EXPECT_NEAR(1.41421356f, rescueState.sensor.accMagnitude, 1e-4f);
+
+    acc.accADC[X] = ACC_1G_COUNTS;
+    newDataSensorUpdate();
+    EXPECT_NEAR(1.7320508f, rescueState.sensor.accMagnitude, 1e-4f);
+
+    // Leave no state for later tests: this call clears the new-data flag, the sensor fields return to zero.
+    nowUs += SECOND_US;
+    testRescueSetMicros(nowUs);
+    updateGPSRescueState();
+    acc.dev.acc_1G = 0;
+    rescueState.sensor.accMagnitude = 0;
+    rescueState.sensor.accMagnitudeAvg = 0;
+    rescueState.sensor.zVelocity = 0;
+    rescueState.sensor.zVelocityAvg = 0;
+    acc.accADC[X] = 0;
+    acc.accADC[Y] = 0;
+    acc.accADC[Z] = 0;
 }
 
 TEST(GpsRescueSensorTest, LostReceiverAbortsTheRescueEndToEnd)

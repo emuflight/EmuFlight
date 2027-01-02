@@ -577,12 +577,23 @@ void spiWriteReg(const extDevice_t *dev, uint8_t reg, uint8_t data) {
     spiWait(dev);
 }
 
+// Runs a synchronous transfer and reports a timeout of that transfer by the return value.
+// A failure recorded earlier for busBusy() stays recorded.
+static bool spiTransferSucceeded(const extDevice_t *dev, bool earlierFailure) {
+    extDevice_t *writable = (extDevice_t *)dev;   // dev is a driver-owned object, never const storage
+    const bool failed = writable->transferFailed;
+    writable->transferFailed = earlierFailure;
+    return !failed;
+}
+
 bool spiWriteRegRB(const extDevice_t *dev, uint8_t reg, uint8_t data) {
     if (spiIsBusy(dev)) {
         return false;
     }
+    const bool earlierFailure = dev->transferFailed;
+    ((extDevice_t *)dev)->transferFailed = false;
     spiWriteReg(dev, reg, data);
-    return true;
+    return spiTransferSucceeded(dev, earlierFailure);
 }
 
 void spiWriteRegBuf(const extDevice_t *dev, uint8_t reg, uint8_t *data, uint32_t length) {
@@ -609,8 +620,10 @@ bool spiReadRegBufRB(const extDevice_t *dev, uint8_t reg, uint8_t *data, uint8_t
     if (spiIsBusy(dev)) {
         return false;
     }
+    const bool earlierFailure = dev->transferFailed;
+    ((extDevice_t *)dev)->transferFailed = false;
     spiReadRegBuf(dev, reg, data, length);
-    return true;
+    return spiTransferSucceeded(dev, earlierFailure);
 }
 
 bool spiReadRegMskBufRB(const extDevice_t *dev, uint8_t reg, uint8_t *data, uint8_t length) {

@@ -64,10 +64,39 @@ adc_h7_unittest_DEFINES := \
 adc_internal_unittest_DEFINES := \
 		USE_ADC_INTERNAL
 
+baro_bmp5xx_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_bmp5xx.c
+
+baro_bmp5xx_unittest_DEFINES := \
+                USE_EXTI \
+                USE_BARO_BMP580 \
+                USE_BARO_SPI_BMP580
+
+baro_virtual_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_virtual.c
+
+baro_virtual_unittest_DEFINES := \
+                USE_VIRTUAL_BARO
+
+baro_lps22df_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_lps22df.c
+
+baro_lps22df_unittest_DEFINES := \
+                USE_BARO_LPS22DF \
+                USE_BARO_SPI_LPS22DF
+
+baro_2smpb_02b_unittest_SRC := \
+        $(USER_DIR)/drivers/barometer/barometer_2smpb_02b.c
+
+baro_2smpb_02b_unittest_DEFINES := \
+                USE_BARO_2SMBP_02B \
+                USE_BARO_SPI_2SMBP_02B
+
 baro_bmp388_unittest_SRC := \
         $(USER_DIR)/drivers/barometer/barometer_bmp388.c
 
 baro_bmp388_unittest_DEFINES := \
+                USE_EXTI \
                 USE_BARO_BMP388 \
                 USE_BARO_SPI_BMP388
 
@@ -122,6 +151,7 @@ battery_unittest_SRC := \
 
 bus_spi_unittest_SRC := \
 		$(USER_DIR)/drivers/bus_spi.c \
+		$(USER_DIR)/drivers/bus.c \
 		$(USER_DIR)/build/atomic.c
 
 bus_spi_unittest_DEFINES := \
