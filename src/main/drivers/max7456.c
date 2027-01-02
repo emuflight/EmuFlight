@@ -167,6 +167,8 @@
 // OSDM power-on value; the driver never writes the register.
 #define MAX7456_OSDM_RESET_VALUE 0x1b
 // Datasheets give 50 ms (typ) for registers to answer after power-up or hardware reset, no maximum.
+// CS pulse width high is 100 ns minimum; a 1 us wait can end in under 1 us.
+#define MAX7456_CS_HIGH_US 2
 #define MAX7456_PRESENCE_TIMEOUT_MS 200
 
 #define NVM_RAM_SIZE            54
@@ -267,11 +269,11 @@ static uint8_t max7456ReadOsdm(void) {
     IOLo(dev->busType_u.spi.csnPin);
     spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
     IOHi(dev->busType_u.spi.csnPin);
-    delayMicroseconds(2); // CS pulse width high is 100 ns minimum; a 1 us wait can end in under 1 us
+    delayMicroseconds(MAX7456_CS_HIGH_US);
     IOLo(dev->busType_u.spi.csnPin);
     const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
     IOHi(dev->busType_u.spi.csnPin);
-    delayMicroseconds(2);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
     max7456OsdmLast = osdm;
     return osdm;
 }
@@ -462,6 +464,7 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
 #ifndef USE_NBD7456
     // NBD7456 parts are not checked: the part did not pass this check on hardware and its OSDM answer is unread.
     if (!max7456ChipAnswers()) {
+        spiSetDivisor(dev->bus->busType_u.spi.instance, max7456RestoreClock);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_IPU);
         IORelease(dev->busType_u.spi.csnPin);
         return false;
@@ -477,6 +480,7 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     IOLo(dev->busType_u.spi.csnPin);
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
     IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
     IOLo(dev->busType_u.spi.csnPin);
     const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
     IOHi(dev->busType_u.spi.csnPin);
