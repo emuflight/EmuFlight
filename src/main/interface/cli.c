@@ -3747,7 +3747,7 @@ static void cliStatus(char *cmdline) {
 }
 
 // Stops input parsing only. The scheduler keeps running, so task and debug values keep updating.
-static void cliSleep(char *cmdline) {
+STATIC_UNIT_TESTED void cliSleep(char *cmdline) {
     char *end;
     const long seconds = strtol(cmdline, &end, 10);
     if (end == cmdline || *end != '\0' || seconds < CLI_SLEEP_SECONDS_MIN || seconds > CLI_SLEEP_SECONDS_MAX) {
@@ -3758,7 +3758,7 @@ static void cliSleep(char *cmdline) {
     cliSleepActive = true;
 }
 
-static bool cliIsSleeping(void) {
+STATIC_UNIT_TESTED bool cliIsSleeping(void) {
     if (cliSleepActive && (int32_t)(millis() - cliSleepUntilMs) >= 0) {
         cliSleepActive = false;
     }
@@ -5289,7 +5289,7 @@ const clicmd_t cmdTable[] = {
 #if defined(USE_BOARD_INFO) && defined(USE_SIGNATURE)
     CLI_COMMAND_DEF("signature", "get / set the board type signature", "[signature]", cliSignature),
 #endif
-    CLI_COMMAND_DEF("sleep", "pause command input", "<seconds>", cliSleep),
+    CLI_COMMAND_DEF("sleep", "pause input; paste over USB 2048 B or UART 128 B is lost", "<seconds>", cliSleep),
 #ifdef USE_SERVOS
 #ifndef USE_QUAD_MIXER_ONLY
     CLI_COMMAND_DEF("smix", "servo mixer", "<rule> <servo> <source> <rate> <speed> <min> <max> <box>\r\n"

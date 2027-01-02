@@ -64,6 +64,8 @@ extern "C" {
     void cliSet(char *cmdline);
     void cliGet(char *cmdline);
     void cliVtx(char *cmdline);
+    void cliSleep(char *cmdline);
+    bool cliIsSleeping(void);
 
     // dmaoptEntry_t stays opaque here -- its definition is private to cli.c; the test
     // only ever forwards a pointer obtained from findDmaoptEntry() back into
@@ -182,6 +184,64 @@ TEST(CLIUnittest, TestCliSetInt32Signed)
     EXPECT_EQ(100, *value);
     cliSet((char *)"int32_unit_test = 361");
     EXPECT_EQ(100, *value);
+}
+
+static uint32_t unitTestMillis = 0;
+
+static_assert(CLI_SLEEP_SECONDS_MIN == 1, "sleep minimum is pinned");
+static_assert(CLI_SLEEP_SECONDS_MAX == 255, "sleep maximum is pinned");
+
+class CliSleepTest : public ::testing::Test {
+protected:
+    void SetUp() override {
+        unitTestMillis += 256u * 1000u;  // past any earlier deadline
+        EXPECT_FALSE(cliIsSleeping());    // clears the sleep state
+        start = unitTestMillis;
+    }
+    uint32_t start;
+};
+
+TEST_F(CliSleepTest, MinimumPausesForOneSecond)
+{
+    char cmd[] = "1";
+    cliSleep(cmd);
+    EXPECT_TRUE(cliIsSleeping());
+    unitTestMillis = start + 999;
+    EXPECT_TRUE(cliIsSleeping());
+    unitTestMillis = start + 1000;
+    EXPECT_FALSE(cliIsSleeping());
+}
+
+TEST_F(CliSleepTest, MaximumPausesForFullRange)
+{
+    char cmd[] = "255";
+    cliSleep(cmd);
+    unitTestMillis = start + 254999;
+    EXPECT_TRUE(cliIsSleeping());
+    unitTestMillis = start + 255000;
+    EXPECT_FALSE(cliIsSleeping());
+}
+
+TEST_F(CliSleepTest, PastLimitAndMalformedInputDoNotPause)
+{
+    const char *bad[] = { "0", "256", "5000", "-1", "x", "5x", "" };
+    for (const char *text : bad) {
+        char cmd[16];
+        snprintf(cmd, sizeof(cmd), "%s", text);
+        cliSleep(cmd);
+        EXPECT_FALSE(cliIsSleeping()) << "input '" << text << "'";
+    }
+}
+
+TEST_F(CliSleepTest, DeadlineSurvivesMillisWraparound)
+{
+    unitTestMillis = 0xFFFFFFFFu - 500u;
+    start = unitTestMillis;
+    char cmd[] = "1";
+    cliSleep(cmd);
+    EXPECT_TRUE(cliIsSleeping());
+    unitTestMillis = start + 1000u;  // wraps to 499
+    EXPECT_FALSE(cliIsSleeping());
 }
 
 TEST(CLIUnittest, TestCliVtx)
@@ -612,7 +672,7 @@ serialPort_t *openSerialPort(serialPortIdentifier_e, serialPortFunction_e, seria
 void serialSetBaudRate(serialPort_t *, uint32_t) {}
 void serialSetMode(serialPort_t *, portMode_e) {}
 void serialPassthrough(serialPort_t *, serialPort_t *, serialConsumer *, serialConsumer *) {}
-uint32_t millis(void) { return 0; }
+uint32_t millis(void) { return unitTestMillis; }
 uint8_t getBatteryCellCount(void) { return 1; }
 void servoMixerLoadMix(int) {}
 const char * getBatteryStateString(void){ return "_getBatteryStateString_"; }
