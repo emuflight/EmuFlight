@@ -154,10 +154,16 @@ void i2cSetOverclock(uint8_t OverClock) {
 }
 
 static bool i2cHandleHardwareFailure(I2CDevice device) {
-    (void)device;
+    I2C_HandleTypeDef *pHandle = &i2cDevice[device].handle;
     i2cErrorCount++;
-    // reinit peripheral + clock out garbage
-    //i2cInit(device);
+    // A failed transfer leaves BUSY set; a PE cycle clears it.
+    pHandle->Instance->CR2 = 0;
+    __HAL_I2C_DISABLE(pHandle);
+    // PE must stay low for 3 APB clocks; the delay is bounded because polling PE can hang in an ISR.
+    for (volatile int i = 0; i < 64; i++) {
+        __NOP();
+    }
+    __HAL_I2C_ENABLE(pHandle);
     return false;
 }
 
@@ -171,9 +177,9 @@ bool i2cWriteBuffer(I2CDevice device, uint8_t addr_, uint8_t reg_, uint8_t len_,
     }
     HAL_StatusTypeDef status;
     if (reg_ == 0xFF)
-        status = HAL_I2C_Master_Transmit(pHandle, addr_ << 1, data, len_, I2C_DEFAULT_TIMEOUT);
+        status = HAL_I2C_Master_Transmit(pHandle, addr_ << 1, data, len_, I2C_TIMEOUT_SYS_TICKS);
     else
-        status = HAL_I2C_Mem_Write(pHandle, addr_ << 1, reg_, I2C_MEMADD_SIZE_8BIT, data, len_, I2C_DEFAULT_TIMEOUT);
+        status = HAL_I2C_Mem_Write(pHandle, addr_ << 1, reg_, I2C_MEMADD_SIZE_8BIT, data, len_, I2C_TIMEOUT_SYS_TICKS);
     if (status != HAL_OK)
         return i2cHandleHardwareFailure(device);
     return true;
@@ -193,9 +199,9 @@ bool i2cRead(I2CDevice device, uint8_t addr_, uint8_t reg_, uint8_t len, uint8_t
     }
     HAL_StatusTypeDef status;
     if (reg_ == 0xFF)
-        status = HAL_I2C_Master_Receive(pHandle, addr_ << 1, buf, len, I2C_DEFAULT_TIMEOUT);
+        status = HAL_I2C_Master_Receive(pHandle, addr_ << 1, buf, len, I2C_TIMEOUT_SYS_TICKS);
     else
-        status = HAL_I2C_Mem_Read(pHandle, addr_ << 1, reg_, I2C_MEMADD_SIZE_8BIT, buf, len, I2C_DEFAULT_TIMEOUT);
+        status = HAL_I2C_Mem_Read(pHandle, addr_ << 1, reg_, I2C_MEMADD_SIZE_8BIT, buf, len, I2C_TIMEOUT_SYS_TICKS);
     if (status != HAL_OK)
         return i2cHandleHardwareFailure(device);
     return true;
