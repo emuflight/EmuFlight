@@ -26,6 +26,7 @@
 
 #ifdef USE_MAX7456
 
+#include "build/atomic.h"
 #include "build/debug.h"
 
 #include "pg/max7456.h"
@@ -254,8 +255,12 @@ static void max7456TransactionEnd(void)
     if (max7456BusClockTaken) {
         busDevice_t *bus = dev->bus;
         max7456BusClockTaken = false;
-        if (max7456BusClockSaved && bus->busType_u.spi.speed != max7456BusClockSaved) {
-            spiSetDivisor(bus->busType_u.spi.instance, max7456BusClockSaved);
+        // An interrupt can start a sequence between the check and the write. A running sequence has set its own
+        // divisor, so the restore is skipped then.
+        ATOMIC_BLOCK(NVIC_PRIO_MAX) {
+            if (!spiIsBusy(dev) && max7456BusClockSaved && bus->busType_u.spi.speed != max7456BusClockSaved) {
+                spiSetDivisor(bus->busType_u.spi.instance, max7456BusClockSaved);
+            }
         }
     }
 }
