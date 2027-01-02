@@ -92,7 +92,6 @@
 #define USE_MAX7456
 #define MAX7456_SPI_INSTANCE    SPI3
 #define MAX7456_SPI_CS_PIN      PA15
-#define MAX7456_SHARED_SPI_BUS
 
 #define USE_GYRO
 #define USE_ACC

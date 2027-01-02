@@ -26,6 +26,7 @@
 
 #ifdef USE_MAX7456
 
+#include "build/atomic.h"
 #include "build/debug.h"
 
 #include "pg/max7456.h"
@@ -53,6 +54,7 @@
 #define DEBUG_MAX7456_SPICLOCK_OVERCLOCK   0
 #define DEBUG_MAX7456_SPICLOCK_DEVTYPE     1
 #define DEBUG_MAX7456_SPICLOCK_DIVISOR     2
+#define DEBUG_MAX7456_SPICLOCK_OSDM        3
 
 // VM0 bits
 #define VIDEO_BUFFER_DISABLE        0x01
@@ -163,6 +165,13 @@
 #define MAX7456ADD_OSDBL        0x6c
 #define MAX7456ADD_STAT         0xA0
 
+// OSDM power-on value; the driver never writes the register.
+#define MAX7456_OSDM_RESET_VALUE 0x1b
+// Datasheets give 50 ms (typ) for registers to answer after power-up or hardware reset, no maximum.
+// CS pulse width high is 100 ns minimum; a 1 us wait can end in under 1 us.
+#define MAX7456_CS_HIGH_US 2
+#define MAX7456_PRESENCE_TIMEOUT_MS 200
+
 #define NVM_RAM_SIZE            54
 #define WRITE_NVR               0xA0
 
@@ -172,33 +181,20 @@
 
 #define CHARS_PER_LINE      30 // XXX Should be related to VIDEO_BUFFER_CHARS_*?
 
-// A target that shares the OSD bus with other devices defines MAX7456_SHARED_SPI_BUS: the OSD clock is set per transaction and the bus is restored afterwards.
-#ifdef MAX7456_SHARED_SPI_BUS
-#define __spiBusTransactionBegin(dev)        {spiSetDivisor((dev)->bus->busType_u.spi.instance, max7456SpiClock);IOLo((dev)->busType_u.spi.csnPin);}
-#else
-#define __spiBusTransactionBegin(dev)        IOLo((dev)->busType_u.spi.csnPin)
-#endif
-
-#ifdef MAX7456_SHARED_SPI_BUS
-#define __spiBusTransactionEnd(dev)       {IOHi((dev)->busType_u.spi.csnPin);spiSetDivisor((dev)->bus->busType_u.spi.instance, max7456RestoreClock);}
-#else
-#define __spiBusTransactionEnd(dev)       IOHi((dev)->busType_u.spi.csnPin)
-#endif
-
 // SCLK period minimum 100 ns (datasheet). A target may set a lower limit for its board wiring.
 #ifndef MAX7456_MAX_SPI_CLK_HZ
 #define MAX7456_MAX_SPI_CLK_HZ          10000000
 #endif
 // Half the limit while the device type is probed.
 #define MAX7456_INIT_MAX_SPI_CLK_HZ     (MAX7456_MAX_SPI_CLK_HZ / 2)
-// Clock left on a shared bus after an OSD transaction. Devices on the segment API reapply their own divisor at the next transfer.
-#define MAX7456_RESTORE_SPI_CLK_HZ      20000000
 
 static extDevice_t max7456BusDevice;
 static extDevice_t *dev = &max7456BusDevice;
 
 static uint16_t max7456SpiClock;
-static uint16_t max7456RestoreClock;
+// Bus divisor in force before the OSD took the bus; 0 while the OSD holds it or the bus divisor was never set.
+static uint16_t max7456BusClockSaved;
+static bool max7456BusClockTaken;
 
 uint16_t maxScreenSize = VIDEO_BUFFER_CHARS_PAL;
 
@@ -229,8 +225,45 @@ static bool max7456Lock         = false;
 static bool fontIsLoading       = false;
 
 static uint8_t max7456DeviceType;
+static bool max7456DeviceDetected = false;
 
 static void max7456DrawScreenSlow(void);
+
+// Every OSD transaction runs at the OSD clock and hands the bus divisor back: devices on the segment
+// API reapply their own divisor, and blocking users (spiTransfer on the instance) keep the register they set.
+static void max7456TransactionBegin(void)
+{
+    busDevice_t *bus = dev->bus;
+#ifdef MAX7456_DMA_CHANNEL_TX
+    while (dmaTransactionInProgress); // The DMA completion interrupt ends the previous transaction
+#endif
+    if (!max7456BusClockTaken) {
+        // A sequence another device started on this bus must end before the divisor or chip select changes.
+        spiWait(dev);
+        max7456BusClockTaken = true;
+        max7456BusClockSaved = bus->busType_u.spi.speed;
+        if (bus->busType_u.spi.speed != max7456SpiClock) {
+            spiSetDivisor(bus->busType_u.spi.instance, max7456SpiClock);
+        }
+    }
+    IOLo(dev->busType_u.spi.csnPin);
+}
+
+static void max7456TransactionEnd(void)
+{
+    IOHi(dev->busType_u.spi.csnPin);
+    if (max7456BusClockTaken) {
+        busDevice_t *bus = dev->bus;
+        max7456BusClockTaken = false;
+        // An interrupt can start a sequence between the check and the write. A running sequence has set its own
+        // divisor, so the restore is skipped then.
+        ATOMIC_BLOCK(NVIC_PRIO_MAX) {
+            if (!spiIsBusy(dev) && max7456BusClockSaved && bus->busType_u.spi.speed != max7456BusClockSaved) {
+                spiSetDivisor(bus->busType_u.spi.instance, max7456BusClockSaved);
+            }
+        }
+    }
+}
 
 static uint8_t max7456Send(uint8_t add, uint8_t data) {
     spiTransferByte(dev->bus->busType_u.spi.instance, add);
@@ -239,6 +272,50 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
 #endif
     return spiTransferByte(dev->bus->busType_u.spi.instance, data);
 }
+
+static uint8_t max7456OsdmLast;
+
+const char *max7456GetChipName(void) {
+    if (!max7456DeviceDetected) {
+        return NULL;
+    }
+#ifdef USE_NBD7456
+    // No presence check runs on these targets: a chip counts as found when the plain OSDM read answers.
+    return max7456OsdmLast == MAX7456_OSDM_RESET_VALUE ? "NBD7456" : NULL;
+#else
+    return max7456DeviceType == MAX7456_DEVICE_TYPE_AT ? "AT7456E" : "MAX7456";
+#endif
+}
+
+#ifndef USE_NBD7456
+static uint8_t max7456ReadOsdm(void) {
+    // END_STRING ends a transaction the chip may still expect after an MCU reset.
+    IOLo(dev->busType_u.spi.csnPin);
+    spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
+    IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
+    IOLo(dev->busType_u.spi.csnPin);
+    const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
+    max7456OsdmLast = osdm;
+    return osdm;
+}
+
+// Two matching reads in a row: one stray byte on a floating bus must not pass as a chip.
+static bool max7456ChipAnswers(void) {
+    const uint32_t deadline = millis() + MAX7456_PRESENCE_TIMEOUT_MS;
+    for (;;) {
+        if (max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE && max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE) {
+            return true;
+        }
+        if ((int32_t)(millis() - deadline) >= 0) {
+            return false;
+        }
+        delay(1);
+    }
+}
+#endif
 
 #ifdef MAX7456_DMA_CHANNEL_TX
 static void max7456SendDma(void* tx_buffer, void* rx_buffer, uint16_t buffer_size) {
@@ -292,7 +369,7 @@ static void max7456SendDma(void* tx_buffer, void* rx_buffer, uint16_t buffer_siz
     DMA_ITConfig(MAX7456_DMA_CHANNEL_TX, DMA_IT_TC, ENABLE);
 #endif
     // Enable SPI TX/RX request
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     dmaTransactionInProgress = true;
     SPI_I2S_DMACmd(dev->bus->busType_u.spi.instance,
 #ifdef MAX7456_DMA_CHANNEL_RX
@@ -321,7 +398,7 @@ void max7456_dma_irq_handler(dmaChannelDescriptor_t* descriptor) {
                        SPI_I2S_DMAReq_Rx |
 #endif
                        SPI_I2S_DMAReq_Tx, DISABLE);
-        __spiBusTransactionEnd(dev);
+        max7456TransactionEnd();
         dmaTransactionInProgress = false;
     }
     if (DMA_GET_FLAG_STATUS(descriptor, DMA_IT_HTIF)) {
@@ -341,7 +418,7 @@ uint8_t max7456GetRowsCount(void) {
 void max7456ReInit(void) {
     uint8_t srdata = 0;
     static bool firstInit = true;
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     switch (videoSignalCfg) {
     case VIDEO_SYSTEM_PAL:
         videoSignalReg = VIDEO_MODE_PAL | OSD_ENABLE;
@@ -369,13 +446,13 @@ void max7456ReInit(void) {
     // Set all rows to same charactor black/white level
     max7456Brightness(0, 2);
     // Re-enable MAX7456 (last function call disables it)
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     // Make sure the Max7456 is enabled
     max7456Send(MAX7456ADD_VM0, videoSignalReg);
     max7456Send(MAX7456ADD_HOS, hosRegValue);
     max7456Send(MAX7456ADD_VOS, vosRegValue);
     max7456Send(MAX7456ADD_DMM, displayMemoryModeReg | CLEAR_DISPLAY);
-    __spiBusTransactionEnd(dev);
+    max7456TransactionEnd();
     // Clear shadow to force redraw all screen in non-dma mode.
     memset(shadowBuffer, 0, maxScreenSize);
     if (firstInit) {
@@ -389,6 +466,7 @@ void max7456ReInit(void) {
 // Also detect device type (MAX v.s. AT)
 
 bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdProfile, bool cpuOverclock) {
+    max7456DeviceDetected = false;
     max7456HardwareReset();
     if (!max7456Config->csTag) {
         return false;
@@ -405,15 +483,43 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     }
     // Divisors follow the live core clock, so an overclocked MCU stays inside the device limit.
     max7456SpiClock = spiCalculateDivider(MAX7456_MAX_SPI_CLK_HZ);
-    max7456RestoreClock = spiCalculateDivider(MAX7456_RESTORE_SPI_CLK_HZ);
-    // Detect device type by writing and reading CA[8] bit at CMAL[6].
+    const uint16_t busClockBeforeProbe = dev->bus->busType_u.spi.speed;
     spiSetDivisor(dev->bus->busType_u.spi.instance, spiCalculateDivider(MAX7456_INIT_MAX_SPI_CLK_HZ));
+#ifndef USE_NBD7456
+    // NBD7456 parts are not checked: the part did not pass this check on hardware and its OSDM answer is unread.
+    if (!max7456ChipAnswers()) {
+        spiSetDivisor(dev->bus->busType_u.spi.instance, busClockBeforeProbe ? busClockBeforeProbe : max7456SpiClock);
+        // Keep chip select driven high: some targets need it driven, not pulled up (level shifter).
+        IORelease(dev->busType_u.spi.csnPin);
+        return false;
+    }
+#endif
+    max7456DeviceDetected = true;
+    // Detect device type by writing and reading CA[8] bit at CMAL[6], with chip select asserted.
+#ifdef USE_NBD7456
+    // NBD7456 keeps the earlier probe without chip select.
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
-    if (max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff) & (1 << 6)) {
+    const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
+#else
+    IOLo(dev->busType_u.spi.csnPin);
+    max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
+    IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
+    IOLo(dev->busType_u.spi.csnPin);
+    const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+#endif
+    if (cmal & (1 << 6)) {
         max7456DeviceType = MAX7456_DEVICE_TYPE_AT;
     } else {
         max7456DeviceType = MAX7456_DEVICE_TYPE_MAX;
     }
+#ifdef USE_NBD7456
+    // Plain read for debug[3], without END_STRING, so the value shows the part's own answer.
+    IOLo(dev->busType_u.spi.csnPin);
+    max7456OsdmLast = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+#endif
 #if defined(USE_OVERCLOCK)
     // HALF requests half the device limit; OC and FULL request the limit.
     if (max7456Config->clockConfig == MAX7456_CLOCK_CONFIG_HALF) {
@@ -422,15 +528,17 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_OVERCLOCK, cpuOverclock);
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_DEVTYPE, max7456DeviceType);
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_DIVISOR, max7456SpiClock);
+    DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_OSDM, max7456OsdmLast);
 #else
     UNUSED(max7456Config);
     UNUSED(cpuOverclock);
 #endif
-    spiSetDivisor(dev->bus->busType_u.spi.instance, max7456SpiClock);
+    // A bus no device has set yet (divisor 0) stays at the OSD clock, so an OSD-only bus never switches divisor.
+    spiSetDivisor(dev->bus->busType_u.spi.instance, busClockBeforeProbe ? busClockBeforeProbe : max7456SpiClock);
     // force soft reset on Max7456
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     max7456Send(MAX7456ADD_VM0, MAX7456_RESET);
-    __spiBusTransactionEnd(dev);
+    max7456TransactionEnd();
     // Setup values to write to registers
     videoSignalCfg = pVcdProfile->video_system;
     hosRegValue = 32 - pVcdProfile->h_offset;
@@ -451,9 +559,9 @@ void max7456Invert(bool invert) {
     } else {
         displayMemoryModeReg &= ~INVERT_PIXEL_COLOR;
     }
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     max7456Send(MAX7456ADD_DMM, displayMemoryModeReg);
-    __spiBusTransactionEnd(dev);
+    max7456TransactionEnd();
 }
 
 /**
@@ -464,11 +572,11 @@ void max7456Invert(bool invert) {
  */
 void max7456Brightness(uint8_t black, uint8_t white) {
     const uint8_t reg = (black << 2) | (3 - white);
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     for (int i = MAX7456ADD_RB0; i <= MAX7456ADD_RB15; i++) {
         max7456Send(i, reg);
     }
-    __spiBusTransactionEnd(dev);
+    max7456TransactionEnd();
 }
 
 //just fill with spaces with some tricks
@@ -513,18 +621,18 @@ void max7456ReInitIfRequired(void) {
     static uint32_t lastSigCheckMs = 0;
     static uint32_t videoDetectTimeMs = 0;
     static uint16_t reInitCount = 0;
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     const uint8_t stallCheck = max7456Send(MAX7456ADD_VM0 | MAX7456ADD_READ, 0x00);
-    __spiBusTransactionEnd(dev);
+    max7456TransactionEnd();
     const timeMs_t nowMs = millis();
     if (stallCheck != videoSignalReg) {
         max7456ReInit();
     } else if ((videoSignalCfg == VIDEO_SYSTEM_AUTO)
                && ((nowMs - lastSigCheckMs) > MAX7456_SIGNAL_CHECK_INTERVAL_MS)) {
         // Adjust output format based on the current input format.
-        __spiBusTransactionBegin(dev);
+        max7456TransactionBegin();
         const uint8_t videoSense = max7456Send(MAX7456ADD_STAT, 0x00);
-        __spiBusTransactionEnd(dev);
+        max7456TransactionEnd();
         DEBUG_SET(DEBUG_MAX7456_SIGNAL, DEBUG_MAX7456_SIGNAL_MODEREG, videoSignalReg & VIDEO_MODE_MASK);
         DEBUG_SET(DEBUG_MAX7456_SIGNAL, DEBUG_MAX7456_SIGNAL_SENSE, videoSense & 0x7);
         DEBUG_SET(DEBUG_MAX7456_SIGNAL, DEBUG_MAX7456_SIGNAL_ROWS, max7456GetRowsCount());
@@ -577,7 +685,7 @@ void max7456DrawScreen(void) {
 #ifdef MAX7456_DMA_CHANNEL_TX
             max7456SendDma(spiBuff, NULL, buff_len);
 #else
-            __spiBusTransactionBegin(dev);
+            max7456TransactionBegin();
 #ifdef USE_NBD7456
             for(int k = 0; k < buff_len; k++) {
                 delayMicroseconds(5);
@@ -586,7 +694,7 @@ void max7456DrawScreen(void) {
 #else // USE_NBD7456
             spiTransfer(dev->bus->busType_u.spi.instance, spiBuff, NULL, buff_len);
 #endif
-            __spiBusTransactionEnd(dev);
+            max7456TransactionEnd();
 #endif // MAX7456_DMA_CHANNEL_TX
         }
         max7456Lock = false;
@@ -595,7 +703,7 @@ void max7456DrawScreen(void) {
 
 static void max7456DrawScreenSlow(void) {
     bool escapeCharFound = false;
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     // Enable auto-increment mode and update every character in the screenBuffer.
     // The "escape" character 0xFF must be skipped as it causes the MAX7456 to exit auto-increment mode.
     max7456Send(MAX7456ADD_DMAH, 0);
@@ -623,7 +731,7 @@ static void max7456DrawScreenSlow(void) {
             }
         }
     }
-    __spiBusTransactionEnd(dev);
+    max7456TransactionEnd();
 }
 
 
@@ -641,8 +749,8 @@ void max7456RefreshAll(void) {
 }
 
 void max7456WriteNvm(uint8_t char_address, const uint8_t *font_data) {
-    // dev->bus stays NULL until max7456Init() passes its pin and SPI checks.
-    if (dev->bus == NULL) {
+    // Set only after the presence check passed; a released chip select pin must not be polled.
+    if (!max7456DeviceDetected) {
         return;
     }
 #ifdef MAX7456_DMA_CHANNEL_TX
@@ -650,7 +758,7 @@ void max7456WriteNvm(uint8_t char_address, const uint8_t *font_data) {
 #endif
     while (max7456Lock);
     max7456Lock = true;
-    __spiBusTransactionBegin(dev);
+    max7456TransactionBegin();
     // disable display
     fontIsLoading = true;
     max7456Send(MAX7456ADD_VM0, 0);
@@ -672,7 +780,7 @@ void max7456WriteNvm(uint8_t char_address, const uint8_t *font_data) {
         delay(10);
 #endif
     }
-    __spiBusTransactionEnd(dev);
+    max7456TransactionEnd();
     max7456Lock = false;
 }
 
