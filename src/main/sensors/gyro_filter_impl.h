@@ -69,7 +69,7 @@ static FAST_CODE void GYRO_FILTER_FUNCTION_NAME(gyroSensor_t *gyroSensor) {
         update_kalman_covariance(gyroADCf, axis);
 #endif
 #ifdef USE_SMITH_PREDICTOR
-        applySmithPredictor(gyroSensor->smithPredictor, gyroADCf);
+        gyroADCf = applySmithPredictor(&gyroSensor->smithPredictor[axis], gyroADCf);
 #endif
 
 #ifdef USE_GYRO_IMUF9001

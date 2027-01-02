@@ -25,9 +25,6 @@
 extern "C" {
     #include <platform.h>
 
-    // Enable Smith Predictor feature for unit testing
-    #define USE_SMITH_PREDICTOR
-
     #include "build/build_config.h"
     #include "build/debug.h"
     #include "common/axis.h"
@@ -192,6 +189,73 @@ TEST(SensorGyro, Update)
     EXPECT_GT(gyro.gyroADCf[X], prevX);
     EXPECT_GT(gyro.gyroADCf[Y], prevY);
     EXPECT_GT(gyro.gyroADCf[Z], prevZ);
+}
+
+// A step on one axis must pass through that axis' own Smith predictor stage and leave other axes unchanged.
+static void smithStepResponse(uint8_t smithEnabled, float *stepAxisOut, float *otherAxesOut)
+{
+    pgResetAll();
+    gyroConfigMutable()->gyro_lowpass_hz[X] = 0;
+    gyroConfigMutable()->gyro_lowpass_hz[Y] = 0;
+    gyroConfigMutable()->gyro_lowpass_hz[Z] = 0;
+#ifdef USE_GYRO_LPF2
+    gyroConfigMutable()->gyro_lowpass2_hz[X] = 0;
+    gyroConfigMutable()->gyro_lowpass2_hz[Y] = 0;
+    gyroConfigMutable()->gyro_lowpass2_hz[Z] = 0;
+#endif
+    gyroConfigMutable()->gyro_soft_notch_hz_1 = 0;
+    gyroConfigMutable()->gyro_soft_notch_hz_2 = 0;
+    gyroConfigMutable()->smithPredictorEnabled = smithEnabled;
+    gyroConfigMutable()->smithPredictorStrength = 50;
+    gyroConfigMutable()->smithPredictorDelay = 40;
+
+    gyroInit();
+    gyroDevPtr->readFn = fakeGyroRead;
+    gyroStartCalibration(false);
+
+    timeUs_t currentTimeUs = 0;
+    const timeDelta_t gyroUpdatePeriod = gyro.targetLooptime;
+    ASSERT_NE(0, gyroUpdatePeriod);
+    const timeUs_t calibrationTimeoutUs = 2000000;
+    while (!isGyroCalibrationComplete()) {
+        fakeGyroSet(gyroDevPtr, 5, 6, 7);
+        currentTimeUs += gyroUpdatePeriod;
+        gyroUpdate(currentTimeUs);
+        ASSERT_LE(currentTimeUs, calibrationTimeoutUs);
+    }
+
+    // Stay below the predictor delay so the delayed sample is still the pre-step value.
+    const int stepSamples = 8;
+    const int predictorSamples = (int)(gyroConfig()->smithPredictorDelay / (gyro.targetLooptime / 100.0f));
+    ASSERT_GT(predictorSamples, stepSamples);
+
+    // Calibration skips filtering and gyroInit() keeps old predictor history: refill the whole ring at rest.
+    for (int i = 0; i < predictorSamples + 2; i++) {
+        fakeGyroSet(gyroDevPtr, 5, 6, 7);
+        currentTimeUs += gyroUpdatePeriod;
+        gyroUpdate(currentTimeUs);
+    }
+    for (int i = 0; i < stepSamples; i++) {
+        fakeGyroSet(gyroDevPtr, 5, 1006, 7);
+        currentTimeUs += gyroUpdatePeriod;
+        gyroUpdate(currentTimeUs);
+    }
+    *stepAxisOut = gyro.gyroADCf[Y];
+    otherAxesOut[0] = gyro.gyroADCf[X];
+    otherAxesOut[1] = gyro.gyroADCf[Z];
+}
+
+TEST(SensorGyro, SmithPredictorActsPerAxis)
+{
+    float stepOff = 0, stepOn = 0;
+    float otherOff[2] = {0, 0}, otherOn[2] = {0, 0};
+    smithStepResponse(0, &stepOff, otherOff);
+    smithStepResponse(1, &stepOn, otherOn);
+
+    EXPECT_GT(stepOff, 1.0f);
+    EXPECT_GT(stepOn, stepOff + 0.1f);
+    EXPECT_NEAR(otherOff[0], otherOn[0], 0.001f);
+    EXPECT_NEAR(otherOff[1], otherOn[1], 0.001f);
 }
 
 // STUBS
