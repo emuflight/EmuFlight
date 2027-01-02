@@ -75,7 +75,6 @@
 #define ACC_MPU6000_ALIGN               CW90_DEG
 
 #define USE_ACCGYRO_BMI160
-#define BMI160_SPI_DIVISOR              16
 #define BMI160_INT_EXTI                 PB0
 #define BMI160_CS_PIN                   PA4
 #define BMI160_SPI_BUS             SPIDEV_3
