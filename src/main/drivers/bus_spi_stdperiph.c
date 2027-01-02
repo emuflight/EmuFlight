@@ -115,14 +115,18 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
     while (len--) {
         b = txData ? *(txData++) : 0xFF;
         while (SPI_I2S_GetFlagStatus(instance, SPI_I2S_FLAG_TXE) == RESET) {
-            if ((spiTimeout--) == 0)
-                return spiTimeoutUserCallback(instance);
+            if ((spiTimeout--) == 0) {
+                spiTimeoutUserCallback(instance);
+                return false;
+            }
         }
         SPI_I2S_SendData(instance, b);
         spiTimeout = 1000;
         while (SPI_I2S_GetFlagStatus(instance, SPI_I2S_FLAG_RXNE) == RESET) {
-            if ((spiTimeout--) == 0)
-                return spiTimeoutUserCallback(instance);
+            if ((spiTimeout--) == 0) {
+                spiTimeoutUserCallback(instance);
+                return false;
+            }
         }
         b = SPI_I2S_ReceiveData(instance);
         if (rxData)
@@ -219,10 +223,12 @@ FAST_CODE void spiSequenceStart(const extDevice_t *dev)
                 IOLo(dev->busType_u.spi.csnPin);
             }
 
-            spiTransfer(instance,
-                        bus->curSegment->u.buffers.txData,
-                        bus->curSegment->u.buffers.rxData,
-                        bus->curSegment->len);
+            if (!spiTransfer(instance,
+                             bus->curSegment->u.buffers.txData,
+                             bus->curSegment->u.buffers.rxData,
+                             bus->curSegment->len)) {
+                ((extDevice_t *)dev)->transferFailed = true;   // dev is a driver-owned object, never const storage
+            }
 
             if (bus->curSegment->negateCS) {
                 IOHi(dev->busType_u.spi.csnPin);

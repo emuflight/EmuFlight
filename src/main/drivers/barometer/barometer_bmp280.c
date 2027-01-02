@@ -37,6 +37,9 @@
 
 #include "barometer_bmp280.h"
 
+// 10 MHz max SPI frequency
+#define BMP280_MAX_SPI_CLK_HZ 10000000
+
 #if defined(USE_BARO) && (defined(USE_BARO_BMP280) || defined(USE_BARO_SPI_BMP280))
 
 static uint8_t bmp280_chip_id = 0;
@@ -62,7 +65,7 @@ void bmp280BusInit(extDevice_t *dev) {
         IOHi(dev->busType_u.spi.csnPin); // Disable
         IOInit(dev->busType_u.spi.csnPin, OWNER_BARO_CS, 0);
         IOConfigGPIO(dev->busType_u.spi.csnPin, IOCFG_OUT_PP);
-        spiSetClkDivisor(dev, SPI_CLOCK_STANDARD); // XXX
+        spiSetClkDivisor(dev, spiCalculateDivider(BMP280_MAX_SPI_CLK_HZ));
     }
 #else
     UNUSED(dev);
@@ -89,9 +92,18 @@ bool bmp280Detect(baroDev_t *baro) {
         dev->busType_u.i2c.address = BMP280_I2C_ADDR;
         defaultAddressApplied = true;
     }
+    bmp280_chip_id = 0;
     bmp280SampleValid = false;
     busReadRegisterBuffer(dev, BMP280_CHIP_ID_REG, &bmp280_chip_id, 1);  /* read Chip Id */
-    if (bmp280_chip_id != BMP280_DEFAULT_CHIP_ID) {
+    if ((bmp280_chip_id != BMP280_DEFAULT_CHIP_ID) && (bmp280_chip_id != BME280_DEFAULT_CHIP_ID)) {
+        // Modules with SDO tied to VDD answer at 0x77: retry there when the default address was ours.
+        if (defaultAddressApplied && dev->bus->busType == BUS_TYPE_I2C) {
+            dev->busType_u.i2c.address = BMP280_I2C_ADDR_ALT;
+            bmp280_chip_id = 0;
+            busReadRegisterBuffer(dev, BMP280_CHIP_ID_REG, &bmp280_chip_id, 1);
+        }
+    }
+    if ((bmp280_chip_id != BMP280_DEFAULT_CHIP_ID) && (bmp280_chip_id != BME280_DEFAULT_CHIP_ID)) {
         bmp280BusDeinit(dev);
         if (defaultAddressApplied) {
             dev->busType_u.i2c.address = 0;
@@ -146,7 +158,7 @@ STATIC_UNIT_TESTED bool bmp280_read_up(baroDev_t *baro) {
         return false;
     }
     // read data from sensor
-    const bool started = busReadRegisterBufferStart(&baro->dev, BMP280_PRESSURE_MSB_REG, sensor_data, BMP280_DATA_FRAME_SIZE);
+    const bool started = busReadRegisterBufferStart(&baro->dev, BMP280_CTRL_MEAS_REG, sensor_data, BMP280_DATA_FRAME_SIZE);
     if (started) {
         bmp280SampleValid = false;
     }
@@ -161,8 +173,13 @@ STATIC_UNIT_TESTED bool bmp280_get_up(baroDev_t *baro) {
     if (error) {
         return true;
     }
-    bmp280_up = (int32_t)((((uint32_t)(sensor_data[0])) << 12) | (((uint32_t)(sensor_data[1])) << 4) | ((uint32_t)sensor_data[2] >> 4));
-    bmp280_ut = (int32_t)((((uint32_t)(sensor_data[3])) << 12) | (((uint32_t)(sensor_data[4])) << 4) | ((uint32_t)sensor_data[5] >> 4));
+    if ((sensor_data[0] & BMP280_CTRL_MEAS_SETTING_MASK) != (BMP280_MODE & BMP280_CTRL_MEAS_SETTING_MASK)) {
+        // the sensor reset after the forced-mode write: both channels read the skipped value 0x80000
+        return true;
+    }
+    const uint8_t *data = &sensor_data[BMP280_FRAME_DATA_OFFSET];
+    bmp280_up = (int32_t)((((uint32_t)(data[0])) << 12) | (((uint32_t)(data[1])) << 4) | ((uint32_t)data[2] >> 4));
+    bmp280_ut = (int32_t)((((uint32_t)(data[3])) << 12) | (((uint32_t)(data[4])) << 4) | ((uint32_t)data[5] >> 4));
     bmp280SampleValid = true;
     return true;
 }

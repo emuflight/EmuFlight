@@ -187,8 +187,16 @@ void spiInitDevice(SPIDevice device) {
     UNUSED(device);
 }
 
+static bool startCompletesTransfer = false;
+static bool startTimesOut = false;
+
 void spiSequenceStart(const extDevice_t *dev) {
-    UNUSED(dev);
+    if (startCompletesTransfer) {
+        if (startTimesOut) {
+            ((extDevice_t *)dev)->transferFailed = true;   // what the transfer executor records on a timeout
+        }
+        dev->bus->curSegment = (busSegment_t *)BUS_SPI_FREE;
+    }
 }
 
 void IOHi(IO_t io) {
@@ -636,4 +644,185 @@ TEST(BusSpiUnittest, BusyRepeatOfSegmentWithoutNegateCsLeavesChipSelectAlone)
     lastHandlerCallback(&rxDescriptor);
 
     EXPECT_EQ(0, ioLoCallCount);
+}
+
+// --- transfer timeout reporting through busBusy() ---
+
+TEST(BusSpiUnittest, BusBusyReportsATimedOutTransferOfTheSameDeviceOnce)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t dev = {};
+    dev.bus = &bus;
+    dev.transferFailed = true;
+
+    bool error = false;
+    EXPECT_FALSE(busBusy(&dev, &error));     // SPI is never busy
+    EXPECT_TRUE(error);
+    error = false;
+    EXPECT_FALSE(busBusy(&dev, &error));
+    EXPECT_FALSE(error);                     // reported once
+}
+
+TEST(BusSpiUnittest, TwoDevicesThatTimeOutAreEachReported)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t devA = {};
+    extDevice_t devB = {};
+    devA.bus = &bus;
+    devB.bus = &bus;
+    devA.transferFailed = true;              // A times out, then B times out before A asks
+    devB.transferFailed = true;
+
+    bool errorA = false, errorB = false;
+    busBusy(&devA, &errorA);
+    busBusy(&devB, &errorB);
+    EXPECT_TRUE(errorA);
+    EXPECT_TRUE(errorB);
+}
+
+TEST(BusSpiUnittest, BusBusyDoesNotBlameAnotherDeviceOnTheBus)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t devA = {};
+    extDevice_t devB = {};
+    devA.bus = &bus;
+    devB.bus = &bus;
+    devB.transferFailed = true;
+
+    bool error = false;
+    EXPECT_FALSE(busBusy(&devA, &error));
+    EXPECT_FALSE(error);
+    EXPECT_TRUE(devB.transferFailed);
+}
+
+TEST(BusSpiUnittest, APollWithoutAnErrorPointerKeepsTheTimeout)
+{
+    resetSpiTestState();
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_SPI;
+    extDevice_t dev = {};
+    dev.bus = &bus;
+    dev.transferFailed = true;
+
+    EXPECT_FALSE(busBusy(&dev, NULL));       // the scheduler polls like this before every state
+    EXPECT_TRUE(dev.transferFailed);
+    bool error = false;
+    busBusy(&dev, &error);
+    EXPECT_TRUE(error);
+}
+
+TEST(BusSpiUnittest, ANewSequenceKeepsAnUnreportedTimeout)
+{
+    resetSpiTestState();
+    busDevice_t *bus = spiBusByDevice(SPIDEV_1);
+    bus->busType = BUS_TYPE_SPI;
+    extDevice_t dev = {};
+    extDevice_t other = {};
+    dev.bus = bus;
+    other.bus = bus;
+    uint8_t byte = 0;
+    busSegment_t segments[2];
+    memset(segments, 0, sizeof(segments));
+    segments[0].u.buffers.txData = &byte;
+    segments[0].len = 1;
+    segments[0].negateCS = true;
+    segments[1].negateCS = true;
+
+    dev.transferFailed = true;
+    other.transferFailed = true;
+    spiSequence(&dev, &segments[0]);
+    EXPECT_TRUE(dev.transferFailed);    // a later read must not erase the timeout of an earlier write
+    EXPECT_TRUE(other.transferFailed);
+}
+
+static void setUpSynchronousTransfer(extDevice_t *dev, bool timesOut)
+{
+    resetSpiTestState();
+    busDevice_t *bus = spiBusByDevice(SPIDEV_1);
+    bus->busType = BUS_TYPE_SPI;
+    bus->curSegment = (busSegment_t *)BUS_SPI_FREE;
+    memset(dev, 0, sizeof(*dev));
+    dev->bus = bus;
+    startCompletesTransfer = true;
+    startTimesOut = timesOut;
+}
+
+TEST(BusSpiUnittest, ATimedOutRegisterWriteReturnsFalse)
+{
+    extDevice_t dev;
+    setUpSynchronousTransfer(&dev, true);
+    EXPECT_FALSE(spiWriteRegRB(&dev, 0x1C, 0x05));
+    EXPECT_FALSE(dev.transferFailed);        // reported by the return value, not twice
+    startCompletesTransfer = false;
+    startTimesOut = false;
+}
+
+TEST(BusSpiUnittest, ACompletedRegisterWriteReturnsTrue)
+{
+    extDevice_t dev;
+    setUpSynchronousTransfer(&dev, false);
+    EXPECT_TRUE(spiWriteRegRB(&dev, 0x1C, 0x05));
+    EXPECT_FALSE(dev.transferFailed);
+    startCompletesTransfer = false;
+    startTimesOut = false;
+}
+
+TEST(BusSpiUnittest, ATimedOutRegisterReadReturnsFalse)
+{
+    extDevice_t dev;
+    uint8_t data[4] = {};
+    setUpSynchronousTransfer(&dev, true);
+    EXPECT_FALSE(spiReadRegBufRB(&dev, 0x31, data, sizeof(data)));
+    EXPECT_FALSE(dev.transferFailed);
+    startCompletesTransfer = false;
+    startTimesOut = false;
+}
+
+TEST(BusSpiUnittest, ASynchronousTransferKeepsAnEarlierUnreportedTimeout)
+{
+    extDevice_t dev;
+    uint8_t data[4] = {};
+    setUpSynchronousTransfer(&dev, false);
+    dev.transferFailed = true;               // an earlier conversion start timed out
+    EXPECT_TRUE(spiWriteRegRB(&dev, 0x1C, 0x05));
+    EXPECT_TRUE(dev.transferFailed);
+    EXPECT_TRUE(spiReadRegBufRB(&dev, 0x31, data, sizeof(data)));
+    EXPECT_TRUE(dev.transferFailed);
+    startTimesOut = true;
+    EXPECT_FALSE(spiWriteRegRB(&dev, 0x1C, 0x05));
+    EXPECT_TRUE(dev.transferFailed);         // the earlier failure is still owed to busBusy
+    startCompletesTransfer = false;
+    startTimesOut = false;
+}
+
+TEST(BusSpiUnittest, ATimedOutReadKeepsAnEarlierUnreportedTimeout)
+{
+    extDevice_t dev;
+    uint8_t data[4] = {};
+    setUpSynchronousTransfer(&dev, true);
+    dev.transferFailed = true;
+    EXPECT_FALSE(spiReadRegBufRB(&dev, 0x31, data, sizeof(data)));
+    EXPECT_TRUE(dev.transferFailed);         // the earlier failure is still owed to busBusy
+    startCompletesTransfer = false;
+    startTimesOut = false;
+}
+
+TEST(BusSpiUnittest, ABusyBusKeepsAnUnreportedTimeout)
+{
+    extDevice_t dev;
+    uint8_t data[4] = {};
+    setUpSynchronousTransfer(&dev, false);
+    dev.bus->curSegment = (busSegment_t *)&dev;   // any value but BUS_SPI_FREE: a transfer is in progress
+    dev.transferFailed = true;
+    EXPECT_FALSE(spiWriteRegRB(&dev, 0x1C, 0x05));
+    EXPECT_FALSE(spiReadRegBufRB(&dev, 0x31, data, sizeof(data)));
+    EXPECT_TRUE(dev.transferFailed);
+    dev.bus->curSegment = (busSegment_t *)BUS_SPI_FREE;
+    startCompletesTransfer = false;
 }

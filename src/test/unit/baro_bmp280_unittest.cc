@@ -15,6 +15,7 @@
  * along with Cleanflight.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <stdint.h>
+#include <string.h>
 
 extern "C" {
 
@@ -133,7 +134,9 @@ TEST(baroBmp280Test, TestBmp280CalculateZeroP)
 }
 
 static bool testReadResult = true;
-static uint8_t testReadData[6];
+static const unsigned TEST_READ_SIZE = 24;     // calibration block, the longest read
+static uint8_t testReadData[TEST_READ_SIZE];
+static uint8_t testOnlyAddress = 0;      // 0: every address answers
 
 static void setDatasheetCalibration(void)
 {
@@ -155,12 +158,18 @@ static void setDatasheetCalibration(void)
 // each a 20-bit value split as MSB, LSB, XLSB[7:4].
 static void setDatasheetFrame(void)
 {
-    testReadData[0] = 0x65; testReadData[1] = 0x5A; testReadData[2] = 0xC0;
-    testReadData[3] = 0x7E; testReadData[4] = 0xED; testReadData[5] = 0x00;
+    // the frame starts at CTRL_MEAS: the settings read back, config, reserved, then the data
+    memset(testReadData, 0, sizeof(testReadData));
+    testReadData[0] = BMP280_MODE & BMP280_CTRL_MEAS_SETTING_MASK;
+    testReadData[3] = 0x65; testReadData[4] = 0x5A; testReadData[5] = 0xC0;
+    testReadData[6] = 0x7E; testReadData[7] = 0xED; testReadData[8] = 0x00;
 }
 
 static bool testBusBusy = false;
 static bool testBusError = false;
+static uint16_t lastDivider = 0;
+static uint32_t lastRequestedClock = 0;
+static const uint16_t SENTINEL_DIVIDER = 0x1234;
 
 // the state machine runs read_up, then get_up only when read_up succeeded
 static bool readAndGet(baroDev_t *baro)
@@ -187,6 +196,61 @@ TEST(baroBmp280Test, TestBmp280GetUpValidFrame)
     EXPECT_EQ(519888, bmp280_ut);
     EXPECT_EQ(100653, pressure);
     EXPECT_EQ(2508, temperature);
+}
+
+TEST(baroBmp280Test, TestSensorResetDuringTheMeasurementGivesAnInvalidSample)
+{
+    baroDev_t baro = {};
+    testBusBusy = false;
+    testBusError = false;
+    testReadResult = true;
+    setDatasheetCalibration();
+    setDatasheetFrame();
+    // a reset clears CTRL_MEAS and leaves the skipped value 0x80000 in both channels
+    testReadData[0] = 0x00;
+    testReadData[3] = 0x80; testReadData[4] = 0x00; testReadData[5] = 0x00;
+    testReadData[6] = 0x80; testReadData[7] = 0x00; testReadData[8] = 0x00;
+    EXPECT_TRUE(readAndGet(&baro));
+
+    int32_t pressure = 555, temperature = 777;
+    bmp280_calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);
+}
+
+TEST(baroBmp280Test, TestTheModeBitsDoNotDecideTheSampleValidity)
+{
+    baroDev_t baro = {};
+    testBusBusy = false;
+    testBusError = false;
+    testReadResult = true;
+    setDatasheetCalibration();
+    setDatasheetFrame();
+    EXPECT_TRUE(readAndGet(&baro));
+    int32_t baselinePressure = 0, baselineTemperature = 0;
+    bmp280_calculate(&baselinePressure, &baselineTemperature);
+    ASSERT_GT(baselinePressure, 0);
+
+    testReadData[0] |= 0x01;                // a measurement still running reads back as forced mode
+    EXPECT_TRUE(readAndGet(&baro));
+    int32_t pressure = 0, temperature = 0;
+    bmp280_calculate(&pressure, &temperature);
+    EXPECT_TRUE(baselinePressure == pressure);  // the mode bits do not change the sample
+}
+
+TEST(baroBmp280Test, TestALegalMidScalePairIsStillAccepted)
+{
+    baroDev_t baro = {};
+    testBusBusy = false;
+    testBusError = false;
+    testReadResult = true;
+    setDatasheetCalibration();
+    setDatasheetFrame();
+    // raw 0x80000 in both channels is a real reading while the settings read back intact
+    testReadData[3] = 0x80; testReadData[4] = 0x00; testReadData[5] = 0x00;
+    testReadData[6] = 0x80; testReadData[7] = 0x00; testReadData[8] = 0x00;
+    EXPECT_TRUE(readAndGet(&baro));
+    EXPECT_EQ(0x80000, bmp280_up);
+    EXPECT_EQ(0x80000, bmp280_ut);
 }
 
 TEST(baroBmp280Test, TestBmp280FailedReadIsReportedAndKeepsLastRaw)
@@ -255,6 +319,106 @@ TEST(baroBmp280Test, TestBmp280RecoversAfterFailedRead)
     EXPECT_EQ(2508, temperature);
 }
 
+static const uint8_t BMP280_CHIP_ID = 0x58;
+static const uint8_t BME280_CHIP_ID = 0x60;
+static const uint32_t BMP280_MAX_SPI_CLOCK = 10000000;      // datasheet F_spi maximum
+
+static bool detectWithChipId(uint8_t id, busType_e type, uint8_t *addressAfter)
+{
+    busDevice_t bus = {};
+    bus.busType = type;
+    baroDev_t baro = {};
+    baro.dev.bus = &bus;
+    baro.dev.busType_u.i2c.address = 0;
+    testReadResult = true;
+    memset(testReadData, 0, sizeof(testReadData));
+    testReadData[0] = id;
+    lastDivider = 0;
+    lastRequestedClock = 0;
+    const bool detected = bmp280Detect(&baro);
+    if (addressAfter) {
+        *addressAfter = baro.dev.busType_u.i2c.address;
+    }
+    return detected;
+}
+
+TEST(baroBmp280Test, TestDetectAcceptsBmp280ChipId)
+{
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, NULL));
+}
+
+TEST(baroBmp280Test, TestDetectAcceptsBme280ChipId)
+{
+    EXPECT_TRUE(detectWithChipId(BME280_CHIP_ID, BUS_TYPE_I2C, NULL));
+}
+
+TEST(baroBmp280Test, TestDetectRejectsOtherChipIdsAndRestoresAddress)
+{
+    uint8_t address = 0xFF;
+    EXPECT_FALSE(detectWithChipId(0x00, BUS_TYPE_I2C, &address));
+    EXPECT_EQ(0, address);                                  // default address is not kept
+    address = 0xFF;
+    EXPECT_FALSE(detectWithChipId(0x61, BUS_TYPE_I2C, &address));
+    EXPECT_EQ(0, address);
+    EXPECT_FALSE(detectWithChipId(0x56, BUS_TYPE_I2C, NULL));
+}
+
+TEST(baroBmp280Test, TestDetectFindsAModuleStrappedToTheAlternateAddress)
+{
+    uint8_t address = 0;
+    testOnlyAddress = 0x77;
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, &address));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0x77, address);
+}
+
+TEST(baroBmp280Test, TestDetectKeepsTheDefaultAddressWhenItAnswers)
+{
+    uint8_t address = 0;
+    testOnlyAddress = 0x76;
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, &address));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0x76, address);
+}
+
+TEST(baroBmp280Test, TestDetectDoesNotRetryAConfiguredAddress)
+{
+    busDevice_t bus = {};
+    bus.busType = BUS_TYPE_I2C;
+    baroDev_t baro = {};
+    baro.dev.bus = &bus;
+    baro.dev.busType_u.i2c.address = 0x55;      // user-configured, answers nothing
+    testOnlyAddress = 0x77;
+    testReadResult = true;
+    testReadData[0] = BMP280_CHIP_ID;
+    EXPECT_FALSE(bmp280Detect(&baro));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0x55, baro.dev.busType_u.i2c.address);
+}
+
+TEST(baroBmp280Test, TestDetectFailsWhenNeitherAddressAnswers)
+{
+    uint8_t address = 0xFF;
+    testOnlyAddress = 0x50;
+    EXPECT_FALSE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, &address));
+    testOnlyAddress = 0;
+    EXPECT_EQ(0, address);
+}
+
+TEST(baroBmp280Test, TestSpiDetectSetsTheDividerForTheDatasheetClock)
+{
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_SPI, NULL));
+    EXPECT_EQ(BMP280_MAX_SPI_CLOCK, lastRequestedClock);
+    EXPECT_EQ(SENTINEL_DIVIDER, lastDivider);
+}
+
+TEST(baroBmp280Test, TestI2cDetectDoesNotTouchTheSpiClock)
+{
+    EXPECT_TRUE(detectWithChipId(BMP280_CHIP_ID, BUS_TYPE_I2C, NULL));
+    EXPECT_EQ(0u, lastRequestedClock);
+    EXPECT_EQ(0, lastDivider);
+}
+
 TEST(baroBmp280Test, TestBmp280CalculateInvalidSampleAcceptsNullTemperature)
 {
     bmp280SampleValid = false;
@@ -269,8 +433,11 @@ TEST(baroBmp280Test, TestBmp280CalculateInvalidSampleAcceptsNullTemperature)
 extern "C" {
 
 void delay(uint32_t) {}
-bool busReadRegisterBuffer(const extDevice_t*, uint8_t, uint8_t *data, uint8_t length)
+bool busReadRegisterBuffer(const extDevice_t *dev, uint8_t, uint8_t *data, uint8_t length)
 {
+    if (testOnlyAddress && dev->busType_u.i2c.address != testOnlyAddress) {
+        return false;
+    }
     if (testReadResult) {
         for (uint8_t i = 0; i < length; i++) {
             data[i] = testReadData[i];
@@ -292,7 +459,15 @@ bool busBusy(const extDevice_t*, bool *error)
     return testBusBusy;
 }
 
-void spiSetClkDivisor() {
+uint16_t spiCalculateDivider(uint32_t freq)
+{
+    lastRequestedClock = freq;
+    return SENTINEL_DIVIDER;
+}
+
+void spiSetClkDivisor(const extDevice_t*, uint16_t divider)
+{
+    lastDivider = divider;
 }
 
 void spiPreinitCsByIO() {
