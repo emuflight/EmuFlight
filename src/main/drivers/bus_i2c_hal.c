@@ -154,10 +154,16 @@ void i2cSetOverclock(uint8_t OverClock) {
 }
 
 static bool i2cHandleHardwareFailure(I2CDevice device) {
-    (void)device;
+    I2C_HandleTypeDef *pHandle = &i2cDevice[device].handle;
     i2cErrorCount++;
-    // reinit peripheral + clock out garbage
-    //i2cInit(device);
+    // A failed transfer leaves BUSY set; a PE cycle clears it.
+    pHandle->Instance->CR2 = 0;
+    __HAL_I2C_DISABLE(pHandle);
+    // PE must stay low for 3 APB clocks; the delay is bounded because polling PE can hang in an ISR.
+    for (volatile int i = 0; i < 64; i++) {
+        __NOP();
+    }
+    __HAL_I2C_ENABLE(pHandle);
     return false;
 }
 
