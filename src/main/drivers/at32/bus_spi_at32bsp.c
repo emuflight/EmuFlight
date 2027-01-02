@@ -326,6 +326,22 @@ void spiInternalStopDMA (const extDevice_t *dev)
     }
 }
 
+void spiInternalAbortDMA(const extDevice_t *dev)
+{
+    spi_type *instance = dev->bus->busType_u.spi.instance;
+
+    spiInternalStopDMA(dev);
+
+    while (spi_i2s_flag_get(instance, SPI_I2S_BF_FLAG));
+
+    while (spi_i2s_flag_get(instance, SPI_I2S_RDBF_FLAG)) {
+        instance->dt;
+    }
+
+    // An overrun discards everything received after it until cleared.
+    spi_i2s_flag_clear(instance, SPI_I2S_ROERR_FLAG);
+}
+
 // DMA transfer setup and start
 void spiSequenceStart(const extDevice_t *dev)
 {
