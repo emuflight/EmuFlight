@@ -267,15 +267,15 @@ TEST_F(CliSleepTest, InputStaysUnreadDuringSleepAndIsReadAfter)
     memset(&port, 0, sizeof(port));
     cliEnter(&port);
 
-    unitTestRx = "sleep 2\rabc";
+    unitTestRx = "sleep 2\rabc\r";
     unitTestRxPos = 0;
     cliProcess();  // runs "sleep 2", then stops reading
     EXPECT_TRUE(cliIsSleeping());
-    EXPECT_EQ(3u, serialRxBytesWaiting(&port));  // "abc" is still queued
+    EXPECT_EQ(4u, serialRxBytesWaiting(&port));  // "abc\r" is still queued
 
     unitTestMillis = start + 1999;
     cliProcess();
-    EXPECT_EQ(3u, serialRxBytesWaiting(&port));
+    EXPECT_EQ(4u, serialRxBytesWaiting(&port));
 
     unitTestMillis = start + 2000;
     cliProcess();
