@@ -24,6 +24,7 @@
 #define MANUFACTURER_ID   EMAX
 #define FC_TARGET_MCU     STM32F411
 
+// ELRS timer is TIM3: TIM5 carries the LED strip pad PA0, and one timer has one time base.
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PA3 , 3, -1) \
     TIMER_PIN_MAP( 1, PB10, 1,  0) \

@@ -24,6 +24,7 @@
 #define MANUFACTURER_ID   AFNG
 #define FC_TARGET_MCU     STM32F7X2
 
+// ELRS timer is TIM2: TIM5 carries M5 (PA0) and M7 (PA1), and one timer has one time base.
 #define TIMER_PIN_MAPPING \
     TIMER_PIN_MAP( 0, PA8 , 1,  1) \
     TIMER_PIN_MAP( 1, PC6 , 2,  0) \
