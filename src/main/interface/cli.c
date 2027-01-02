@@ -5289,7 +5289,7 @@ const clicmd_t cmdTable[] = {
 #if defined(USE_BOARD_INFO) && defined(USE_SIGNATURE)
     CLI_COMMAND_DEF("signature", "get / set the board type signature", "[signature]", cliSignature),
 #endif
-    CLI_COMMAND_DEF("sleep", "pause input; paste over USB 2048 B or UART 128 B is lost", "<seconds>", cliSleep),
+    CLI_COMMAND_DEF("sleep", "pause input; input may be lost at or before the RX buffer size (USB 2048 B, UART 128 B)", "<seconds>", cliSleep),
 #ifdef USE_SERVOS
 #ifndef USE_QUAD_MIXER_ONLY
     CLI_COMMAND_DEF("smix", "servo mixer", "<rule> <servo> <source> <rate> <speed> <min> <max> <box>\r\n"
