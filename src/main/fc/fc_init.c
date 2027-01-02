@@ -577,9 +577,10 @@ void init(void) {
         }
 #endif
 #if defined(USE_MAX7456)
-        // If there is a max7456 chip for the OSD then use it
+        // Probe the chip even when another display port is active, so status can report it.
+        displayPort_t *max7456Port = max7456DisplayPortInit(vcdProfile());
         if (!osdDisplayPort) {
-            osdDisplayPort = max7456DisplayPortInit(vcdProfile());
+            osdDisplayPort = max7456Port;
         }
 #endif
 #if defined(USE_CMS) && defined(USE_MSP_DISPLAYPORT) && defined(USE_OSD_OVER_MSP_DISPLAYPORT) // OSD over MSP; not supported (yet)
