@@ -42,7 +42,7 @@
 const timerHardware_t fullTimerHardware[1]; // unused: SITL has no timers (FULL_TIMER_CHANNEL_COUNT 0)
 
 #include "drivers/accgyro/accgyro_fake.h"
-#include "drivers/barometer/barometer_fake.h"
+#include "drivers/barometer/barometer_virtual.h"
 #include "drivers/compass/compass_fake.h"
 #include "flight/imu.h"
 
@@ -117,7 +117,7 @@ void updateState(const fdm_packet* pkt) {
     const float baroBase = fmaxf(1.0f - 2.25577e-5f * altM, 0.0f); // avoid negative base -> NaN above ~44.3km
     const int32_t pressurePa = (int32_t)(101325.0f * powf(baroBase, 5.25588f));
     const int32_t tempCentiC = (int32_t)((15.0f - 0.0065f * altM) * 100.0f);
-    fakeBaroSet(pressurePa, tempCentiC);
+    virtualBaroSet(pressurePa, tempCentiC);
 
     // fake mag: rotate a fixed world-frame North vector into body frame using the attitude quaternion
     // (no field strength/dip modeled — sufficient to exercise heading hold / mag fusion in SITL)

@@ -56,6 +56,7 @@
 #include "config/feature.h"
 
 #include "drivers/display.h"
+#include "drivers/max7456.h"
 #include "drivers/flash.h"
 #include "drivers/max7456_symbols.h"
 #include "drivers/sdcard.h"
@@ -1207,6 +1208,18 @@ void osdInit(displayPort_t *osdDisplayPortToUse) {
 
 bool osdInitialized(void) {
     return osdDisplayPort;
+}
+
+const char *osdGetChipName(void) {
+#ifdef USE_MAX7456
+    return max7456GetChipName();
+#else
+    return NULL;
+#endif
+}
+
+bool osdIsMspDisplayPort(void) {
+    return osdDisplayPort && osdDisplayPort->type == DISPLAYPORT_TYPE_HDZERO;
 }
 
 void osdUpdateAlarms(void) {

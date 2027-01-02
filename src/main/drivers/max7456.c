@@ -53,6 +53,7 @@
 #define DEBUG_MAX7456_SPICLOCK_OVERCLOCK   0
 #define DEBUG_MAX7456_SPICLOCK_DEVTYPE     1
 #define DEBUG_MAX7456_SPICLOCK_DIVISOR     2
+#define DEBUG_MAX7456_SPICLOCK_OSDM        3
 
 // VM0 bits
 #define VIDEO_BUFFER_DISABLE        0x01
@@ -163,6 +164,13 @@
 #define MAX7456ADD_OSDBL        0x6c
 #define MAX7456ADD_STAT         0xA0
 
+// OSDM power-on value; the driver never writes the register.
+#define MAX7456_OSDM_RESET_VALUE 0x1b
+// Datasheets give 50 ms (typ) for registers to answer after power-up or hardware reset, no maximum.
+// CS pulse width high is 100 ns minimum; a 1 us wait can end in under 1 us.
+#define MAX7456_CS_HIGH_US 2
+#define MAX7456_PRESENCE_TIMEOUT_MS 200
+
 #define NVM_RAM_SIZE            54
 #define WRITE_NVR               0xA0
 
@@ -216,6 +224,7 @@ static bool max7456Lock         = false;
 static bool fontIsLoading       = false;
 
 static uint8_t max7456DeviceType;
+static bool max7456DeviceDetected = false;
 
 static void max7456DrawScreenSlow(void);
 
@@ -258,6 +267,50 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
 #endif
     return spiTransferByte(dev->bus->busType_u.spi.instance, data);
 }
+
+static uint8_t max7456OsdmLast;
+
+const char *max7456GetChipName(void) {
+    if (!max7456DeviceDetected) {
+        return NULL;
+    }
+#ifdef USE_NBD7456
+    // No presence check runs on these targets: a chip counts as found when the plain OSDM read answers.
+    return max7456OsdmLast == MAX7456_OSDM_RESET_VALUE ? "NBD7456" : NULL;
+#else
+    return max7456DeviceType == MAX7456_DEVICE_TYPE_AT ? "AT7456E" : "MAX7456";
+#endif
+}
+
+#ifndef USE_NBD7456
+static uint8_t max7456ReadOsdm(void) {
+    // END_STRING ends a transaction the chip may still expect after an MCU reset.
+    IOLo(dev->busType_u.spi.csnPin);
+    spiTransferByte(dev->bus->busType_u.spi.instance, END_STRING);
+    IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
+    IOLo(dev->busType_u.spi.csnPin);
+    const uint8_t osdm = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
+    max7456OsdmLast = osdm;
+    return osdm;
+}
+
+// Two matching reads in a row: one stray byte on a floating bus must not pass as a chip.
+static bool max7456ChipAnswers(void) {
+    const uint32_t deadline = millis() + MAX7456_PRESENCE_TIMEOUT_MS;
+    for (;;) {
+        if (max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE && max7456ReadOsdm() == MAX7456_OSDM_RESET_VALUE) {
+            return true;
+        }
+        if ((int32_t)(millis() - deadline) >= 0) {
+            return false;
+        }
+        delay(1);
+    }
+}
+#endif
 
 #ifdef MAX7456_DMA_CHANNEL_TX
 static void max7456SendDma(void* tx_buffer, void* rx_buffer, uint16_t buffer_size) {
@@ -408,6 +461,7 @@ void max7456ReInit(void) {
 // Also detect device type (MAX v.s. AT)
 
 bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdProfile, bool cpuOverclock) {
+    max7456DeviceDetected = false;
     max7456HardwareReset();
     if (!max7456Config->csTag) {
         return false;
@@ -424,20 +478,43 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     }
     // Divisors follow the live core clock, so an overclocked MCU stays inside the device limit.
     max7456SpiClock = spiCalculateDivider(MAX7456_MAX_SPI_CLK_HZ);
-    // Detect device type by writing and reading CA[8] bit at CMAL[6], with chip select asserted.
     const uint16_t busClockBeforeProbe = dev->bus->busType_u.spi.speed;
     spiSetDivisor(dev->bus->busType_u.spi.instance, spiCalculateDivider(MAX7456_INIT_MAX_SPI_CLK_HZ));
+#ifndef USE_NBD7456
+    // NBD7456 parts are not checked: the part did not pass this check on hardware and its OSDM answer is unread.
+    if (!max7456ChipAnswers()) {
+        spiSetDivisor(dev->bus->busType_u.spi.instance, busClockBeforeProbe ? busClockBeforeProbe : max7456SpiClock);
+        // Keep chip select driven high: some targets need it driven, not pulled up (level shifter).
+        IORelease(dev->busType_u.spi.csnPin);
+        return false;
+    }
+#endif
+    max7456DeviceDetected = true;
+    // Detect device type by writing and reading CA[8] bit at CMAL[6], with chip select asserted.
+#ifdef USE_NBD7456
+    // NBD7456 keeps the earlier probe without chip select.
+    max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
+    const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
+#else
     IOLo(dev->busType_u.spi.csnPin);
     max7456Send(MAX7456ADD_CMAL, (1 << 6)); // CA[8] bit
     IOHi(dev->busType_u.spi.csnPin);
+    delayMicroseconds(MAX7456_CS_HIGH_US);
     IOLo(dev->busType_u.spi.csnPin);
     const uint8_t cmal = max7456Send(MAX7456ADD_CMAL | MAX7456ADD_READ, 0xff);
     IOHi(dev->busType_u.spi.csnPin);
+#endif
     if (cmal & (1 << 6)) {
         max7456DeviceType = MAX7456_DEVICE_TYPE_AT;
     } else {
         max7456DeviceType = MAX7456_DEVICE_TYPE_MAX;
     }
+#ifdef USE_NBD7456
+    // Plain read for debug[3], without END_STRING, so the value shows the part's own answer.
+    IOLo(dev->busType_u.spi.csnPin);
+    max7456OsdmLast = max7456Send(MAX7456ADD_OSDM | MAX7456ADD_READ, 0xff);
+    IOHi(dev->busType_u.spi.csnPin);
+#endif
 #if defined(USE_OVERCLOCK)
     // HALF requests half the device limit; OC and FULL request the limit.
     if (max7456Config->clockConfig == MAX7456_CLOCK_CONFIG_HALF) {
@@ -446,6 +523,7 @@ bool max7456Init(const max7456Config_t *max7456Config, const vcdProfile_t *pVcdP
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_OVERCLOCK, cpuOverclock);
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_DEVTYPE, max7456DeviceType);
     DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_DIVISOR, max7456SpiClock);
+    DEBUG_SET(DEBUG_MAX7456_SPICLOCK, DEBUG_MAX7456_SPICLOCK_OSDM, max7456OsdmLast);
 #else
     UNUSED(max7456Config);
     UNUSED(cpuOverclock);
@@ -666,8 +744,8 @@ void max7456RefreshAll(void) {
 }
 
 void max7456WriteNvm(uint8_t char_address, const uint8_t *font_data) {
-    // dev->bus stays NULL until max7456Init() passes its pin and SPI checks.
-    if (dev->bus == NULL) {
+    // Set only after the presence check passed; a released chip select pin must not be polled.
+    if (!max7456DeviceDetected) {
         return;
     }
 #ifdef MAX7456_DMA_CHANNEL_TX

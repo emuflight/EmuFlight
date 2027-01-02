@@ -68,7 +68,7 @@
 #define USE_FAKE_MAG
 
 #define USE_BARO
-#define USE_FAKE_BARO
+#define USE_VIRTUAL_BARO
 
 #define FULL_TIMER_CHANNEL_COUNT 0
 

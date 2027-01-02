@@ -20,6 +20,9 @@
 
 #pragma once
 
+#define CLI_SLEEP_SECONDS_MIN 1
+#define CLI_SLEEP_SECONDS_MAX 255
+
 extern uint8_t cliMode;
 extern int cliSmartMode;
 
