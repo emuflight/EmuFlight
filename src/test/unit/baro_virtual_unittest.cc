@@ -17,6 +17,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <atomic>
+#include <thread>
+
 extern "C" {
 
 #include "platform.h"
@@ -112,4 +115,56 @@ TEST(BaroVirtualTest, CalculateAcceptsNullOutputs)
     dev.calculate(nullptr, &temperature);
     EXPECT_EQ(2500, temperature);
     dev.calculate(nullptr, nullptr);
+}
+
+TEST(BaroVirtualTest, SetKeepsBothWordsAtTheExtremes)
+{
+    baroDev_t baro = {};
+    virtualBaroDetect(&baro);
+    const int32_t values[][2] = { { INT32_MIN, INT32_MAX }, { INT32_MAX, INT32_MIN }, { -1, 0 }, { 0, -1 } };
+    for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+        virtualBaroSet(values[i][0], values[i][1]);
+        int32_t pressure = 0, temperature = 0;
+        baro.calculate(&pressure, &temperature);
+        EXPECT_EQ(values[i][0], pressure);
+        EXPECT_EQ(values[i][1], temperature);
+    }
+}
+
+TEST(BaroVirtualTest, AReadNeverMixesTwoConcurrentUpdates)
+{
+    baroDev_t baro = {};
+    virtualBaroDetect(&baro);
+    virtualBaroSet(0, 0);                           // start from a pair that sums to zero
+    std::atomic<bool> stop(false);
+    std::atomic<uint32_t> updates(0);
+    // two writers: the UDP thread and the detection both call virtualBaroSet() in SITL
+    auto writerLoop = [&stop, &updates](int32_t base) {
+        int32_t n = base;
+        while (!stop.load()) {
+            virtualBaroSet(n, -n);                  // the pair always sums to zero
+            n = (n >= base + 1000000) ? base : n + 1;
+            updates.fetch_add(1);
+        }
+    };
+    std::thread writerA(writerLoop, 1);
+    std::thread writerB(writerLoop, 5000000);
+    while (updates.load() < 1000) {                 // the writers run before the first read
+    }
+    const uint32_t updatesAtStart = updates.load();
+
+    int mixed = 0;
+    for (int i = 0; i < 40000000; i++) {
+        int32_t pressure = 0, temperature = 0;
+        baro.calculate(&pressure, &temperature);
+        if (pressure + temperature != 0) {
+            mixed++;
+        }
+    }
+    const uint32_t updatesAtEnd = updates.load();
+    stop.store(true);
+    writerA.join();
+    writerB.join();
+    EXPECT_GT(updatesAtEnd, updatesAtStart + 1000); // the writers made progress during the reads
+    EXPECT_EQ(0, mixed);
 }

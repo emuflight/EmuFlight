@@ -34,7 +34,9 @@
 #include "drivers/bus_i2c.h"
 #include "drivers/bus_i2c_busdev.h"
 #include "drivers/bus_spi.h"
+#include "drivers/exti.h"
 #include "drivers/io.h"
+#include "drivers/nvic.h"
 #include "drivers/time.h"
 
 #include "barometer_bmp5xx.h"
@@ -54,6 +56,8 @@
 
 #define BMP5XX_REG_CHIP_ID          (0x01)
 #define BMP5XX_REG_TEMP_DATA_XLSB   (0x1D)
+#define BMP5XX_REG_INT_CONFIG       (0x14)
+#define BMP5XX_REG_INT_SOURCE       (0x15)
 #define BMP5XX_REG_DSP_CONFIG       (0x30)
 #define BMP5XX_REG_DSP_IIR          (0x31)
 #define BMP5XX_REG_OSR_CONFIG       (0x36)
@@ -64,6 +68,11 @@
 #define BMP5XX_SOFT_RESET_DELAY_MS  5       // datasheet t_soft_res: 2 ms
 
 #define BMP5XX_MODE_NORMAL          (0x01)  // continuous at the set ODR
+
+// INT_CONFIG: pulsed, active high, push-pull, enabled; INT_SOURCE: data ready
+#define BMP5XX_INT_POL_ACTIVE_HIGH  (0x01 << 1)
+#define BMP5XX_INT_EN               (0x01 << 3)
+#define BMP5XX_INT_SRC_DRDY         (0x01)
 #define BMP5XX_ODR_10_HZ            (0x17 << 2)
 
 // OSR_CONFIG: osr_t in bits 2:0, osr_p in bits 5:3
@@ -82,7 +91,11 @@
 // Pressure 128x with temperature 4x is valid up to 10 Hz in normal mode (datasheet table 7). A faster ODR makes
 // the sensor fall back to 2x oversampling for both.
 #define BMP5XX_READ_DELAY_US        65000   // longest delay up_delay (16 bit) holds; the 10 Hz output period is 100 ms
-#define BMP5XX_DATA_FRAME_SIZE      6       // 3 bytes temperature, 3 bytes pressure, least significant byte first
+// one read from the temperature data to INT_STATUS: 3 bytes temperature, 3 bytes pressure (least significant byte first),
+// 4 bytes not used, INT_STATUS. The read clears the data-ready bit, so each output is taken once.
+#define BMP5XX_INT_STATUS_OFFSET    10
+#define BMP5XX_INT_STATUS_DRDY      (0x01)
+#define BMP5XX_DATA_FRAME_SIZE      (BMP5XX_INT_STATUS_OFFSET + 1)
 
 // uncompensated values are already compensated by the sensor: temperature raw / 65536 degC, pressure raw / 64 Pa
 STATIC_UNIT_TESTED uint32_t bmp5xx_up = 0;
@@ -127,13 +140,21 @@ static void bmp5xxBusDeinit(const extDevice_t *dev)
 #endif
 }
 
-static bool bmp5xxConfigure(const extDevice_t *dev)
+static bool bmp5xxConfigure(const extDevice_t *dev, bool dataReadyInterrupt)
 {
     // Over I2C the sensor does not acknowledge the reset command (datasheet 7.36), so a failed write is expected. The
     // writes that follow show whether the sensor came back.
     busWriteRegister(dev, BMP5XX_REG_CMD, BMP5XX_CMD_SOFT_RESET);
     delay(BMP5XX_SOFT_RESET_DELAY_MS);
     bmp5xxActivateSpi(dev);
+
+    // the data-ready source feeds INT_STATUS, which the sample read checks; the pin is enabled only when one is wired
+    if (!busWriteRegister(dev, BMP5XX_REG_INT_SOURCE, BMP5XX_INT_SRC_DRDY)) {
+        return false;
+    }
+    if (dataReadyInterrupt && !busWriteRegister(dev, BMP5XX_REG_INT_CONFIG, BMP5XX_INT_POL_ACTIVE_HIGH | BMP5XX_INT_EN)) {
+        return false;
+    }
 
     return busWriteRegister(dev, BMP5XX_REG_DSP_CONFIG, BMP5XX_DSP_COMP_PRESS_TEMP | BMP5XX_DSP_SHDW_SEL_IIR_T | BMP5XX_DSP_SHDW_SEL_IIR_P) &&
            busWriteRegister(dev, BMP5XX_REG_DSP_IIR, BMP5XX_IIR_PRESS(BMP5XX_IIR_COEF_15) | BMP5XX_IIR_TEMP(BMP5XX_IIR_COEF_15)) &&
@@ -190,6 +211,10 @@ STATIC_UNIT_TESTED bool bmp5xxGetUP(baroDev_t *baro)
         return true; // the sample stays invalid
     }
 
+    if (!(sensor_data[BMP5XX_INT_STATUS_OFFSET] & BMP5XX_INT_STATUS_DRDY)) {
+        return true; // no new output since the last read: the sample stays invalid
+    }
+
     bmp5xx_ut = (uint32_t)sensor_data[0] | ((uint32_t)sensor_data[1] << 8) | ((uint32_t)sensor_data[2] << 16);
     bmp5xx_up = (uint32_t)sensor_data[3] | ((uint32_t)sensor_data[4] << 8) | ((uint32_t)sensor_data[5] << 16);
     bmp5xxSampleValid = true;
@@ -220,7 +245,17 @@ STATIC_UNIT_TESTED void bmp5xxCalculate(int32_t *pressure, int32_t *temperature)
     }
 }
 
-bool bmp5xxDetect(baroDev_t *baro, uint8_t *detectedChip)
+#ifdef USE_EXTI
+static extiCallbackRec_t bmp5xx_extiCallbackRec;
+
+static void bmp5xx_extiHandler(extiCallbackRec_t *cb)
+{
+    // pulsed interrupt: it clears itself, and a bus transfer is not allowed in interrupt context
+    UNUSED(cb);
+}
+#endif
+
+bool bmp5xxDetect(const bmp5xxConfig_t *config, baroDev_t *baro, uint8_t *detectedChip)
 {
     delay(20);
 
@@ -244,13 +279,33 @@ bool bmp5xxDetect(baroDev_t *baro, uint8_t *detectedChip)
         found = bmp5xxReadChipId(dev, &chipId);
     }
 
-    if (!found || !bmp5xxConfigure(dev)) {
+    IO_t eocIO = IO_NONE;
+#ifdef USE_EXTI
+    if (found && config) {
+        eocIO = IOGetByTag(config->eocTag);
+    }
+#else
+    UNUSED(config);
+#endif
+
+    if (!found || !bmp5xxConfigure(dev, eocIO != IO_NONE)) {
         bmp5xxBusDeinit(dev);
         if (defaultAddressApplied) {
             dev->busType_u.i2c.address = 0;
         }
         return false;
     }
+
+#ifdef USE_EXTI
+    // the pin is claimed only after every step that can fail
+    if (eocIO) {
+        IOInit(eocIO, OWNER_BARO_EXTI, 0);
+        IOConfigGPIO(eocIO, IOCFG_IN_FLOATING);
+        EXTIHandlerInit(&bmp5xx_extiCallbackRec, bmp5xx_extiHandler);
+        EXTIConfig(eocIO, &bmp5xx_extiCallbackRec, NVIC_PRIO_BARO_EXTI, IOCFG_IN_FLOATING, EXTI_TRIGGER_RISING);
+        EXTIEnable(eocIO, true);
+    }
+#endif
 
     // temperature is part of the pressure frame
     baro->combined_read = true;

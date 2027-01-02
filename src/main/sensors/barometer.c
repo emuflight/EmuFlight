@@ -62,13 +62,18 @@
 
 baro_t baro;                        // barometer access functions
 
-PG_REGISTER_WITH_RESET_FN(barometerConfig_t, barometerConfig, PG_BAROMETER_CONFIG, 0);
+#ifndef BARO_EOC_PIN
+#define BARO_EOC_PIN NONE
+#endif
+
+PG_REGISTER_WITH_RESET_FN(barometerConfig_t, barometerConfig, PG_BAROMETER_CONFIG, 1);
 
 void pgResetFn_barometerConfig(barometerConfig_t *barometerConfig) {
     barometerConfig->baro_sample_count = 21;
     barometerConfig->baro_noise_lpf = 600;
     barometerConfig->baro_cf_vel = 985;
     barometerConfig->baro_cf_alt = 965;
+    barometerConfig->baro_eoc_tag = IO_TAG(BARO_EOC_PIN);
     barometerConfig->baro_hardware = BARO_DEFAULT;
     // For backward compatibility; ceate a valid default value for bus parameters
     //
@@ -225,7 +230,9 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
     switch (barometerConfig()->baro_bustype) {
     case BUS_TYPE_I2C:
 #ifdef USE_I2C
-        i2cBusSetInstance(&dev->dev, barometerConfig()->baro_i2c_device);
+        if (!i2cBusSetInstance(&dev->dev, barometerConfig()->baro_i2c_device)) {
+            return false;
+        }
         dev->dev.busType_u.i2c.address = barometerConfig()->baro_i2c_address;
 #endif
         break;
@@ -304,9 +311,12 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
         FALLTHROUGH;
     case BARO_BMP388:
 #if defined(USE_BARO_BMP388) || defined(USE_BARO_SPI_BMP388)
-        if (bmp388Detect(dev)) {
-            baroHardware = BARO_BMP388;
-            break;
+        {
+            const bmp388Config_t bmp388Config = { .eocTag = barometerConfig()->baro_eoc_tag };
+            if (bmp388Detect(&bmp388Config, dev)) {
+                baroHardware = BARO_BMP388;
+                break;
+            }
         }
 #endif
         FALLTHROUGH;
@@ -331,7 +341,8 @@ bool baroDetect(baroDev_t *dev, baroSensor_e baroHardwareToUse) {
 #if defined(USE_BARO_BMP580) || defined(USE_BARO_SPI_BMP580) || defined(USE_BARO_BMP581) || defined(USE_BARO_SPI_BMP581)
         {
             uint8_t detectedChip = 0;
-            if (bmp5xxDetect(dev, &detectedChip)) {
+            const bmp5xxConfig_t bmp5xxConfig = { .eocTag = barometerConfig()->baro_eoc_tag };
+            if (bmp5xxDetect(&bmp5xxConfig, dev, &detectedChip)) {
                 // BMP580 = 0x50, BMP581 = 0x51
                 baroHardware = (detectedChip == 0x51) ? BARO_BMP581 : BARO_BMP580;
                 break;

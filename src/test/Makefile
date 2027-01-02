@@ -68,6 +68,7 @@ baro_bmp5xx_unittest_SRC := \
         $(USER_DIR)/drivers/barometer/barometer_bmp5xx.c
 
 baro_bmp5xx_unittest_DEFINES := \
+                USE_EXTI \
                 USE_BARO_BMP580 \
                 USE_BARO_SPI_BMP580
 
@@ -95,6 +96,7 @@ baro_bmp388_unittest_SRC := \
         $(USER_DIR)/drivers/barometer/barometer_bmp388.c
 
 baro_bmp388_unittest_DEFINES := \
+                USE_EXTI \
                 USE_BARO_BMP388 \
                 USE_BARO_SPI_BMP388
 
@@ -149,6 +151,7 @@ battery_unittest_SRC := \
 
 bus_spi_unittest_SRC := \
 		$(USER_DIR)/drivers/bus_spi.c \
+		$(USER_DIR)/drivers/bus.c \
 		$(USER_DIR)/build/atomic.c
 
 bus_spi_unittest_DEFINES := \

@@ -20,4 +20,10 @@
 
 #pragma once
 
-bool bmp5xxDetect(baroDev_t *baro, uint8_t *detectedChip);
+#include "drivers/io_types.h"
+
+typedef struct bmp5xxConfig_s {
+    ioTag_t eocTag;
+} bmp5xxConfig_t;
+
+bool bmp5xxDetect(const bmp5xxConfig_t *config, baroDev_t *baro, uint8_t *detectedChip);

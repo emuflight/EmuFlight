@@ -23,6 +23,7 @@
 #include <stdint.h>
 
 #define BMP280_I2C_ADDR                      (0x76)
+#define BMP280_I2C_ADDR_ALT                  (0x77)
 #define BMP280_DEFAULT_CHIP_ID               (0x58)
 #define BME280_DEFAULT_CHIP_ID               (0x60)
 
@@ -41,7 +42,10 @@
 
 #define BMP280_TEMPERATURE_CALIB_DIG_T1_LSB_REG             (0x88)
 #define BMP280_PRESSURE_TEMPERATURE_CALIB_DATA_LENGTH       (24)
-#define BMP280_DATA_FRAME_SIZE               (6)
+// one read from CTRL_MEAS to the last data byte: control, config, reserved, 3 bytes pressure, 3 bytes temperature
+#define BMP280_FRAME_DATA_OFFSET             (3)
+#define BMP280_DATA_FRAME_SIZE               (BMP280_FRAME_DATA_OFFSET + 6)
+#define BMP280_CTRL_MEAS_SETTING_MASK        (0xFC)  /* oversampling fields, without the mode bits */
 
 #define BMP280_OVERSAMP_SKIPPED          (0x00)
 #define BMP280_OVERSAMP_1X               (0x01)
