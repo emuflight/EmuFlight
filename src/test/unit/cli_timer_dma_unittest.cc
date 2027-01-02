@@ -69,6 +69,7 @@ extern "C" {
     #include "io/beeper.h"
     #include "io/ledstrip.h"
     #include "io/osd.h"
+    #include "build/debug.h"
     #include "io/serial.h"
     #include "io/vtx_control.h"
     #include "io/vtx.h"
@@ -1613,6 +1614,9 @@ uint32_t millis(void) { return 0; }
 uint8_t getBatteryCellCount(void) { return 1; }
 void servoMixerLoadMix(int) {}
 const char * getBatteryStateString(void){ return "_getBatteryStateString_"; }
+uint8_t debugMode;
+int16_t debug[DEBUG16_VALUE_COUNT];
+const char * const debugModeNames[DEBUG_COUNT] = { "NONE" };
 
 uint32_t stackTotalSize(void) { return 0x4000; }
 uint32_t stackHighMem(void) { return 0x80000000; }
