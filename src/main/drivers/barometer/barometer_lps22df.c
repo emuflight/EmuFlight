@@ -46,23 +46,31 @@
 #define LPS22DF_CTRL_REG1                   0x10
 #define LPS22DF_CTRL_REG1_ODR_MASK          0x78
 #define LPS22DF_CTRL_REG1_ODR_SHIFT         3
-#define LPS22DF_CTRL_REG1_ODR_ONE_SHOT      0
+#define LPS22DF_CTRL_REG1_ODR_10HZ          3
 #define LPS22DF_CTRL_REG1_AVG_MASK          0x07
 #define LPS22DF_CTRL_REG1_AVG_SHIFT         0
-#define LPS22DF_CTRL_REG1_AVG_16            2
+#define LPS22DF_CTRL_REG1_AVG_512           7
 
 #define LPS22DF_CTRL_REG2                   0x11
+#define LPS22DF_CTRL_REG2_LFPF_CFG          0x20    // low-pass bandwidth ODR/9
+#define LPS22DF_CTRL_REG2_EN_LPFP           0x10
 #define LPS22DF_CTRL_REG2_BDU               0x08
 #define LPS22DF_CTRL_REG2_SWRESET           0x04
-#define LPS22DF_CTRL_REG2_ONESHOT           0x01
 
+#define LPS22DF_STATUS                      0x27
+#define LPS22DF_STATUS_P_DA                 0x01
 #define LPS22DF_PRESSURE_OUT_XL             0x28
 #define LPS22DF_TEMP_OUT_H                  0x2C
 
 #define LPS22DF_I2C_ADDR                    0x5D
 
 // 3 bytes of pressure followed by two bytes of temperature
-#define LPS22DF_DATA_FRAME_SIZE (LPS22DF_TEMP_OUT_H - LPS22DF_PRESSURE_OUT_XL + 1)
+// Two reads, because the datasheet wants PRESS_OUT_H to be the last address read (block data update):
+// temperature (2 bytes) first, then STATUS with the 3 pressure bytes (4 bytes, ending at PRESS_OUT_H).
+#define LPS22DF_TEMP_OUT_L                  0x2B
+#define LPS22DF_TEMP_FRAME_SIZE             2
+#define LPS22DF_PRESSURE_FRAME_SIZE         4
+#define LPS22DF_DATA_FRAME_SIZE             (LPS22DF_TEMP_FRAME_SIZE + LPS22DF_PRESSURE_FRAME_SIZE)
 
 #define LPS22DF_ENCODE_BITS(val, mask, shift)   ((val << shift) & mask)
 
@@ -119,10 +127,15 @@ static bool lps22dfConfigure(const extDevice_t *dev)
         }
     } while (ctrl2 & LPS22DF_CTRL_REG2_SWRESET);
 
-    // One-shot mode (ODR 0) with averaging 16
+    // pressure low-pass filter on, block data update so the bytes of a sample belong together
+    if (!busWriteRegister(dev, LPS22DF_CTRL_REG2, LPS22DF_CTRL_REG2_EN_LPFP | LPS22DF_CTRL_REG2_LFPF_CFG | LPS22DF_CTRL_REG2_BDU)) {
+        return false;
+    }
+
+    // continuous mode at 10 Hz with averaging 512 (datasheet table 19 lists this pair)
     return busWriteRegister(dev, LPS22DF_CTRL_REG1,
-                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_ODR_ONE_SHOT, LPS22DF_CTRL_REG1_ODR_MASK, LPS22DF_CTRL_REG1_ODR_SHIFT) |
-                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_AVG_16, LPS22DF_CTRL_REG1_AVG_MASK, LPS22DF_CTRL_REG1_AVG_SHIFT));
+                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_ODR_10HZ, LPS22DF_CTRL_REG1_ODR_MASK, LPS22DF_CTRL_REG1_ODR_SHIFT) |
+                            LPS22DF_ENCODE_BITS(LPS22DF_CTRL_REG1_AVG_512, LPS22DF_CTRL_REG1_AVG_MASK, LPS22DF_CTRL_REG1_AVG_SHIFT));
 }
 
 static bool lps22dfDummy(baroDev_t *baro)
@@ -134,8 +147,9 @@ static bool lps22dfDummy(baroDev_t *baro)
 
 static bool lps22dfStartUP(baroDev_t *baro)
 {
-    // one-shot with block data update, so the LSB and MSB of a sample belong together
-    return busWriteRegisterStart(&baro->dev, LPS22DF_CTRL_REG2, LPS22DF_CTRL_REG2_ONESHOT | LPS22DF_CTRL_REG2_BDU);
+    UNUSED(baro);
+    // continuous mode measures on its own: nothing to start
+    return true;
 }
 
 STATIC_UNIT_TESTED bool lps22dfReadUP(baroDev_t *baro)
@@ -144,7 +158,8 @@ STATIC_UNIT_TESTED bool lps22dfReadUP(baroDev_t *baro)
         return false;
     }
 
-    const bool started = busReadRegisterBufferStart(&baro->dev, LPS22DF_PRESSURE_OUT_XL, sensor_data, LPS22DF_DATA_FRAME_SIZE);
+    const bool started = busReadRegisterBufferStart(&baro->dev, LPS22DF_TEMP_OUT_L, sensor_data, LPS22DF_TEMP_FRAME_SIZE) &&
+                         busReadRegisterBufferStart(&baro->dev, LPS22DF_STATUS, sensor_data + LPS22DF_TEMP_FRAME_SIZE, LPS22DF_PRESSURE_FRAME_SIZE);
     if (started) {
         lps22dfSampleValid = false;
     }
@@ -162,9 +177,13 @@ STATIC_UNIT_TESTED bool lps22dfGetUP(baroDev_t *baro)
         return true; // the sample stays invalid
     }
 
+    if (!(sensor_data[2] & LPS22DF_STATUS_P_DA)) {
+        return true; // no new output since the last read: the sample stays invalid
+    }
+
     // sign extend the 24 bit pressure and the 16 bit temperature
-    lps22df_up = ((int32_t)((uint32_t)sensor_data[0] << 8 | (uint32_t)sensor_data[1] << 16 | (uint32_t)sensor_data[2] << 24)) >> 8;
-    lps22df_ut = (int16_t)((uint16_t)sensor_data[3] | (uint16_t)sensor_data[4] << 8);
+    lps22df_up = ((int32_t)((uint32_t)sensor_data[3] << 8 | (uint32_t)sensor_data[4] << 16 | (uint32_t)sensor_data[5] << 24)) >> 8;
+    lps22df_ut = (int16_t)((uint16_t)sensor_data[0] | (uint16_t)sensor_data[1] << 8);
     lps22dfSampleValid = true;
     return true;
 }
@@ -227,7 +246,7 @@ bool lps22dfDetect(baroDev_t *baro)
     baro->start_up = lps22dfStartUP;
     baro->get_up = lps22dfGetUP;
     baro->read_up = lps22dfReadUP;
-    baro->up_delay = LPS22DF_CONVERSION_DELAY_US; // one-shot with averaging 16 takes about 3.3 ms (datasheet ODR max 300 Hz)
+    baro->up_delay = LPS22DF_CONVERSION_DELAY_US;
     baro->calculate = lps22dfCalculate;
 
     return true;

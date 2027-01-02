@@ -24,6 +24,7 @@ extern "C" {
 #include "drivers/barometer/barometer.h"
 #include "drivers/barometer/barometer_bmp5xx.h"
 #include "drivers/bus.h"
+#include "drivers/exti.h"
 
 extern bool bmp5xxSampleValid;
 extern uint32_t bmp5xx_up;
@@ -39,13 +40,22 @@ static const uint8_t REG_TEMP_DATA = 0x1D;
 static const uint8_t REG_DSP_CONFIG = 0x30;
 static const uint8_t REG_DSP_IIR = 0x31;
 static const uint8_t REG_OSR_CONFIG = 0x36;
+static int extiConfigured = 0;
+static int ioInitCount = 0;
+static bool extiEnabled = false;
+static int lastIntConfigWrite = -1;
+static int lastIntSourceWrite = -1;
 static const uint8_t REG_ODR_CONFIG = 0x37;
 static const uint8_t REG_CMD = 0x7E;
 
 // temperature 0x190000 = 25.00 degC, pressure 0x62F340 = 101325 Pa, least significant byte first
-static const uint8_t roomFrame[6] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62 };
+static const uint8_t roomFrame[11] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62, 0, 0, 0, 0, 0x01 };   // last byte: INT_STATUS, data ready
 // temperature -10.00 degC is 0xF60000 as a 24 bit two's complement value, pressure 85000 Pa = 0x530200
-static const uint8_t frostFrame[6] = { 0x00, 0x00, 0xF6, 0x00, 0x02, 0x53 };
+static const uint8_t frostFrame[11] = { 0x00, 0x00, 0xF6, 0x00, 0x02, 0x53, 0, 0, 0, 0, 0x01 };
+// the same output again: INT_STATUS was cleared by the previous read
+static const uint8_t repeatedFrame[11] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62, 0, 0, 0, 0, 0x00 };
+// data ready together with the power-on-reset bit
+static const uint8_t porFrame[11] = { 0x00, 0x00, 0x19, 0x40, 0xF3, 0x62, 0, 0, 0, 0, 0x11 };
 static const uint8_t *sampleFrame = roomFrame;
 
 static uint8_t chipId = 0x50;
@@ -74,7 +84,11 @@ void spiSetClkDivisor(const extDevice_t*, uint16_t) {}
 void spiPreinitCsByIO(IO_t) {}
 void IOConfigGPIO(IO_t, ioConfig_t) {}
 void IOHi(IO_t) {}
-void IOInit(IO_t, resourceOwner_e, uint8_t) {}
+void IOInit(IO_t, resourceOwner_e, uint8_t) { ioInitCount++; }
+IO_t IOGetByTag(ioTag_t tag) { return tag ? (IO_t)(uintptr_t)tag : (IO_t)0; }
+void EXTIHandlerInit(extiCallbackRec_t *, extiHandlerCallback *) {}
+void EXTIConfig(IO_t, extiCallbackRec_t *, int, ioConfig_t, extiTrigger_t) { extiConfigured++; }
+void EXTIEnable(IO_t, bool enable) { extiEnabled = enable; }
 
 bool busReadRegisterBuffer(const extDevice_t *dev, uint8_t reg, uint8_t *data, uint8_t length)
 {
@@ -114,6 +128,12 @@ bool busWriteRegister(const extDevice_t*, uint8_t reg, uint8_t value)
     case REG_OSR_CONFIG:
         lastOsrWrite = value;
         break;
+    case 0x14:
+        lastIntConfigWrite = value;
+        break;
+    case 0x15:
+        lastIntSourceWrite = value;
+        break;
     case REG_ODR_CONFIG:
         lastOdrWrite = value;
         break;
@@ -145,6 +165,7 @@ bool busBusy(const extDevice_t*, bool *error)
 
 static baroDev_t baro = {};
 static busDevice_t bus = {};
+static bmp5xxConfig_t config = { 0 };
 
 static bool detectOn(busType_e type, uint8_t *addressAfter, uint8_t *chipAfter)
 {
@@ -153,7 +174,7 @@ static bool detectOn(busType_e type, uint8_t *addressAfter, uint8_t *chipAfter)
     bus.busType = type;
     baro.dev.bus = &bus;
     baro.dev.busType_u.i2c.address = 0;
-    const bool detected = bmp5xxDetect(&baro, chipAfter);
+    const bool detected = bmp5xxDetect(&config, &baro, chipAfter);
     if (addressAfter) {
         *addressAfter = baro.dev.busType_u.i2c.address;
     }
@@ -162,6 +183,11 @@ static bool detectOn(busType_e type, uint8_t *addressAfter, uint8_t *chipAfter)
 
 static void setUp(void)
 {
+    extiConfigured = 0;
+    ioInitCount = 0;
+    extiEnabled = false;
+    lastIntConfigWrite = lastIntSourceWrite = -1;
+    config.eocTag = 0;
     chipId = 0x50;
     presentAddress = 0x47;
     idReadOk = startOk = true;
@@ -236,7 +262,7 @@ TEST(baroBmp5xxTest, TestDetectKeepsAnExplicitAddress)
     bus.busType = BUS_TYPE_I2C;
     baro.dev.bus = &bus;
     baro.dev.busType_u.i2c.address = 0x47;  // the user set the primary address but the chip is at 0x46
-    EXPECT_FALSE(bmp5xxDetect(&baro, NULL));
+    EXPECT_FALSE(bmp5xxDetect(&config, &baro, NULL));
     EXPECT_EQ(0x47, baro.dev.busType_u.i2c.address);
 }
 
@@ -296,7 +322,7 @@ TEST(baroBmp5xxTest, TestSampleGivesTheDatasheetValues)
     baro.calculate(&pressure, &temperature);
     EXPECT_EQ(101325, pressure);            // raw / 64
     EXPECT_EQ(2500, temperature);           // raw / 65536 degC
-    EXPECT_EQ(6u, lastReadStartLength);
+    EXPECT_EQ(11u, lastReadStartLength);
 }
 
 TEST(baroBmp5xxTest, TestNegativeTemperatureKeepsItsSign)
@@ -317,7 +343,7 @@ TEST(baroBmp5xxTest, TestSpiReadsTheFrameWithoutADummyByteAtTheDatasheetClock)
     ASSERT_TRUE(detectOn(BUS_TYPE_SPI, NULL, NULL));
     EXPECT_EQ(10000000u, requestedClock);
     readSample();
-    EXPECT_EQ(6u, lastReadStartLength);
+    EXPECT_EQ(11u, lastReadStartLength);
     int32_t pressure = 0, temperature = 0;
     baro.calculate(&pressure, &temperature);
     EXPECT_EQ(101325, pressure);
@@ -376,4 +402,75 @@ TEST(baroBmp5xxTest, TestFailedReadStartReportsFailure)
     startOk = false;
     EXPECT_FALSE(baro.read_up(&baro));
     EXPECT_TRUE(baro.start_up(&baro));      // normal mode needs no start
+}
+
+TEST(baroBmp5xxTest, TestNoDataReadyPinStillEnablesTheStatusBit)
+{
+    // polling reads accept a sample only when INT_STATUS.drdy is set, so INT_SOURCE must enable it
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
+    EXPECT_EQ(-1, lastIntConfigWrite);      // the pin output stays off
+    EXPECT_EQ(0x01, lastIntSourceWrite);
+}
+
+TEST(baroBmp5xxTest, TestDataReadyPinEnablesThePulsedActiveHighInterrupt)
+{
+    setUp();
+    config.eocTag = 5;
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(1, extiConfigured);
+    EXPECT_TRUE(extiEnabled);
+    EXPECT_EQ(0x0A, lastIntConfigWrite);    // datasheet INT_CONFIG: int_en (bit 3), int_pol high (bit 1), pulsed, push-pull
+    EXPECT_EQ(0x01, lastIntSourceWrite);    // INT_SOURCE: data ready
+}
+
+TEST(baroBmp5xxTest, TestAbsentChipDoesNotClaimTheDataReadyPin)
+{
+    setUp();
+    config.eocTag = 5;
+    chipId = 0x00;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
+}
+
+TEST(baroBmp5xxTest, TestFailedInterruptSetupFailsDetectionAndDoesNotClaimThePin)
+{
+    setUp();
+    config.eocTag = 5;
+    failWriteRegister = 0x15;
+    EXPECT_FALSE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    EXPECT_EQ(0, extiConfigured);
+    EXPECT_EQ(0, ioInitCount);              // the pin owner is not set either
+    EXPECT_FALSE(extiEnabled);
+}
+
+TEST(baroBmp5xxTest, TestAnOutputAlreadyReadIsNotTakenAgain)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    readSample();
+    sampleFrame = repeatedFrame;
+    readSample();
+    int32_t pressure = 555, temperature = 777;
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(0, pressure);                 // no new output: an invalid sample, not a repeated one
+}
+
+TEST(baroBmp5xxTest, TestOtherStatusBitsDoNotHideANewOutput)
+{
+    setUp();
+    ASSERT_TRUE(detectOn(BUS_TYPE_I2C, NULL, NULL));
+    readSample();
+    int32_t baselinePressure = 0, baselineTemperature = 0;
+    baro.calculate(&baselinePressure, &baselineTemperature);
+    ASSERT_GT(baselinePressure, 0);
+
+    sampleFrame = porFrame;
+    readSample();
+    int32_t pressure = 0, temperature = 0;
+    baro.calculate(&pressure, &temperature);
+    EXPECT_EQ(baselinePressure, pressure);
 }
