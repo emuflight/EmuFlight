@@ -65,6 +65,8 @@ extern "C" {
     void cliGet(char *cmdline);
     void cliVtx(char *cmdline);
     void cliSleep(char *cmdline);
+    void cliProcess(void);
+    void cliEnter(struct serialPort_s *serialPort);
     bool cliIsSleeping(void);
 
     // dmaoptEntry_t stays opaque here -- its definition is private to cli.c; the test
@@ -187,6 +189,8 @@ TEST(CLIUnittest, TestCliSetInt32Signed)
 }
 
 static uint32_t unitTestMillis = 0;
+static const char *unitTestRx = "";  // bytes the stub serial port hands to cliProcess()
+static size_t unitTestRxPos = 0;
 
 static_assert(CLI_SLEEP_SECONDS_MIN == 1, "sleep minimum is pinned");
 static_assert(CLI_SLEEP_SECONDS_MAX == 255, "sleep maximum is pinned");
@@ -242,6 +246,42 @@ TEST_F(CliSleepTest, DeadlineSurvivesMillisWraparound)
     EXPECT_TRUE(cliIsSleeping());
     unitTestMillis = start + 1000u;  // wraps to 499
     EXPECT_FALSE(cliIsSleeping());
+}
+
+TEST_F(CliSleepTest, RangeErrorIsPrintedForBoundsPastTheLimit)
+{
+    const char *bad[] = { "0", "256" };
+    for (const char *text : bad) {
+        char cmd[16];
+        snprintf(cmd, sizeof(cmd), "%s", text);
+        testing::internal::CaptureStdout();
+        cliSleep(cmd);
+        const std::string out = testing::internal::GetCapturedStdout();
+        EXPECT_NE(std::string::npos, out.find("sleep <1-255> seconds")) << "input '" << text << "'";
+    }
+}
+
+TEST_F(CliSleepTest, InputStaysUnreadDuringSleepAndIsReadAfter)
+{
+    serialPort_t port;
+    memset(&port, 0, sizeof(port));
+    cliEnter(&port);
+
+    unitTestRx = "sleep 2\rabc";
+    unitTestRxPos = 0;
+    cliProcess();  // runs "sleep 2", then stops reading
+    EXPECT_TRUE(cliIsSleeping());
+    EXPECT_EQ(3u, serialRxBytesWaiting(&port));  // "abc" is still queued
+
+    unitTestMillis = start + 1999;
+    cliProcess();
+    EXPECT_EQ(3u, serialRxBytesWaiting(&port));
+
+    unitTestMillis = start + 2000;
+    cliProcess();
+    EXPECT_EQ(0u, serialRxBytesWaiting(&port));  // read once the pause ends
+    unitTestRx = "";
+    unitTestRxPos = 0;
 }
 
 TEST(CLIUnittest, TestCliVtx)
@@ -705,12 +745,13 @@ const char* const buildDate = "Jan 01 2017";
 const char * const buildTime = "00:00:00";
 const char * const shortGitRevision = "MASTER";
 
-uint32_t serialRxBytesWaiting(const serialPort_t *) {return 0;}
-uint8_t serialRead(serialPort_t *){return 0;}
+uint32_t serialRxBytesWaiting(const serialPort_t *) { return (uint32_t)(strlen(unitTestRx) - unitTestRxPos); }
+uint8_t serialRead(serialPort_t *) { return (uint8_t)unitTestRx[unitTestRxPos++]; }
 
 void bufWriterAppend(bufWriter_t *, uint8_t ch){ printf("%c", ch); }
 void serialWriteBufShim(void *, const uint8_t *, int) {}
-bufWriter_t *bufWriterInit(uint8_t *, int, bufWrite_t, void *) {return NULL;}
+static uint8_t unitTestWriterStorage[16];
+bufWriter_t *bufWriterInit(uint8_t *, int, bufWrite_t, void *) {return (bufWriter_t *)unitTestWriterStorage;}
 void schedulerSetCalulateTaskStatistics(bool) {}
 void setArmingDisabled(armingDisableFlags_e) {}
 
