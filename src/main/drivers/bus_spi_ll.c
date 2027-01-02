@@ -209,7 +209,8 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
             if ((spiTimeout--) == 0) {
                 LL_SPI_ClearFlag_TXTF(instance);
                 LL_SPI_Disable(instance);
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
             }
         }
         uint8_t b = txData ? *(txData++) : 0xFF;
@@ -219,7 +220,8 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
             if ((spiTimeout--) == 0) {
                 LL_SPI_ClearFlag_TXTF(instance);
                 LL_SPI_Disable(instance);
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
             }
         }
         b = LL_SPI_ReceiveData8(instance);
@@ -233,7 +235,8 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
         if ((spiTimeout--) == 0) {
             LL_SPI_ClearFlag_TXTF(instance);
             LL_SPI_Disable(instance);
-            return spiTimeoutUserCallback(instance);
+            spiTimeoutUserCallback(instance);
+            return false;
         }
     }
     LL_SPI_ClearFlag_TXTF(instance);
@@ -245,7 +248,8 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
         int spiTimeout = 1000;
         while (!LL_SPI_IsActiveFlag_TXE(instance)) {
             if ((spiTimeout--) == 0) {
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
             }
         }
         uint16_t w;
@@ -259,7 +263,8 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
         spiTimeout = 1000;
         while (!LL_SPI_IsActiveFlag_RXNE(instance)) {
             if ((spiTimeout--) == 0) {
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
             }
         }
         w = LL_SPI_ReceiveData16(instance);
@@ -275,7 +280,8 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
         int spiTimeout = 1000;
         while (!LL_SPI_IsActiveFlag_TXE(instance)) {
             if ((spiTimeout--) == 0) {
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
             }
         }
         uint8_t b = txData ? *(txData++) : 0xFF;
@@ -283,7 +289,8 @@ bool spiTransfer(SPI_TypeDef *instance, const uint8_t *txData, uint8_t *rxData, 
         spiTimeout = 1000;
         while (!LL_SPI_IsActiveFlag_RXNE(instance)) {
             if ((spiTimeout--) == 0) {
-                return spiTimeoutUserCallback(instance);
+                spiTimeoutUserCallback(instance);
+                return false;
             }
         }
         b = LL_SPI_ReceiveData8(instance);
@@ -386,10 +393,12 @@ FAST_CODE void spiSequenceStart(const extDevice_t *dev)
                 IOLo(dev->busType_u.spi.csnPin);
             }
 
-            spiTransfer(instance,
-                        bus->curSegment->u.buffers.txData,
-                        bus->curSegment->u.buffers.rxData,
-                        bus->curSegment->len);
+            if (!spiTransfer(instance,
+                             bus->curSegment->u.buffers.txData,
+                             bus->curSegment->u.buffers.rxData,
+                             bus->curSegment->len)) {
+                ((extDevice_t *)dev)->transferFailed = true;   // dev is a driver-owned object, never const storage
+            }
 
             if (bus->curSegment->negateCS) {
                 IOHi(dev->busType_u.spi.csnPin);
