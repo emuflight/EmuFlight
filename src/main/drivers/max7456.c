@@ -250,6 +250,9 @@ static uint8_t max7456Send(uint8_t add, uint8_t data) {
 static uint8_t max7456OsdmLast;
 
 const char *max7456GetChipName(void) {
+    if (!max7456DeviceDetected) {
+        return NULL;
+    }
 #ifdef USE_NBD7456
     // No presence check runs on these targets: a chip counts as found when the plain OSDM read answers.
     return max7456OsdmLast == MAX7456_OSDM_RESET_VALUE ? "NBD7456" : NULL;

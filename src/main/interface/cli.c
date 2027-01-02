@@ -3698,9 +3698,10 @@ static void cliStatus(char *cmdline) {
 #endif /* USE_SENSOR_NAMES */
     cliPrintLinefeed();
 #ifdef USE_OSD
-    const char *osdChipName = osdGetDisplayPortName();
-    if (osdChipName) {
-        cliPrintLinef("OSD: %s", osdChipName);
+    const char *osdChipName = osdGetChipName();
+    const bool osdMsp = osdIsMspDisplayPort();
+    if (osdChipName || osdMsp) {
+        cliPrintLinef("OSD: %s%s%s", osdChipName ? osdChipName : "", (osdChipName && osdMsp) ? " " : "", osdMsp ? "MSP" : "");
     }
 #endif
 #ifdef USE_SDCARD

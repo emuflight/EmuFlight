@@ -24,7 +24,7 @@ struct displayPortVTable_s;
 
 typedef enum {
     DISPLAYPORT_TYPE_OTHER = 0,
-    DISPLAYPORT_TYPE_MAX7456,
+    DISPLAYPORT_TYPE_HDZERO,
 } displayPortType_e;
 
 typedef struct displayPort_s {
